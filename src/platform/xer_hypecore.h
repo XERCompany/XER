@@ -25,6 +25,8 @@ inline constexpr std::uint32_t kChannelGetc = 3;
 inline constexpr std::uint32_t kChannelUptime = 4;
 inline constexpr std::uint32_t kChannelRandom = 5;
 inline constexpr std::uint32_t kChannelWrite = 6;
+inline constexpr std::uint32_t kChannelAlloc = 7;
+inline constexpr std::uint32_t kChannelFree = 8;
 
 // Writes bytes to the kernel debug console. Returns bytes written.
 std::size_t ConsoleWrite(const void* data, std::size_t size) noexcept;
@@ -34,6 +36,11 @@ std::uint64_t UptimeNanos() noexcept;
 std::uint8_t RandomByte() noexcept;
 // Reads one input byte (0 when the keyring is empty).
 std::uint8_t ReadInputByte() noexcept;
+// Allocates `pages` kernel pages (<= 16 per call) of user memory.
+// Returns nullptr on failure. Pages are zeroed by the kernel.
+void* AllocPages(std::uint32_t pages) noexcept;
+// Frees pages previously returned by AllocPages. Returns pages freed.
+std::uint32_t FreePages(void* address, std::uint32_t pages) noexcept;
 // Ends the process through the channel close operation.
 [[noreturn]] void ExitProcess(std::uint32_t code) noexcept;
 
