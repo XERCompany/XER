@@ -35,6 +35,15 @@ std::uint8_t ReadInputByte() noexcept {
     return static_cast<std::uint8_t>(Gate(kChannelGetc, 0, 0));
 }
 
+void* AllocPages(std::uint32_t pages) noexcept {
+    return reinterpret_cast<void*>(Gate(kChannelAlloc, 0, pages));
+}
+
+std::uint32_t FreePages(void* address, std::uint32_t pages) noexcept {
+    return static_cast<std::uint32_t>(Gate(
+        kChannelFree, reinterpret_cast<std::uint64_t>(address), pages));
+}
+
 [[noreturn]] void ExitProcess(std::uint32_t code) noexcept {
     (void)code;  // close takes no arguments in the current ABI
     Gate(kChannelClose, 0, 0);
@@ -71,6 +80,15 @@ std::uint8_t RandomByte() noexcept {
 std::uint8_t ReadInputByte() noexcept {
     const int c = std::getchar();
     return c == EOF ? 0 : static_cast<std::uint8_t>(c);
+}
+
+void* AllocPages(std::uint32_t pages) noexcept {
+    return std::malloc(static_cast<std::size_t>(pages) * 4096u);
+}
+
+std::uint32_t FreePages(void* address, std::uint32_t pages) noexcept {
+    std::free(address);
+    return pages;
 }
 
 [[noreturn]] void ExitProcess(std::uint32_t code) noexcept {
