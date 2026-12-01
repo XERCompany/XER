@@ -256,12 +256,15 @@ std::string GeneratePatch(const Dependency& dep,
         // the patch is configured standalone (cmake-build-all chains
         // deps through a shared prefix). Standalone mini-projects set
         // XER_DEP_STANDALONE and get the full subdirectory.
+        const std::string sub = a.upstream_cmake_subdir.empty()
+                                    ? ""
+                                    : "/" + a.upstream_cmake_subdir;
         o << "if(XER_DEP_STANDALONE)\n"
-          << "  add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}\"\n"
+          << "  add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}" << sub << "\"\n"
           << "                 \"${CMAKE_BINARY_DIR}/xer_deps/" << dep.name
           << "\")\n"
           << "else()\n"
-          << "  add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}\"\n"
+          << "  add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}" << sub << "\"\n"
           << "                 \"${CMAKE_BINARY_DIR}/xer_deps/" << dep.name
           << "\"\n"
           << "                 EXCLUDE_FROM_ALL)\n"

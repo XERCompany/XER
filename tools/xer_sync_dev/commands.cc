@@ -1165,6 +1165,21 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 ++skipped;
                 continue;
             }
+            // Deps that cannot be built by the generated per-dep
+            // mini-project at all: llvm-project's cmake lives in llvm/
+            // with its own LLVM_ENABLE_PROJECTS driver (the static-lib
+            // patch tries to compile compiler-rt/clang into one archive
+            // and cannot work), and rav1e/dovi are Rust/cargo projects.
+            static const std::set<std::string> kCustomBuildDeps = {
+                "llvm-project", "rav1e", "dovi",
+            };
+            if (kCustomBuildDeps.count(d.name)) {
+                if (o.verbose)
+                    std::printf("%-14s skip — needs custom build driver\n",
+                                d.name.c_str());
+                ++skipped;
+                continue;
+            }
         }
 
         const fs::path projdir = root / d.name;

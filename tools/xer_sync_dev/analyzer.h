@@ -44,6 +44,7 @@ struct DepAnalysis {
 
     // Upstream build files.
     bool has_upstream_cmake = false;
+    std::string upstream_cmake_subdir;  // non-empty when CMakeLists is nested (e.g. "expat")
     std::vector<std::string> upstream_lib_targets;  // add_library() names
     bool has_autotools = false;   // configure / configure.ac / Makefile.am
     bool has_meson = false;       // meson.build

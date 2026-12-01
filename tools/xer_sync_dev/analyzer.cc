@@ -602,9 +602,32 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
         }
     }
 
+    if (!out->has_upstream_cmake) {
+        // Nested upstream layout (expat/expat, ...): exactly one
+        // first-level subdir with a CMakeLists.txt counts as upstream.
+        std::string found;
+        int count = 0;
+        std::error_code ec2;
+        for (const auto& e : fs::directory_iterator(dep_root, ec2)) {
+            if (!e.is_directory()) continue;
+            const std::string dn = e.path().filename().string();
+            if (!dn.empty() && dn[0] == '.') continue;
+            if (fs::is_regular_file(e.path() / "CMakeLists.txt", ec2)) {
+                found = dn;
+                ++count;
+            }
+        }
+        if (count == 1) {
+            out->has_upstream_cmake = true;
+            out->upstream_cmake_subdir = found;
+        }
+    }
     if (out->has_upstream_cmake) {
-        out->upstream_lib_targets =
-            UpstreamLibTargets(dep_root / "CMakeLists.txt");
+        const fs::path cmk = out->upstream_cmake_subdir.empty()
+                                 ? dep_root / "CMakeLists.txt"
+                                 : dep_root / out->upstream_cmake_subdir /
+                                       "CMakeLists.txt";
+        out->upstream_lib_targets = UpstreamLibTargets(cmk);
     }
 
     // Fallback include dirs when no include/ layout exists.
