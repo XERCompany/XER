@@ -719,6 +719,9 @@ int RunCmakeGenForDep(const Manifest& m, const Dependency& d,
     ao.extra_include_dirs = o.extra_includes;
     ao.target_platform =
         o.target_platform.empty() ? "windows" : o.target_platform;
+    if (o.no_libclang) ao.use_libclang = false;
+    if (o.libclang_max_headers > 0)
+        ao.max_libclang_headers = o.libclang_max_headers;
 #ifdef XER_SYNC_DEV_SYSROOT_INCLUDE
     ao.sysroot_include = XER_SYNC_DEV_SYSROOT_INCLUDE;
 #endif

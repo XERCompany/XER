@@ -119,6 +119,10 @@ int main(int argc, char** argv) {
             opt.force = true;
         } else if (a == "--platform" && i + 1 < argc) {
             opt.target_platform = argv[++i];
+        } else if (a == "--no-libclang") {
+            opt.no_libclang = true;
+        } else if (a == "--libclang-max-headers" && i + 1 < argc) {
+            opt.libclang_max_headers = std::atoi(argv[++i]);
         } else if (a == "--verbose" || a == "-v") {
             opt.verbose = true;
         } else if (a == "--keep") {
