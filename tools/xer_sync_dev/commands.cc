@@ -1008,30 +1008,11 @@ inline DepsConfig LoadDepsConfig(const fs::path& manifest_path,
     return cfg;
 }
 
+// Built-in tables are intentionally EMPTY: all library build
+// configuration lives in XERCompany/XERSyncDevRaw (deps-config.json +
+// per-library XERRaw.txt). These accessors only shape the merge.
 const std::map<std::string, std::string>& DepConfigureOverrides() {
-    static const std::map<std::string, std::string> k = {
-        {"fp16", "-DFP16_BUILD_BENCHMARKS=OFF -DFP16_BUILD_TESTS=OFF "
-                          "-DPSIMD_SOURCE_DIR={TP}/psimd"},
-        {"fxdiv", "-DFXDIV_BUILD_BENCHMARKS=OFF -DFXDIV_BUILD_TESTS=OFF "
-                          "-DPSIMD_SOURCE_DIR={TP}/psimd"},
-        {"pthreadpool",
-         "-DPTHREADPOOL_BUILD_BENCHMARKS=OFF -DPTHREADPOOL_BUILD_TESTS=OFF"},
-        // Vulkan loader + utility libraries need the sibling
-        // vulkan-headers and a system assembler for the linux codegen;
-        // they probe find_package(VulkanHeaders) — supplied by the
-        // prefix once vulkan-headers installs.
-        {"vulkan-loader", "-DBUILD_TESTS=OFF -DENABLE_WERROR=OFF"},
-        {"opencl-icd-loader", "-DOPENCL_ICD_LOADER_BUILD_TESTING=OFF"},
-        {"snappy", "-DSNAPPY_BUILD_TESTS=OFF -DSNAPPY_BUILD_BENCHMARKS=OFF"},
-        {"libarchive", "-DENABLE_TEST=OFF"},
-        {"curl", "-DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBIDN2=OFF -DUSE_NGHTTP2=OFF "
-                 "-DBUILD_CURL_EXE=OFF -DCURL_DISABLE_LDAP=ON"},
-        {"tesseract", "-DBUILD_TRAINING_TOOLS=OFF -DBUILD_TESTS=OFF"},
-        {"libavif", "-DAVIF_LIBYUV=OFF -DAVIF_BUILD_EXAMPLES=OFF "
-                    "-DAVIF_BUILD_APPS=OFF -DAVIF_BUILD_TESTS=OFF"},
-        {"abseil-cpp", "-DABSL_ENABLE_INSTALL=ON"},
-        {"cereal", "-DBUILD_TESTS=OFF -DBUILD_DOC=OFF -DJUST_INSTALL_CEREAL=ON"},
-    };
+    static const std::map<std::string, std::string> k = {};
     return k;
 }
 
@@ -1039,13 +1020,7 @@ const std::map<std::string, std::string>& DepConfigureOverrides() {
 // dispatch tables, find_package-only consumption). dep -> must build
 // after these.
 const std::map<std::string, std::vector<std::string>>& DepOrderHints() {
-    static const std::map<std::string, std::vector<std::string>> k = {
-        {"opencl-icd-loader", {"opencl-headers"}},
-        {"spirv-tools", {"spirv-headers"}},
-        {"vulkan-loader", {"vulkan-headers"}},
-        {"vulkan-utility-libraries", {"vulkan-headers"}},
-        {"shaderc", {"glslang", "spirv-tools", "spirv-headers"}},
-    };
+    static const std::map<std::string, std::vector<std::string>> k = {};
     return k;
 }
 
@@ -1065,10 +1040,85 @@ inline std::map<std::string, std::vector<std::string>> MergedOrderHints(
     }
     return k;
 }
-inline std::set<std::string> MergedCustomBuild(const DepsConfig& ext) {
-    std::set<std::string> k = {
-        "llvm-project", "rav1e", "dovi", "icu", "skia", "v8",
+struct XerRaw {
+    bool ok = false;
+    std::string target, mode, url, build_driver;
+    std::vector<std::string> deps;
+    std::vector<std::string> defines;  // cmake -D flags or gn args
+};
+
+inline bool FetchXerRaw(const std::string& name, XerRaw* out) {
+    const std::string cache = "/tmp/xerraw-cache-" + name + ".txt";
+    std::error_code ec;
+    if (!fs::is_regular_file(cache, ec)) {
+        const std::string raw_url =
+            "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/"
+            "main/libraries/" + name + "/XERRaw.txt";
+        std::string err;
+        DownloadOptions dl;
+        if (!HttpDownload(raw_url, cache, &err, dl)) return false;
+    }
+    std::ifstream in(cache);
+    if (!in) return false;
+    const std::string body((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    auto field = [&](const std::string& key) -> std::string {
+        const std::string tag = "\"" + key + "\"";
+        size_t p = body.find(tag);
+        if (p == std::string::npos) return "";
+        p = body.find("->", p + tag.size());
+        if (p == std::string::npos) return "";
+        p = body.find('"', p + 2);
+        if (p == std::string::npos) return "";
+        size_t e = body.find('"', p + 1);
+        if (e == std::string::npos) return "";
+        return body.substr(p + 1, e - p - 1);
     };
+    out->target = field("target");
+    out->mode = field("mode");
+    out->url = field("github_url");
+    if (out->url.empty()) out->url = field("url");
+    out->deps.clear();
+    size_t dp = body.find("\"deps\"");
+    if (dp != std::string::npos) {
+        size_t ob = body.find('{', dp);
+        size_t cb = body.find('}', dp);
+        if (ob != std::string::npos && cb != std::string::npos && cb > ob) {
+            const std::string inside = body.substr(ob + 1, cb - ob - 1);
+            for (size_t q = inside.find('"'); q != std::string::npos;
+                 q = inside.find('"', q)) {
+                size_t qe = inside.find('"', q + 1);
+                if (qe == std::string::npos) break;
+                out->deps.push_back(inside.substr(q + 1, qe - q - 1));
+                q = qe + 1;
+            }
+        }
+    }
+    out->build_driver = field("build_driver");
+    // reuse the list parser for "defines"
+    {
+        size_t dp2 = body.find("\"defines\"");
+        if (dp2 != std::string::npos) {
+            size_t ob = body.find('{', dp2);
+            size_t cb = body.find('}', dp2);
+            if (ob != std::string::npos && cb != std::string::npos && cb > ob) {
+                const std::string inside = body.substr(ob + 1, cb - ob - 1);
+                for (size_t q = inside.find('"'); q != std::string::npos;
+                     q = inside.find('"', q)) {
+                    size_t qe = inside.find('"', q + 1);
+                    if (qe == std::string::npos) break;
+                    out->defines.push_back(inside.substr(q + 1, qe - q - 1));
+                    q = qe + 1;
+                }
+            }
+        }
+    }
+    out->ok = !out->mode.empty();
+    return out->ok;
+}
+
+inline std::set<std::string> MergedCustomBuild(const DepsConfig& ext) {
+    std::set<std::string> k = {};  // all in XERSyncDevRaw
     for (const auto& x : ext.custom_build) k.insert(x);
     return k;
 }
@@ -1385,6 +1435,17 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             cfg += " -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF"
                    " -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
                    " -DCMAKE_CXX_STANDARD=23";
+        // registry defines (XERRaw "defines" list) apply as cmake -D
+        // flags on top of deps-config overrides.
+        {
+            XerRaw xr;
+            if (FetchXerRaw(d.name, &xr)) {
+                for (const auto& df : xr.defines) {
+                    if (df.find('=') != std::string::npos)
+                        cfg += " -D" + df;
+                }
+            }
+        }
         const auto ovr = merged_ovr.find(d.name);
         if (ovr != merged_ovr.end()) {
             std::string x = ovr->second;
@@ -1437,6 +1498,22 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             if (o.verbose)
                 std::printf("%-14s note: install step failed/absent — "
                             "no prefix export\n", d.name.c_str());
+        }
+        {
+            // upstreams sometimes generate but don't install pkg-config
+            // files (libwebp's sharpyuv) — copy stragglers so consumers
+            // linking statically resolve transitive Requires.private.
+            std::error_code pec;
+            const fs::path pcdir = prefix / "lib" / "pkgconfig";
+            for (const auto& pe :
+                 fs::recursive_directory_iterator(bdir, pec)) {
+                if (pe.path().extension() != ".pc") continue;
+                const fs::path dst = pcdir / pe.path().filename();
+                if (!fs::exists(dst, pec)) {
+                    fs::create_directories(pcdir, pec);
+                    fs::copy_file(pe.path(), dst, pec);
+                }
+            }
         }
         {
             std::ofstream st(stamp);
@@ -1569,62 +1646,6 @@ int CmdAddImpl(const std::string& manifest_arg, const Options& o,
 // and re-pulled on subsequent searches.
 // --- XERRaw registry (github.com/XERCompany/XERSyncDevRaw) --------------
 
-struct XerRaw {
-    bool ok = false;
-    std::string target, mode, url;
-    std::vector<std::string> deps;
-};
-
-inline bool FetchXerRaw(const std::string& name, XerRaw* out) {
-    const std::string cache = "/tmp/xerraw-cache-" + name + ".txt";
-    std::error_code ec;
-    if (!fs::is_regular_file(cache, ec)) {
-        const std::string raw_url =
-            "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/"
-            "main/libraries/" + name + "/XERRaw.txt";
-        std::string err;
-        DownloadOptions dl;
-        if (!HttpDownload(raw_url, cache, &err, dl)) return false;
-    }
-    std::ifstream in(cache);
-    if (!in) return false;
-    const std::string body((std::istreambuf_iterator<char>(in)),
-                           std::istreambuf_iterator<char>());
-    auto field = [&](const std::string& key) -> std::string {
-        const std::string tag = "\"" + key + "\"";
-        size_t p = body.find(tag);
-        if (p == std::string::npos) return "";
-        p = body.find("->", p + tag.size());
-        if (p == std::string::npos) return "";
-        p = body.find('"', p + 2);
-        if (p == std::string::npos) return "";
-        size_t e = body.find('"', p + 1);
-        if (e == std::string::npos) return "";
-        return body.substr(p + 1, e - p - 1);
-    };
-    out->target = field("target");
-    out->mode = field("mode");
-    out->url = field("github_url");
-    if (out->url.empty()) out->url = field("url");
-    out->deps.clear();
-    size_t dp = body.find("\"deps\"");
-    if (dp != std::string::npos) {
-        size_t ob = body.find('{', dp);
-        size_t cb = body.find('}', dp);
-        if (ob != std::string::npos && cb != std::string::npos && cb > ob) {
-            const std::string inside = body.substr(ob + 1, cb - ob - 1);
-            for (size_t q = inside.find('"'); q != std::string::npos;
-                 q = inside.find('"', q)) {
-                size_t qe = inside.find('"', q + 1);
-                if (qe == std::string::npos) break;
-                out->deps.push_back(inside.substr(q + 1, qe - q - 1));
-                q = qe + 1;
-            }
-        }
-    }
-    out->ok = !out->mode.empty();
-    return out->ok;
-}
 
 int CmdSearch(const Manifest& m, const Options& o) {
     (void)m;
@@ -1721,65 +1742,48 @@ int CmdRawResolve(const std::string& manifest_arg, const Options& o) {
 // policy is xer_sync_dev-only).
 
 // --- v8 special build driver --------------------------------------------
-// v8 is a GN project: no cmake at all. The driver fetches depot_tools,
-// runs `gclient sync` for the v8 checkout, writes a release-static
-// args.gn and builds with ninja. Heavy (~10GB, an hour+) but the only
-// correct upstream-supported flow.
+// The driver logic lives in the registry: libraries/v8/BUILD.sh (or
+// BUILD.ps1 on Windows) next to XERRaw.txt. xer_sync_dev downloads the
+// script and executes it; no build knowledge is embedded here.
 inline int BuildV8(const fs::path& root, const Options& o) {
-    const fs::path depot = root / "depot_tools";
+    (void)o;
     std::error_code ec;
-    if (!fs::is_directory(depot, ec)) {
-        std::printf("v8: cloning depot_tools\n");
-        const ProcResult r = RunProcess(
-            "git clone --depth 1 https://chromium.googlesource.com/"
-            "chromium/tools/depot_tools.git " +
-            ShellQuote(GenericPath(depot)), false);
-        if (!r.ran || r.exit_code != 0) {
-            std::fprintf(stderr, "v8: depot_tools clone failed\n");
-            return 1;
-        }
-    }
-    const std::string env = "PATH=" + GenericPath(depot) + ":$PATH ";
-    if (!fs::is_directory(root / "v8", ec)) {
-        std::printf("v8: gclient sync (multi-GB, long)\n");
-        const ProcResult r = RunProcess(
-            "cd " + ShellQuote(GenericPath(root)) + " && " + env +
-            "fetch v8", false);
-        if (!r.ran || r.exit_code != 0) {
-            std::fprintf(stderr, "v8: fetch failed\n");
-            return 1;
-        }
-    }
-    const fs::path outdir = root / "v8" / "out" / "xer-release";
-    fs::create_directories(outdir, ec);
-    {
-        std::ofstream a(outdir / "args.gn");
-        a << "is_debug=false\n"
-          << "target_cpu=\"x64\"\n"
-          << "v8_static_library=true\n"
-          << "is_component_build=false\n"
-          << "v8_monolithic=true\n"
-          << "v8_use_external_startup_data=false\n"
-          << "use_goma=false\n"
-          << "use_sysroot=false\n"
-          << "treat_warnings_as_errors=false\n"
-          << "v8_enable_sandbox=false\n";
-    }
-    std::printf("v8: gn gen\n");
-    if (RunProcess("cd " + ShellQuote(GenericPath(root / "v8")) + " && " +
-                   env + "gn gen out/xer-release", false).exit_code != 0) {
-        std::fprintf(stderr, "v8: gn gen failed\n");
+    fs::create_directories(root, ec);
+#ifdef _WIN32
+    const std::string script_name = "BUILD.ps1";
+#else
+    const std::string script_name = "BUILD.sh";
+#endif
+    const std::string url =
+        "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/main/"
+        "libraries/v8/" + script_name;
+    const fs::path script = root / script_name;
+    std::string err;
+    DownloadOptions dl;
+    if (!HttpDownload(url, GenericPath(script), &err, dl)) {
+        std::fprintf(stderr, "v8: driver download failed: %s\n",
+                     err.c_str());
         return 1;
     }
-    std::printf("v8: ninja (very long)\n");
-    if (RunProcess(env + "ninja -C " +
-                   ShellQuote(GenericPath(outdir)) + " v8_monolith",
-                   false).exit_code != 0) {
-        std::fprintf(stderr, "v8: ninja build failed\n");
-        return 1;
+    // XERRaw.txt next to the script supplies the gn defines.
+    XerRaw xr;
+    if (FetchXerRaw("v8", &xr)) {
+        std::ifstream cached("/tmp/xerraw-cache-v8.txt");
+        std::ofstream out(root / "XERRaw.txt");
+        out << cached.rdbuf();
     }
-    std::printf("v8: built %s\n", GenericPath(outdir).c_str());
-    return 0;
+#ifdef _WIN32
+    const std::string cmdline =
+        "powershell -ExecutionPolicy Bypass -File " +
+        ShellQuote(GenericPath(script)) + " " + ShellQuote(GenericPath(root));
+#else
+    fs::permissions(script, fs::perms::owner_exec | fs::perms::owner_read |
+                            fs::perms::owner_write, ec);
+    const std::string cmdline =
+        ShellQuote(GenericPath(script)) + " " + ShellQuote(GenericPath(root));
+#endif
+    const ProcResult r = RunProcess(cmdline, false);
+    return r.ran && r.exit_code == 0 ? 0 : 1;
 }
 
 // --install name1;name2 — resolve each target's dependency closure through
