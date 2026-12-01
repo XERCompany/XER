@@ -976,6 +976,11 @@ const std::map<std::string, std::string>& DepConfigureOverrides() {
         {"opencl-icd-loader", "-DOPENCL_ICD_LOADER_BUILD_TESTING=OFF"},
         {"snappy", "-DSNAPPY_BUILD_TESTS=OFF -DSNAPPY_BUILD_BENCHMARKS=OFF"},
         {"libarchive", "-DENABLE_TEST=OFF"},
+        {"curl", "-DCURL_USE_LIBPSL=OFF -DCURL_USE_LIBIDN2=OFF -DUSE_NGHTTP2=OFF "
+                 "-DBUILD_CURL_EXE=OFF -DCURL_DISABLE_LDAP=ON"},
+        {"tesseract", "-DBUILD_TRAINING_TOOLS=OFF -DBUILD_TESTS=OFF"},
+        {"libavif", "-DAVIF_LIBYUV=OFF -DAVIF_BUILD_EXAMPLES=OFF "
+                    "-DAVIF_BUILD_APPS=OFF -DAVIF_BUILD_TESTS=OFF"},
         {"abseil-cpp", "-DABSL_ENABLE_INSTALL=ON"},
         {"cereal", "-DBUILD_TESTS=OFF -DBUILD_DOC=OFF -DJUST_INSTALL_CEREAL=ON"},
     };
@@ -1171,7 +1176,7 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             // patch tries to compile compiler-rt/clang into one archive
             // and cannot work), and rav1e/dovi are Rust/cargo projects.
             static const std::set<std::string> kCustomBuildDeps = {
-                "llvm-project", "rav1e", "dovi",
+                "llvm-project", "rav1e", "dovi", "icu",
             };
             if (kCustomBuildDeps.count(d.name)) {
                 if (o.verbose)
