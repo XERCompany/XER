@@ -976,6 +976,7 @@ const std::map<std::string, std::string>& DepConfigureOverrides() {
         {"opencl-icd-loader", "-DOPENCL_ICD_LOADER_BUILD_TESTING=OFF"},
         {"snappy", "-DSNAPPY_BUILD_TESTS=OFF -DSNAPPY_BUILD_BENCHMARKS=OFF"},
         {"libarchive", "-DENABLE_TEST=OFF"},
+        {"abseil-cpp", "-DABSL_ENABLE_INSTALL=ON"},
         {"cereal", "-DBUILD_TESTS=OFF -DBUILD_DOC=OFF -DJUST_INSTALL_CEREAL=ON"},
     };
     return k;
@@ -1210,6 +1211,32 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             " -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
             " -DCMAKE_INSTALL_PREFIX=" + ShellQuote(GenericPath(prefix)) +
             " -DCMAKE_PREFIX_PATH=" + ShellQuote(GenericPath(prefix));
+        // Many upstreams gate their install rules behind an option that
+        // defaults to PROJECT_IS_TOP_LEVEL (e.g. ABSL_ENABLE_INSTALL,
+        // VULKAN_HEADERS_ENABLE_INSTALL). As a subproject those rules
+        // vanish and downstream deps never see the exports. Scan the
+        // upstream CMakeLists for such options and force them ON: an
+        // existing cache entry wins over option().
+        {
+            const fs::path up = m.output_dir / d.name / "CMakeLists.txt";
+            std::ifstream cin(up);
+            if (cin) {
+                std::string ctext((std::istreambuf_iterator<char>(cin)),
+                                  std::istreambuf_iterator<char>());
+                const std::string upper = ctext;  // options are case-sensitive
+                size_t pos = 0;
+                while ((pos = upper.find("option(", pos)) != std::string::npos) {
+                    size_t end = upper.find_first_not_of(
+                        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", pos + 7);
+                    if (end != std::string::npos) {
+                        const std::string name = upper.substr(pos + 7, end - pos - 7);
+                        if (name.find("INSTALL") != std::string::npos)
+                            cfg += " -D" + name + "=ON";
+                    }
+                    pos += 7;
+                }
+            }
+        }
         const auto ovr = DepConfigureOverrides().find(d.name);
         if (ovr != DepConfigureOverrides().end()) {
             std::string x = ovr->second;
