@@ -32,7 +32,12 @@ struct Options {
     // defaults to the host OS (see main.cc).
     std::string target_platform;
     bool no_libclang = false;
-    std::string deps_config;  // path to deps-config.json (XERSyncDevRaw)         // --no-libclang (textual scan only)
+    std::string deps_config;  // path to deps-config.json (XERSyncDevRaw)
+    std::string search_term;      // --search <term> (XERSyncDevRaw registry)
+    bool sandbox = false;         // --sandbox: per-dep isolated install prefix
+    bool no_install_targetdeps = false;  // --no-install-targetdeps
+    std::string install_dir_deps; // --install_dir_deps <path> overrides prefix
+    bool update_target = false;   // --update_target: re-fetch+regen+rebuild dep         // --no-libclang (textual scan only)
     int libclang_max_headers = 0;     // --libclang-max-headers n (0=def)
 };
 
@@ -52,6 +57,7 @@ int CmdSelftest(const Options& o);
 int CmdAddFromGit(const std::string& manifest_arg, const Options& o);
 int CmdAddFromRaw(const std::string& manifest_arg, const Options& o);
 int CmdRawResolve(const std::string& manifest_arg, const Options& o);
+int CmdSearch(const Manifest& m, const Options& o);
 int CmdAddOpenSource(const std::string& manifest_arg, const Options& o);
 
 // Shared helpers exposed for selftest.

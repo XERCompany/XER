@@ -109,6 +109,26 @@ int main(int argc, char** argv) {
 
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
+        if (a == "--search" && i + 1 < argc) {
+            opt.search_term = argv[++i];
+            continue;
+        }
+        if (a == "--sandbox") {
+            opt.sandbox = true;
+            continue;
+        }
+        if (a == "--no-install-targetdeps") {
+            opt.no_install_targetdeps = true;
+            continue;
+        }
+        if (a == "--install_dir_deps" && i + 1 < argc) {
+            opt.install_dir_deps = argv[++i];
+            continue;
+        }
+        if (a == "--update_target") {
+            opt.update_target = true;
+            continue;
+        }
         if (a == "--deps-config" && i + 1 < argc) {
             opt.deps_config = argv[++i];
             continue;
@@ -222,6 +242,20 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    if (cmd == "search" || cmd == "--search" || !opt.search_term.empty())
+        return xer_sync_dev::CmdSearch(m, opt);
+    if (cmd == "update-target" || cmd == "--update_target" ||
+        (opt.update_target && cmd == "sync")) {
+        if (opt.dep_filter.empty()) {
+            std::fprintf(stderr, "update-target: --dep <name> required\n");
+            return 2;
+        }
+        opt.force = true;
+        int rc = xer_sync_dev::CmdSync(m, opt);
+        if (rc == 0) rc = xer_sync_dev::CmdCmakeGen(m, opt);
+        if (rc == 0) rc = xer_sync_dev::CmdCmakeBuildAll(m, opt);
+        return rc;
+    }
     if (cmd == "status") return xer_sync_dev::CmdStatus(m, opt);
     if (cmd == "sync") return xer_sync_dev::CmdSync(m, opt);
     if (cmd == "cmake-gen") return xer_sync_dev::CmdCmakeGen(m, opt);

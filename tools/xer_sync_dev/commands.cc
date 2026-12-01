@@ -1304,7 +1304,11 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
         // longer blinds siblings to each other. Deps without install
         // rules (generated static-lib patches) install nothing; that is
         // fine, they are leaf libraries consumed by path.
-        const fs::path prefix = root / "prefix";
+        fs::path prefix = root / "prefix";
+        if (!o.install_dir_deps.empty())
+            prefix = o.install_dir_deps;
+        if (o.sandbox)
+            prefix = root / d.name / "prefix";
         fs::path srcdir = projdir;
         if (pbody.find("Upstream CMakeLists.txt detected") !=
             std::string::npos) {
@@ -1401,7 +1405,11 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
         const std::string inst =
             cmake_bin + " --install " + ShellQuote(GenericPath(bdir)) +
             " --prefix " + ShellQuote(GenericPath(prefix));
-        const ProcResult ir = RunProcess(inst, true);
+        ProcResult ir;
+        ir.ran = true;
+        ir.exit_code = 0;
+        if (!o.no_install_targetdeps)
+            ir = RunProcess(inst, true);
         if (!ir.ran || ir.exit_code != 0) {
             if (o.verbose)
                 std::printf("%-14s note: install step failed/absent — "
@@ -1531,6 +1539,66 @@ int CmdAddImpl(const std::string& manifest_arg, const Options& o,
 }  // namespace
 
 
+
+
+// Searches the XERSyncDevRaw registry for libraries matching the term.
+// The repo is cloned once into <output>/../.xersyncdev-raw (or $HOME)
+// and re-pulled on subsequent searches.
+int CmdSearch(const Manifest& m, const Options& o) {
+    fs::path cache = m.output_dir.parent_path() / ".xersyncdev-raw";
+    std::error_code ec;
+    if (!fs::is_directory(cache / ".git", ec)) {
+        cache = fs::path(std::getenv("HOME") ? std::getenv("HOME") : "/tmp") /
+                ".xersyncdev-raw";
+    }
+    std::string out;
+    if (!fs::is_directory(cache / ".git", ec)) {
+        std::printf("cloning XERSyncDevRaw registry...\n");
+        RunProcess("git clone --depth 1 "
+                   "https://github.com/XERCompany/XERSyncDevRaw " +
+                   ShellQuote(GenericPath(cache)), false);
+    } else {
+        RunProcess("git -C " + ShellQuote(GenericPath(cache)) +
+                   " pull --ff-only -q", false);
+    }
+    const fs::path libs = cache / "libraries";
+    if (!fs::is_directory(libs, ec)) {
+        std::fprintf(stderr, "search: registry clone missing libraries/\n");
+        return 2;
+    }
+    const std::string term = o.search_term;
+    int hits = 0;
+    for (const auto& e : fs::directory_iterator(libs, ec)) {
+        if (!e.is_directory()) continue;
+        const std::string n = e.path().filename().string();
+        if (n.find(term) == std::string::npos) continue;
+        // read mode/url from the XERRaw file
+        std::string mode, url;
+        std::ifstream in(e.path() / "XERRaw.txt");
+        std::string line;
+        while (std::getline(in, line)) {
+            if (line.find("\"mode\"") != std::string::npos && mode.empty()) {
+                size_t a = line.rfind('"'), b = line.rfind('"', a - 1);
+                if (a != std::string::npos && b != std::string::npos && b < a)
+                    mode = line.substr(b + 1, a - b - 1);
+            }
+            if ((line.find("\"github_url\"") != std::string::npos ||
+                 line.find("\"url\"") != std::string::npos) && url.empty()) {
+                size_t a = line.rfind('"'), b = line.rfind('"', a - 1);
+                if (a != std::string::npos && b != std::string::npos && b < a)
+                    url = line.substr(b + 1, a - b - 1);
+            }
+        }
+        std::printf("%-30s %-8s %s\n", n.c_str(), mode.c_str(),
+                    url.c_str());
+        if (++hits >= 50) {
+            std::printf("... (truncated at 50)\n");
+            break;
+        }
+    }
+    std::printf("search '%s': %d hit(s)\n", term.c_str(), hits);
+    return hits ? 0 : 1;
+}
 
 // --- XERRaw registry (github.com/XERCompany/XERSyncDevRaw) --------------
 
