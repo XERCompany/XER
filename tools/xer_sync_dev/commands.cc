@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "analyzer.h"
+#include <sstream>
 #include "archive_manager.h"
 #include "cmake_gen.h"
 #include "common.h"
@@ -989,30 +990,53 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
 
         std::map<std::string, std::set<std::string>> needs;
         std::map<std::string, const Dependency*> by_name;
-        AnalyzeOptions ao;
-        ao.include_dirs_of_deps = BuildIncludeDirsOfDeps(m);
-        ao.extra_include_dirs = o.extra_includes;
-        ao.target_platform =
-            o.target_platform.empty() ? "windows" : o.target_platform;
-#ifdef XER_SYNC_DEV_SYSROOT_INCLUDE
-        ao.sysroot_include = XER_SYNC_DEV_SYSROOT_INCLUDE;
-#endif
+        // Binary-tarball deps (llvm-mingw, w64devkit, cuda, ...) are not
+        // build units — their include dirs only *resolve* other deps'
+        // system headers, so they show up as edges everywhere and would
+        // poison the ordering. Toolchain/sysroot resolution is not a
+        // build dependency: drop binary-kind targets from the graph.
+        std::set<std::string> binary_deps;
+        for (const auto& d : m.deps)
+            if (d.kind == DepKind::kBinary) binary_deps.insert(d.name);
+        // Edge source of truth: the cmake-gen patch header
+        // ("# Inter-dep includes detected: foo xN barxM" — tokens carry
+        // their hit-count suffix). cmake-gen already ran the libclang /
+        // textual analysis; re-probing ~150 dep trees here costs many
+        // minutes for zero new information. Deps whose patch lacks the
+        // line are treated as edge-less.
         for (const auto& d : m.deps) {
             if (!DepSelected(o, d)) continue;
             std::error_code dec;
             if (!fs::is_directory(DepDir(m, d), dec)) continue;
-            if (!fs::is_regular_file(PatchPath(m, d), dec)) continue;
+            const fs::path patch = PatchPath(m, d);
+            if (!fs::is_regular_file(patch, dec)) continue;
             by_name[d.name] = &d;
-            DepAnalysis a;
-            AnalyzeDep(d, DepDir(m, d), ao, &a);
-            for (const auto& [other, hits] : a.inter_dep_includes) {
-                if (other != d.name && manifest_names.count(other))
-                    needs[d.name].insert(other);
+            std::ifstream pin(patch);
+            std::string line;
+            while (std::getline(pin, line)) {
+                if (!StartsWith(line, "# Inter-dep includes detected:"))
+                    continue;
+                if (line.size() > 2000) break;  // truncated in gen
+                std::istringstream iss(
+                    line.substr(std::string("# Inter-dep includes detected:").size()));
+                std::string tok;
+                while (iss >> tok) {
+                    // strip the x<count> suffix cmake-gen appends
+                    const size_t x = tok.rfind('x');
+                    if (x != std::string::npos && x > 0 &&
+                        tok.find_first_not_of("0123456789", x + 1) ==
+                            std::string::npos) {
+                        tok = tok.substr(0, x);
+                    }
+                    if (tok != d.name && manifest_names.count(tok) &&
+                        !binary_deps.count(tok))
+                        needs[d.name].insert(tok);
+                }
+                break;
             }
-            if (o.verbose && !a.inter_dep_includes.empty()) {
+            if (o.verbose && needs.count(d.name)) {
                 std::string edges;
-                for (const auto& [other, hits] : a.inter_dep_includes)
-                    edges += " " + other;
+                for (const auto& n : needs[d.name]) edges += " " + n;
                 std::printf("graph %-14s needs:%s\n", d.name.c_str(),
                             edges.c_str());
             }
