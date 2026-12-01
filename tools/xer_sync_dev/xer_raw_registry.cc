@@ -1,0 +1,82 @@
+#include "xer_raw_registry.h"
+#include <fstream>
+#include "common.h"
+#include "process_util.h"
+
+namespace xer_sync_dev {
+
+bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
+    const std::string cache = "/tmp/xerraw-cache-" + name + ".txt";
+    std::error_code ec;
+    if (!fs::is_regular_file(cache, ec)) {
+        const std::string raw_url =
+            "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/"
+            "main/libraries/" + name + "/XERRaw.txt";
+        std::string err;
+        DownloadOptions dl;
+        if (!HttpDownload(raw_url, cache, &err, dl)) return false;
+    }
+    std::ifstream in(cache);
+    if (!in) return false;
+    const std::string body((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    auto field = [&](const std::string& key) -> std::string {
+        const std::string tag = "\"" + key + "\"";
+        size_t p = body.find(tag);
+        if (p == std::string::npos) return "";
+        p = body.find("->", p + tag.size());
+        if (p == std::string::npos) return "";
+        p = body.find('"', p + 2);
+        if (p == std::string::npos) return "";
+        size_t e = body.find('"', p + 1);
+        if (e == std::string::npos) return "";
+        return body.substr(p + 1, e - p - 1);
+    };
+    out->target = field("target");
+    out->mode = field("mode");
+    out->url = field("github_url");
+    if (out->url.empty()) out->url = field("url");
+    out->deps.clear();
+    size_t dp = body.find("\"deps\"");
+    if (dp != std::string::npos) {
+        size_t ob = body.find('{', dp);
+        size_t cb = body.find('}', dp);
+        if (ob != std::string::npos && cb != std::string::npos && cb > ob) {
+            const std::string inside = body.substr(ob + 1, cb - ob - 1);
+            for (size_t q = inside.find('"'); q != std::string::npos;
+                 q = inside.find('"', q)) {
+                size_t qe = inside.find('"', q + 1);
+                if (qe == std::string::npos) break;
+                out->deps.push_back(inside.substr(q + 1, qe - q - 1));
+                q = qe + 1;
+            }
+        }
+    }
+    out->build_driver = field("build_driver");
+    // reuse the list parser for "defines"
+    {
+        size_t dp2 = body.find("\"defines\"");
+        if (dp2 != std::string::npos) {
+            size_t ob = body.find('{', dp2);
+            size_t cb = body.find('}', dp2);
+            if (ob != std::string::npos && cb != std::string::npos && cb > ob) {
+                const std::string inside = body.substr(ob + 1, cb - ob - 1);
+                for (size_t q = inside.find('"'); q != std::string::npos;
+                     q = inside.find('"', q)) {
+                    size_t qe = inside.find('"', q + 1);
+                    if (qe == std::string::npos) break;
+                    out->defines.push_back(inside.substr(q + 1, qe - q - 1));
+                    q = qe + 1;
+                }
+            }
+        }
+    }
+    out->ok = !out->mode.empty();
+    return out->ok;
+}
+
+bool FetchXerRaw(const std::string& name, XerRaw* out) {
+    return XerRawRegistry::Fetch(name, out);
+}
+
+}  // namespace xer_sync_dev

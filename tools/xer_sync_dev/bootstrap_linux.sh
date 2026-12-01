@@ -55,6 +55,9 @@ done
 g++ -std=c++2b -O1 -o "$out" \
     tools/xer_sync_dev/main.cc \
     tools/xer_sync_dev/commands.cc \
+    tools/xer_sync_dev/builder.cc \
+    tools/xer_sync_dev/deps_config.cc \
+    tools/xer_sync_dev/xer_raw_registry.cc \
     tools/xer_sync_dev/selftest.cc \
     tools/xer_sync_dev/manifest.cc \
     tools/xer_sync_dev/state.cc \

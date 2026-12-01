@@ -1,0 +1,428 @@
+#include "builder.h"
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+#include "deps_config.h"
+#include "xer_raw_registry.h"
+#include "process_util.h"
+#include "state.h"
+
+namespace xer_sync_dev {
+namespace {
+
+bool DepSelected(const Options& o, const Dependency& d) {
+    return o.dep_filter.empty() || o.dep_filter == d.name;
+}
+
+}  // namespace
+
+// Builds every synced dep through its generated xer-<name>.cmake patch
+// in one umbrella CMake project rooted at third_party/.xersync-build.
+// A single project (rather than per-dep builds) lets the patches'
+// `if(TARGET XER-<dep>)` inter-dep links actually resolve — targets
+// from earlier manifest entries are visible to later ones. Deps whose
+// patch is flagged XER_<NAME>_REQUIRES_CONFIGURE (autotools-only
+// upstream — the generated skeleton cannot produce config.h) are
+// skipped with a report line; everything else configures and builds
+// with ninja keep-going so one broken dep does not sink the rest.
+int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
+    const DepsConfig extcfg =
+        LoadDepsConfig(m.manifest_path.empty() ? fs::path("3RD.xersyunc")
+                                               : fs::path(m.manifest_path),
+                       o.deps_config);
+    if (extcfg.loaded)
+        std::printf("deps-config: external configuration loaded\n");
+    const auto merged_ovr = extcfg.MergedOverrides();
+    const auto merged_hints = extcfg.MergedOrderHints();
+    const auto merged_custom = extcfg.MergedCustomBuild();
+
+    // Per-dep isolated builds under third_party/.xersync-build/<dep>/:
+    //   <dep>/CMakeLists.txt  — generated mini-project including the patch
+    //   <dep>/build/          — cmake -B build tree
+    //   <dep>/.ok             — stamp written after a successful build
+    // Isolation beats the single umbrella project here: one dep's
+    // configure error (SDL2 probing system X11, opencv, ...) must not
+    // abort a hundred unrelated deps, and a re-run resumes — deps with
+    // a stamp are skipped unless --force. The cost is inter-dep
+    // if(TARGET XER-<dep>) links not resolving across projects; static
+    // archives still link fine at final consumption time.
+    const fs::path root = m.output_dir / ".xersync-build";
+    std::error_code ec;
+    fs::create_directories(root, ec);
+
+// cmake binary: XER_CMAKE env override, else PATH. Recent deps need
+    // cmake >= 3.24 (openvdb & co) — apt's 3.22 is too old, a pip
+    // cmake in ~/.local/bin works.
+    const char* env_cmake = std::getenv("XER_CMAKE");
+    const std::string cmake_bin =
+        env_cmake && *env_cmake ? env_cmake : "cmake";
+
+    int built = 0, failed = 0, skipped = 0, stamped = 0;
+    std::vector<std::string> failed_names;
+
+    // --- include-graph build order --------------------------------------
+    // Analyze every present dep (libclang include scan when available,
+    // textual fallback) and topologically sort so that the libraries
+    // other deps include come first — inter-dep static archives must
+    // exist before their consumers configure against them. Cyclic or
+    // unresolved rests keep manifest order at the end.
+    std::vector<const Dependency*> ordered;
+    {
+        std::set<std::string> manifest_names;
+        for (const auto& d : m.deps) manifest_names.insert(d.name);
+
+        std::map<std::string, std::set<std::string>> needs;
+        std::map<std::string, const Dependency*> by_name;
+        // Binary-tarball deps (llvm-mingw, w64devkit, cuda, ...) are not
+        // build units — their include dirs only *resolve* other deps'
+        // system headers, so they show up as edges everywhere and would
+        // poison the ordering. Toolchain/sysroot resolution is not a
+        // build dependency: drop binary-kind targets from the graph.
+        std::set<std::string> binary_deps;
+        for (const auto& d : m.deps)
+            if (d.kind == DepKind::kBinary) binary_deps.insert(d.name);
+        // Edge source of truth: the cmake-gen patch header
+        // ("# Inter-dep includes detected: foo xN barxM" — tokens carry
+        // their hit-count suffix). cmake-gen already ran the libclang /
+        // textual analysis; re-probing ~150 dep trees here costs many
+        // minutes for zero new information. Deps whose patch lacks the
+        // line are treated as edge-less.
+        for (const auto& d : m.deps) {
+            if (!DepSelected(o, d)) continue;
+            std::error_code dec;
+            if (!fs::is_directory(DepDir(m, d), dec)) continue;
+            const fs::path patch = PatchPath(m, d);
+            if (!fs::is_regular_file(patch, dec)) continue;
+            by_name[d.name] = &d;
+            std::ifstream pin(patch);
+            std::string line;
+            while (std::getline(pin, line)) {
+                if (!StartsWith(line, "# Inter-dep includes detected:"))
+                    continue;
+                if (line.size() > 2000) break;  // truncated in gen
+                std::istringstream iss(
+                    line.substr(std::string("# Inter-dep includes detected:").size()));
+                std::string tok;
+                while (iss >> tok) {
+                    // strip the x<count> suffix cmake-gen appends
+                    const size_t x = tok.rfind('x');
+                    if (x != std::string::npos && x > 0 &&
+                        tok.find_first_not_of("0123456789", x + 1) ==
+                            std::string::npos) {
+                        tok = tok.substr(0, x);
+                    }
+                    if (tok != d.name && manifest_names.count(tok) &&
+                        !binary_deps.count(tok))
+                        needs[d.name].insert(tok);
+                }
+                break;
+            }
+            const auto hint = merged_hints.find(d.name);
+            if (hint != merged_hints.end()) {
+                for (const auto& n : hint->second)
+                    if (manifest_names.count(n)) needs[d.name].insert(n);
+            }
+            if (o.verbose && needs.count(d.name)) {
+                std::string edges;
+                for (const auto& n : needs[d.name]) edges += " " + n;
+                std::printf("graph %-14s needs:%s\n", d.name.c_str(),
+                            edges.c_str());
+            }
+        }
+        // Kahn: emit deps with all needs already emitted.
+        std::set<std::string> emitted;
+        bool progress = true;
+        while (progress) {
+            progress = false;
+            for (const auto& d : m.deps) {  // manifest order = tiebreak
+                const auto it = by_name.find(d.name);
+                if (it == by_name.end() || emitted.count(d.name)) continue;
+                bool ready = true;
+                for (const auto& n : needs[d.name]) {
+                    if (by_name.count(n) && !emitted.count(n)) {
+                        ready = false;
+                        break;
+                    }
+                }
+                if (ready) {
+                    ordered.push_back(it->second);
+                    emitted.insert(d.name);
+                    progress = true;
+                }
+            }
+        }
+        // cycles / leftovers: force-emit in manifest order but still
+        // preferring nodes whose needs are satisfied — a strict Kahn
+        // deadlocks whole chains when any transitive need sits in a
+        // cycle (e.g. shaderc waited on glslang because spirv-cross is
+        // cyclic elsewhere), which then emitted shaderc BEFORE glslang.
+        {
+            std::vector<const Dependency*> rest;
+            for (const auto& d : m.deps) {
+                const auto it = by_name.find(d.name);
+                if (it != by_name.end() && !emitted.count(d.name))
+                    rest.push_back(it->second);
+            }
+            while (!rest.empty()) {
+                size_t pick = 0;
+                for (size_t i = 0; i < rest.size(); ++i) {
+                    bool ready = true;
+                    for (const auto& n : needs[rest[i]->name]) {
+                        if (by_name.count(n) && !emitted.count(n)) {
+                            ready = false;
+                            break;
+                        }
+                    }
+                    if (ready) { pick = i; break; }
+                }
+                ordered.push_back(rest[pick]);
+                emitted.insert(rest[pick]->name);
+                rest.erase(rest.begin() + pick);
+            }
+        }
+        if (o.verbose) {
+            std::string ord;
+            for (const auto* d : ordered) ord += " " + d->name;
+            std::printf("build order:%s\n", ord.c_str());
+        }
+    }
+
+    for (const auto& dref : ordered) {
+        const Dependency& d = *dref;
+        if (!DepSelected(o, d)) continue;
+        std::error_code dec;
+        if (!fs::is_directory(DepDir(m, d), dec)) {
+            if (o.verbose)
+                std::printf("%-14s skip — not synced\n", d.name.c_str());
+            ++skipped;
+            continue;
+        }
+        const fs::path patch = PatchPath(m, d);
+        if (!fs::is_regular_file(patch, dec)) {
+            if (o.verbose)
+                std::printf("%-14s skip — no patch (cmake-gen)\n",
+                            d.name.c_str());
+            ++skipped;
+            continue;
+        }
+        std::string pbody;
+        {
+            std::ifstream pin(patch);
+            pbody.assign((std::istreambuf_iterator<char>(pin)),
+                         std::istreambuf_iterator<char>());
+            if (pbody.find("REQUIRES_CONFIGURE") != std::string::npos) {
+                if (o.verbose)
+                    std::printf("%-14s skip — autotools-only\n",
+                                d.name.c_str());
+                ++skipped;
+                continue;
+            }
+            // Deps that cannot be built by the generated per-dep
+            // mini-project at all: llvm-project's cmake lives in llvm/
+            // with its own LLVM_ENABLE_PROJECTS driver (the static-lib
+            // patch tries to compile compiler-rt/clang into one archive
+            // and cannot work), and rav1e/dovi are Rust/cargo projects.
+            if (merged_custom.count(d.name)) {
+                if (o.verbose)
+                    std::printf("%-14s skip — needs custom build driver\n",
+                                d.name.c_str());
+                ++skipped;
+                continue;
+            }
+        }
+
+        const fs::path projdir = root / d.name;
+        const fs::path bdir = projdir / "build";
+        const fs::path stamp = projdir / ".ok";
+        if (!o.force && fs::is_regular_file(stamp, dec)) {
+            ++stamped;
+            if (o.verbose)
+                std::printf("%-14s already built (.ok)\n", d.name.c_str());
+            continue;
+        }
+
+        fs::create_directories(projdir, ec);
+        {
+            std::ofstream out(projdir / "CMakeLists.txt");
+            out << "cmake_minimum_required(VERSION 3.21)\n"
+                << "project(xerdep_" << d.name << " C CXX ASM)\n"
+                << "# generated by xer_sync_dev cmake-build-all\n"
+                << "set(CMAKE_CXX_STANDARD 23)\n"
+                << "set(CMAKE_C_STANDARD 11)\n"
+                << "set(CMAKE_POSITION_INDEPENDENT_CODE ON)\n"
+                << "set(XER_DEP_STANDALONE ON)\n"
+                << "include(\"" << patch.generic_string() << "\")\n"
+                << "add_custom_target(xerdep_all ALL)\n"
+                << "if(TARGET XER-" << d.name << ")\n"
+                << "  add_dependencies(xerdep_all XER-" << d.name << ")\n"
+                << "endif()\n";
+        }
+
+        // Install-prefix chaining: every dep configures with
+        // CMAKE_PREFIX_PATH + CMAKE_INSTALL_PREFIX pointed at the shared
+        // <root>/prefix and is `cmake --install`ed after building. Deps
+        // are processed in include-graph order, so when re2's upstream
+        // CMakeLists runs find_package(absl), abseil-cpp's exported
+        // config is already installed there — per-dep isolation no
+        // longer blinds siblings to each other. Deps without install
+        // rules (generated static-lib patches) install nothing; that is
+        // fine, they are leaf libraries consumed by path.
+        fs::path prefix = root / "prefix";
+        if (!o.install_dir_deps.empty())
+            prefix = o.install_dir_deps;
+        if (o.sandbox)
+            prefix = root / d.name / "prefix";
+        fs::path srcdir = projdir;
+        if (pbody.find("Upstream CMakeLists.txt detected") !=
+            std::string::npos) {
+            srcdir = m.output_dir / d.name;
+            // nested upstream layout (expat/expat, x265/source): the
+            // wrapper records it in the add_subdirectory path.
+            const std::string sub_marker =
+                "add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}/";
+            size_t sp = pbody.find(sub_marker);
+            if (sp != std::string::npos) {
+                size_t ep = pbody.find('\"', sp + sub_marker.size());
+                if (ep != std::string::npos)
+                    srcdir /= pbody.substr(sp + sub_marker.size(),
+                                           ep - sp - sub_marker.size());
+            }
+        }
+        std::string cfg =
+            cmake_bin + " -S " + ShellQuote(GenericPath(srcdir)) +
+            " -B " + ShellQuote(GenericPath(bdir)) +
+            " -G Ninja -DCMAKE_BUILD_TYPE=Release"
+            " -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+            " -DCMAKE_INSTALL_PREFIX=" + ShellQuote(GenericPath(prefix)) +
+            " -DCMAKE_PREFIX_PATH=" + ShellQuote(GenericPath(prefix));
+        // Many upstreams gate their install rules behind an option that
+        // defaults to PROJECT_IS_TOP_LEVEL (e.g. ABSL_ENABLE_INSTALL,
+        // VULKAN_HEADERS_ENABLE_INSTALL). As a subproject those rules
+        // vanish and downstream deps never see the exports. Scan the
+        // upstream CMakeLists for such options and force them ON: an
+        // existing cache entry wins over option().
+        {
+            const fs::path up = m.output_dir / d.name / "CMakeLists.txt";
+            std::ifstream cin(up);
+            if (cin) {
+                std::string ctext((std::istreambuf_iterator<char>(cin)),
+                                  std::istreambuf_iterator<char>());
+                const std::string upper = ctext;  // options are case-sensitive
+                size_t pos = 0;
+                while ((pos = upper.find("option(", pos)) != std::string::npos) {
+                    size_t end = upper.find_first_not_of(
+                        "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_", pos + 7);
+                    if (end != std::string::npos) {
+                        const std::string name = upper.substr(pos + 7, end - pos - 7);
+                        if (name.find("INSTALL") != std::string::npos)
+                            cfg += " -D" + name + "=ON";
+                    }
+                    pos += 7;
+                }
+            }
+        }
+        if (srcdir != projdir)
+            cfg += " -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF"
+                   " -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+                   " -DCMAKE_CXX_STANDARD=23";
+        // registry defines (XERRaw "defines" list) apply as cmake -D
+        // flags on top of deps-config overrides.
+        {
+            XerRaw xr;
+            if (FetchXerRaw(d.name, &xr)) {
+                for (const auto& df : xr.defines) {
+                    if (df.find('=') != std::string::npos)
+                        cfg += " -D" + df;
+                }
+            }
+        }
+        const auto ovr = merged_ovr.find(d.name);
+        if (ovr != merged_ovr.end()) {
+            std::string x = ovr->second;
+            const std::string tp = GenericPath(m.output_dir);
+            for (size_t p = x.find("{TP}"); p != std::string::npos;
+                 p = x.find("{TP}"))
+                x.replace(p, 4, tp);
+            cfg += " " + x;
+        }
+        const ProcResult cr = RunProcess(cfg, true);
+        if (!cr.ran || cr.exit_code != 0) {
+            ++failed;
+            failed_names.push_back(d.name + " (configure)");
+            std::printf("%-14s CONFIGURE FAILED\n", d.name.c_str());
+            if (o.verbose) {
+                const std::string& t = cr.output;
+                const size_t tail = t.size() > 1500 ? t.size() - 1500 : 0;
+                std::printf("---- %s configure tail ----\n%s\n",
+                            d.name.c_str(), t.substr(tail).c_str());
+            }
+            continue;
+        }
+        const std::string build =
+            cmake_bin + " --build " + ShellQuote(GenericPath(bdir)) +
+            " -j -- -k 0";
+        const ProcResult br = RunProcess(build, true);
+        if (!br.ran || br.exit_code != 0) {
+            ++failed;
+            failed_names.push_back(d.name + " (build)");
+            std::printf("%-14s BUILD FAILED\n", d.name.c_str());
+            if (o.verbose) {
+                const std::string& t = br.output;
+                const size_t tail = t.size() > 1500 ? t.size() - 1500 : 0;
+                std::printf("---- %s build tail ----\n%s\n",
+                            d.name.c_str(), t.substr(tail).c_str());
+            }
+            continue;
+        }
+        // Best-effort install into the shared prefix — deps without
+        // install rules simply have nothing to export.
+        const std::string inst =
+            cmake_bin + " --install " + ShellQuote(GenericPath(bdir)) +
+            " --prefix " + ShellQuote(GenericPath(prefix));
+        ProcResult ir;
+        ir.ran = true;
+        ir.exit_code = 0;
+        if (!o.no_install_targetdeps)
+            ir = RunProcess(inst, true);
+        if (!ir.ran || ir.exit_code != 0) {
+            if (o.verbose)
+                std::printf("%-14s note: install step failed/absent — "
+                            "no prefix export\n", d.name.c_str());
+        }
+        {
+            // upstreams sometimes generate but don't install pkg-config
+            // files (libwebp's sharpyuv) — copy stragglers so consumers
+            // linking statically resolve transitive Requires.private.
+            std::error_code pec;
+            const fs::path pcdir = prefix / "lib" / "pkgconfig";
+            for (const auto& pe :
+                 fs::recursive_directory_iterator(bdir, pec)) {
+                if (pe.path().extension() != ".pc") continue;
+                const fs::path dst = pcdir / pe.path().filename();
+                if (!fs::exists(dst, pec)) {
+                    fs::create_directories(pcdir, pec);
+                    fs::copy_file(pe.path(), dst, pec);
+                }
+            }
+        }
+        {
+            std::ofstream st(stamp);
+            st << "ok\n";
+        }
+        ++built;
+        std::printf("%-14s built\n", d.name.c_str());
+    }
+
+    std::printf("cmake-build-all: %d built, %d already-ok, %d failed, "
+                "%d skipped — tree at %s\n",
+                built, stamped, failed, skipped,
+                GenericPath(root).c_str());
+    for (const auto& f : failed_names)
+        std::printf("  failed: %s\n", f.c_str());
+    return failed ? 1 : 0;
+}
+
+}  // namespace xer_sync_dev
