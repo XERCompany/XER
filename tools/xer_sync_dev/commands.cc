@@ -1793,6 +1793,7 @@ inline int BuildV8(const fs::path& root, const Options& o) {
 int CmdInstall(const std::string& manifest_arg, const Options& o) {
     const std::string manifest_path =
         manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    std::printf("[Sync Fetch]: XERSyncDevRaw registry\n");
     std::vector<std::string> seeds;
     {
         std::string cur;
@@ -1811,24 +1812,42 @@ int CmdInstall(const std::string& manifest_arg, const Options& o) {
     std::set<std::string> seen;
     std::vector<std::pair<std::string, XerRaw>> plan;
     std::vector<std::string> queue = seeds;
+    {
+        std::string names;
+        for (const auto& x : seeds)
+            names += (names.empty() ? "[" : ",[") + x + "]";
+        std::printf("[Find Deps]: %s\n", names.c_str());
+    }
     while (!queue.empty()) {
         const std::string n = queue.back();
         queue.pop_back();
         if (!seen.insert(n).second) continue;
+        std::printf("[Name]: %s\n", n.c_str());
         XerRaw xr;
         if (!FetchXerRaw(n, &xr)) {
             std::fprintf(stderr, "install: '%s' not in XERSyncDevRaw\n",
                          n.c_str());
             continue;
         }
+        std::printf("[URL Downloader]: %s\n", xr.url.c_str());
         plan.push_back({n, xr});
         for (const auto& dep : xr.deps) {
             if (!seen.count(dep) && dep != n) queue.push_back(dep);
         }
     }
+    std::printf("[List Deps Info]:\n");
+    {
+        int idx = 0;
+        for (const auto& kv : plan) {
+            ++idx;
+            std::printf("  -- %d. [Deps]: Name: %s , URL: %s\n", idx,
+                        kv.first.c_str(), kv.second.url.c_str());
+        }
+    }
     std::printf("install plan: %zu libraries\n", plan.size());
     // register + sync + gen in plan order (leaves first is fine: FetchXerRaw
     // ordering is depth-first-ish; cmake-build-all reorders anyway)
+    std::printf("[Installer]: registering + syncing\n");
     int rc = 0;
     Options sub = o;
     for (const auto& kv : plan) {
