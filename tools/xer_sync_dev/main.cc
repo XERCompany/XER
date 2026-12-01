@@ -125,6 +125,10 @@ int main(int argc, char** argv) {
             opt.install_dir_deps = argv[++i];
             continue;
         }
+        if (a == "--install" && i + 1 < argc) {
+            opt.install_targets = argv[++i];
+            continue;
+        }
         if (a == "--update_target") {
             opt.update_target = true;
             continue;
@@ -208,6 +212,13 @@ int main(int argc, char** argv) {
 
     if (cmd == "raw-resolve" || cmd == "--raw-resolve") {
         return xer_sync_dev::CmdRawResolve(
+            manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg,
+            opt);
+    }
+
+    if (!opt.install_targets.empty() || cmd == "--install" ||
+        cmd == "install") {
+        return xer_sync_dev::CmdInstall(
             manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg,
             opt);
     }

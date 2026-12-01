@@ -37,7 +37,8 @@ struct Options {
     bool sandbox = false;         // --sandbox: per-dep isolated install prefix
     bool no_install_targetdeps = false;  // --no-install-targetdeps
     std::string install_dir_deps; // --install_dir_deps <path> overrides prefix
-    bool update_target = false;   // --update_target: re-fetch+regen+rebuild dep         // --no-libclang (textual scan only)
+    bool update_target = false;
+    std::string install_targets;  // --install name1;name2 (XERRaw-resolved)   // --update_target: re-fetch+regen+rebuild dep         // --no-libclang (textual scan only)
     int libclang_max_headers = 0;     // --libclang-max-headers n (0=def)
 };
 
@@ -58,6 +59,7 @@ int CmdAddFromGit(const std::string& manifest_arg, const Options& o);
 int CmdAddFromRaw(const std::string& manifest_arg, const Options& o);
 int CmdRawResolve(const std::string& manifest_arg, const Options& o);
 int CmdSearch(const Manifest& m, const Options& o);
+int CmdInstall(const std::string& manifest_arg, const Options& o);
 int CmdAddOpenSource(const std::string& manifest_arg, const Options& o);
 
 // Shared helpers exposed for selftest.

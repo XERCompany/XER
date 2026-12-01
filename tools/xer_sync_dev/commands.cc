@@ -1719,6 +1719,148 @@ int CmdRawResolve(const std::string& manifest_arg, const Options& o) {
 // Modes github/gitlab/tarball become manifest deps; apt/pacman/choco are
 // system-package modes — reported but not synced (the project libraries
 // policy is xer_sync_dev-only).
+
+// --- v8 special build driver --------------------------------------------
+// v8 is a GN project: no cmake at all. The driver fetches depot_tools,
+// runs `gclient sync` for the v8 checkout, writes a release-static
+// args.gn and builds with ninja. Heavy (~10GB, an hour+) but the only
+// correct upstream-supported flow.
+inline int BuildV8(const fs::path& root, const Options& o) {
+    const fs::path depot = root / "depot_tools";
+    std::error_code ec;
+    if (!fs::is_directory(depot, ec)) {
+        std::printf("v8: cloning depot_tools\n");
+        const ProcResult r = RunProcess(
+            "git clone --depth 1 https://chromium.googlesource.com/"
+            "chromium/tools/depot_tools.git " +
+            ShellQuote(GenericPath(depot)), false);
+        if (!r.ran || r.exit_code != 0) {
+            std::fprintf(stderr, "v8: depot_tools clone failed\n");
+            return 1;
+        }
+    }
+    const std::string env = "PATH=" + GenericPath(depot) + ":$PATH ";
+    if (!fs::is_directory(root / "v8", ec)) {
+        std::printf("v8: gclient sync (multi-GB, long)\n");
+        const ProcResult r = RunProcess(
+            "cd " + ShellQuote(GenericPath(root)) + " && " + env +
+            "fetch v8", false);
+        if (!r.ran || r.exit_code != 0) {
+            std::fprintf(stderr, "v8: fetch failed\n");
+            return 1;
+        }
+    }
+    const fs::path outdir = root / "v8" / "out" / "xer-release";
+    fs::create_directories(outdir, ec);
+    {
+        std::ofstream a(outdir / "args.gn");
+        a << "is_debug=false\n"
+          << "target_cpu=\"x64\"\n"
+          << "v8_static_library=true\n"
+          << "is_component_build=false\n"
+          << "v8_monolithic=true\n"
+          << "v8_use_external_startup_data=false\n"
+          << "use_goma=false\n"
+          << "use_sysroot=false\n"
+          << "treat_warnings_as_errors=false\n"
+          << "v8_enable_sandbox=false\n";
+    }
+    std::printf("v8: gn gen\n");
+    if (RunProcess("cd " + ShellQuote(GenericPath(root / "v8")) + " && " +
+                   env + "gn gen out/xer-release", false).exit_code != 0) {
+        std::fprintf(stderr, "v8: gn gen failed\n");
+        return 1;
+    }
+    std::printf("v8: ninja (very long)\n");
+    if (RunProcess(env + "ninja -C " +
+                   ShellQuote(GenericPath(outdir)) + " v8_monolith",
+                   false).exit_code != 0) {
+        std::fprintf(stderr, "v8: ninja build failed\n");
+        return 1;
+    }
+    std::printf("v8: built %s\n", GenericPath(outdir).c_str());
+    return 0;
+}
+
+// --install name1;name2 — resolve each target's dependency closure through
+// direct raw.githubusercontent.com XERRaw fetches (no registry clone),
+// register everything missing in the manifest, sync, generate patches
+// and build. v8 gets the GN driver above instead of the cmake flow.
+int CmdInstall(const std::string& manifest_arg, const Options& o) {
+    const std::string manifest_path =
+        manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    std::vector<std::string> seeds;
+    {
+        std::string cur;
+        for (char c : o.install_targets) {
+            if (c == ';' || c == ',') {
+                if (!cur.empty()) { seeds.push_back(cur); cur.clear(); }
+            } else cur += c;
+        }
+        if (!cur.empty()) seeds.push_back(cur);
+    }
+    if (seeds.empty()) {
+        std::fprintf(stderr, "install: no targets\n");
+        return 2;
+    }
+    // resolve closure
+    std::set<std::string> seen;
+    std::vector<std::pair<std::string, XerRaw>> plan;
+    std::vector<std::string> queue = seeds;
+    while (!queue.empty()) {
+        const std::string n = queue.back();
+        queue.pop_back();
+        if (!seen.insert(n).second) continue;
+        XerRaw xr;
+        if (!FetchXerRaw(n, &xr)) {
+            std::fprintf(stderr, "install: '%s' not in XERSyncDevRaw\n",
+                         n.c_str());
+            continue;
+        }
+        plan.push_back({n, xr});
+        for (const auto& dep : xr.deps) {
+            if (!seen.count(dep) && dep != n) queue.push_back(dep);
+        }
+    }
+    std::printf("install plan: %zu libraries\n", plan.size());
+    // register + sync + gen in plan order (leaves first is fine: FetchXerRaw
+    // ordering is depth-first-ish; cmake-build-all reorders anyway)
+    int rc = 0;
+    Options sub = o;
+    for (const auto& kv : plan) {
+        const std::string& n = kv.first;
+        const XerRaw& xr = kv.second;
+        if (n == "v8") continue;  // special driver below
+        if (xr.mode == "apt" || xr.mode == "pacman" || xr.mode == "choco")
+            continue;
+        if (xr.url.empty() ||
+            xr.url.find("${") != std::string::npos)
+            continue;
+        sub.add_url = xr.url;
+        sub.dep_name = n;
+        const int r = CmdAddImpl(manifest_path, sub,
+                                 xr.mode == "tarball" ? DepKind::kBinary
+                                                      : DepKind::kGit);
+        if (r != 0) rc = r;
+    }
+    // build everything requested through the standard tree builder
+    Manifest m;
+    std::string err;
+    if (LoadManifest(manifest_path, &m, &err)) {
+        sub.force = false;
+        const int r = xer_sync_dev::CmdCmakeBuildAll(m, sub);
+        if (r != 0) rc = r;
+    }
+    // special targets
+    for (const auto& n : seeds) {
+        if (n == "v8") {
+            const int r = BuildV8(m.output_dir.parent_path() / ".v8-build", o);
+            if (r != 0) rc = r;
+        }
+    }
+    return rc;
+}
+
 int CmdAddFromRaw(const std::string& manifest_arg, const Options& o) {
     const std::string name = o.dep_name.empty() ? o.add_url : o.dep_name;
     if (name.empty()) {
