@@ -974,6 +974,13 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
     std::error_code ec;
     fs::create_directories(root, ec);
 
+    // cmake binary: XER_CMAKE env override, else PATH. Recent deps need
+    // cmake >= 3.24 (openvdb & co) — apt's 3.22 is too old, a pip
+    // cmake in ~/.local/bin works.
+    const char* env_cmake = std::getenv("XER_CMAKE");
+    const std::string cmake_bin =
+        env_cmake && *env_cmake ? env_cmake : "cmake";
+
     int built = 0, failed = 0, skipped = 0, stamped = 0;
     std::vector<std::string> failed_names;
 
@@ -1133,10 +1140,23 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 << "endif()\n";
         }
 
+        // Install-prefix chaining: every dep configures with
+        // CMAKE_PREFIX_PATH + CMAKE_INSTALL_PREFIX pointed at the shared
+        // <root>/prefix and is `cmake --install`ed after building. Deps
+        // are processed in include-graph order, so when re2's upstream
+        // CMakeLists runs find_package(absl), abseil-cpp's exported
+        // config is already installed there — per-dep isolation no
+        // longer blinds siblings to each other. Deps without install
+        // rules (generated static-lib patches) install nothing; that is
+        // fine, they are leaf libraries consumed by path.
+        const fs::path prefix = root / "prefix";
         const std::string cfg =
-            "cmake -S " + ShellQuote(GenericPath(projdir)) +
+            cmake_bin + " -S " + ShellQuote(GenericPath(projdir)) +
             " -B " + ShellQuote(GenericPath(bdir)) +
-            " -G Ninja -DCMAKE_BUILD_TYPE=Release";
+            " -G Ninja -DCMAKE_BUILD_TYPE=Release"
+            " -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
+            " -DCMAKE_INSTALL_PREFIX=" + ShellQuote(GenericPath(prefix)) +
+            " -DCMAKE_PREFIX_PATH=" + ShellQuote(GenericPath(prefix));
         const ProcResult cr = RunProcess(cfg, true);
         if (!cr.ran || cr.exit_code != 0) {
             ++failed;
@@ -1151,7 +1171,7 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             continue;
         }
         const std::string build =
-            "cmake --build " + ShellQuote(GenericPath(bdir)) +
+            cmake_bin + " --build " + ShellQuote(GenericPath(bdir)) +
             " -j -- -k 0";
         const ProcResult br = RunProcess(build, true);
         if (!br.ran || br.exit_code != 0) {
@@ -1165,6 +1185,17 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                             d.name.c_str(), t.substr(tail).c_str());
             }
             continue;
+        }
+        // Best-effort install into the shared prefix — deps without
+        // install rules simply have nothing to export.
+        const std::string inst =
+            cmake_bin + " --install " + ShellQuote(GenericPath(bdir)) +
+            " --prefix " + ShellQuote(GenericPath(prefix));
+        const ProcResult ir = RunProcess(inst, true);
+        if (!ir.ran || ir.exit_code != 0) {
+            if (o.verbose)
+                std::printf("%-14s note: install step failed/absent — "
+                            "no prefix export\n", d.name.c_str());
         }
         {
             std::ofstream st(stamp);

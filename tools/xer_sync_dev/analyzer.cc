@@ -30,6 +30,10 @@ const std::set<std::string>& SkipDirs() {
         "ci", "scripts", "tools", "tool", "programs", "apps",
         "contrib", "m4", "visualc", "visual", "cmake",
         "third_party", "vendor", "deps", "external", "extern",
+        // Upstream program/tooling dirs whose sources carry main() or
+        // unsatisfiable test harness includes — never library code:
+        // lz4 ossfuzz/standaloneengine.c (xxhash.h), expat xmlwf/*.c.
+        "ossfuzz", "xmlwf", "xmlwfchk",
         "node_modules", "__pycache__", "build", "out", "dist",
         "pkgconfig", "pkg-config", "data",
     };
