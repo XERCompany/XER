@@ -24,6 +24,7 @@ fi
 echo "[Build]: compiling xer_sync_dev"
 INC="-Itools/xer_sync_dev -Isrc -Isrc/content/archive"
 LIBS="-ljsoncpp -lcurl -larchive"
+for d in /usr/include/jsoncpp /usr/local/include/jsoncpp; do [ -d "$d" ] && INC="$INC -I$d" && break; done
 for d in /usr/lib/llvm-*/include; do [ -d "$d" ] && INC="$INC -I$d" && break; done
 CLANG_LIB=""
 for l in clang-14 clang-15 clang-16 clang-17 clang-18 clang; do
