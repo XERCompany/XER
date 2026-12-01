@@ -218,8 +218,16 @@ int main(int argc, char** argv) {
 
     if (!opt.install_targets.empty() || cmd == "--install" ||
         cmd == "install") {
+        // positional after the command is the target list, not a manifest
+        if (opt.install_targets.empty() && !manifest_arg.empty() &&
+            manifest_arg.find(".xersyunc") == std::string::npos) {
+            opt.install_targets = manifest_arg;
+            manifest_arg.clear();
+        }
         return xer_sync_dev::CmdInstall(
-            manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg,
+            !manifest_opt.empty() ? manifest_opt
+            : manifest_arg.empty()  ? "third_party/3RD.xersyunc"
+                                    : manifest_arg,
             opt);
     }
 
