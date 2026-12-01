@@ -1176,7 +1176,7 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             // patch tries to compile compiler-rt/clang into one archive
             // and cannot work), and rav1e/dovi are Rust/cargo projects.
             static const std::set<std::string> kCustomBuildDeps = {
-                "llvm-project", "rav1e", "dovi", "icu",
+                "llvm-project", "rav1e", "dovi", "icu", "skia", "v8",
             };
             if (kCustomBuildDeps.count(d.name)) {
                 if (o.verbose)
