@@ -949,6 +949,48 @@ int CmdAuto(const Manifest& m, const Options& o) {
 }
 
 // --- cmake-build-all -----------------------------------------------------
+// Per-dep configure overrides for upstream build-system quirks that
+// cannot be inferred from sources. Key: dep name; value: extra cmake
+// -D args appended to the configure command line.
+//   fp16/fxdiv/pthreadpool: CONFU-style deps download googlebenchmark/
+//   googletest at configure time when their *_BUILD_BENCHMARKS/TESTS
+//   stay ON — the downloads pin cmake<3.5 projects that cmake 4.x
+//   rejects. The wrapper already forces BUILD_TESTING OFF but these
+//   upstreams use their own option names.
+const std::map<std::string, std::string>& DepConfigureOverrides() {
+    static const std::map<std::string, std::string> k = {
+        {"fp16", "-DFP16_BUILD_BENCHMARKS=OFF -DFP16_BUILD_TESTS=OFF"},
+        {"fxdiv", "-DFXDIV_BUILD_BENCHMARKS=OFF -DFXDIV_BUILD_TESTS=OFF"},
+        {"pthreadpool",
+         "-DPTHREADPOOL_BUILD_BENCHMARKS=OFF -DPTHREADPOOL_BUILD_TESTS=OFF"},
+        // Vulkan loader + utility libraries need the sibling
+        // vulkan-headers and a system assembler for the linux codegen;
+        // they probe find_package(VulkanHeaders) — supplied by the
+        // prefix once vulkan-headers installs.
+        {"vulkan-loader", "-DBUILD_TESTS=OFF -DENABLE_WERROR=OFF"},
+        {"opencl-icd-loader", "-DOPENCL_ICD_LOADER_BUILD_TESTING=OFF"},
+        {"snappy", "-DSNAPPY_BUILD_TESTS=OFF -DSNAPPY_BUILD_BENCHMARKS=OFF"},
+        {"libarchive", "-DENABLE_TEST=OFF"},
+        {"cereal", "-DBUILD_TESTS=OFF -DBUILD_DOC=OFF"},
+    };
+    return k;
+}
+
+// Manual ordering edges the include scan cannot see (runtime-generated
+// dispatch tables, find_package-only consumption). dep -> must build
+// after these.
+const std::map<std::string, std::vector<std::string>>& DepOrderHints() {
+    static const std::map<std::string, std::vector<std::string>> k = {
+        {"opencl-icd-loader", {"opencl-headers"}},
+        {"spirv-tools", {"spirv-headers"}},
+        {"vulkan-loader", {"vulkan-headers"}},
+        {"vulkan-utility-libraries", {"vulkan-headers"}},
+        {"shaderc", {"glslang", "spirv-tools", "spirv-headers"}},
+    };
+    return k;
+}
+
+    
 
 // Builds every synced dep through its generated xer-<name>.cmake patch
 // in one umbrella CMake project rooted at third_party/.xersync-build.
@@ -974,7 +1016,7 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
     std::error_code ec;
     fs::create_directories(root, ec);
 
-    // cmake binary: XER_CMAKE env override, else PATH. Recent deps need
+// cmake binary: XER_CMAKE env override, else PATH. Recent deps need
     // cmake >= 3.24 (openvdb & co) — apt's 3.22 is too old, a pip
     // cmake in ~/.local/bin works.
     const char* env_cmake = std::getenv("XER_CMAKE");
@@ -1040,6 +1082,11 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                         needs[d.name].insert(tok);
                 }
                 break;
+            }
+            const auto hint = DepOrderHints().find(d.name);
+            if (hint != DepOrderHints().end()) {
+                for (const auto& n : hint->second)
+                    if (manifest_names.count(n)) needs[d.name].insert(n);
             }
             if (o.verbose && needs.count(d.name)) {
                 std::string edges;
@@ -1150,13 +1197,16 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
         // rules (generated static-lib patches) install nothing; that is
         // fine, they are leaf libraries consumed by path.
         const fs::path prefix = root / "prefix";
-        const std::string cfg =
+        std::string cfg =
             cmake_bin + " -S " + ShellQuote(GenericPath(projdir)) +
             " -B " + ShellQuote(GenericPath(bdir)) +
             " -G Ninja -DCMAKE_BUILD_TYPE=Release"
             " -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
             " -DCMAKE_INSTALL_PREFIX=" + ShellQuote(GenericPath(prefix)) +
             " -DCMAKE_PREFIX_PATH=" + ShellQuote(GenericPath(prefix));
+        const auto ovr = DepConfigureOverrides().find(d.name);
+        if (ovr != DepConfigureOverrides().end())
+            cfg += " " + ovr->second;
         const ProcResult cr = RunProcess(cfg, true);
         if (!cr.ran || cr.exit_code != 0) {
             ++failed;
