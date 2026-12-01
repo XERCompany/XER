@@ -71,6 +71,8 @@ options:
   --extract-map <spec>  opensource extract_map, "from=to;from=to;..."
   --platform <name>   cmake-gen target platform: windows|linux|macos
                       (default: host OS)
+  --cmake-build-all   configure+build all synced deps through their
+                      xer-*.cmake patches into third_party/.xersync-build
   --verbose           more output
   --keep              (selftest) keep the temp workspace
   --help              this text
@@ -197,6 +199,8 @@ int main(int argc, char** argv) {
     if (cmd == "cmake-gen") return xer_sync_dev::CmdCmakeGen(m, opt);
     if (cmd == "verify") return xer_sync_dev::CmdVerify(m, opt);
     if (cmd == "auto") return xer_sync_dev::CmdAuto(m, opt);
+    if (cmd == "cmake-build-all" || cmd == "--cmake-build-all")
+        return xer_sync_dev::CmdCmakeBuildAll(m, opt);
 
     std::fprintf(stderr, "unknown command: %s\n", cmd.c_str());
     Usage();

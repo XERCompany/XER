@@ -38,6 +38,7 @@ int CmdSync(const Manifest& m, const Options& o);
 int CmdCmakeGen(const Manifest& m, const Options& o);
 int CmdVerify(const Manifest& m, const Options& o);
 int CmdAuto(const Manifest& m, const Options& o);
+int CmdCmakeBuildAll(const Manifest& m, const Options& o);
 int CmdSelftest(const Options& o);
 
 // --addfromgit / --addopensource: append the dep to the manifest file
