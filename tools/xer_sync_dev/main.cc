@@ -109,6 +109,10 @@ int main(int argc, char** argv) {
 
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
+        if (a == "--deps-config" && i + 1 < argc) {
+            opt.deps_config = argv[++i];
+            continue;
+        }
         if (a == "--dep" && i + 1 < argc) {
             opt.dep_filter = argv[++i];
         } else if (a == "--check-only") {

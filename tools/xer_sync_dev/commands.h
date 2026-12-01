@@ -31,7 +31,8 @@ struct Options {
     // --platform <windows|linux|macos> — cmake-gen source filter target;
     // defaults to the host OS (see main.cc).
     std::string target_platform;
-    bool no_libclang = false;         // --no-libclang (textual scan only)
+    bool no_libclang = false;
+    std::string deps_config;  // path to deps-config.json (XERSyncDevRaw)         // --no-libclang (textual scan only)
     int libclang_max_headers = 0;     // --libclang-max-headers n (0=def)
 };
 

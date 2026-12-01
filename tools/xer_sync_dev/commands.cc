@@ -4,6 +4,9 @@
  */
 #include "commands.h"
 
+#include <json/json.h>
+#include <cstdlib>
+
 #include <algorithm>
 #include <cstdio>
 #include <fstream>
@@ -960,6 +963,51 @@ int CmdAuto(const Manifest& m, const Options& o) {
 //   stay ON — the downloads pin cmake<3.5 projects that cmake 4.x
 //   rejects. The wrapper already forces BUILD_TESTING OFF but these
 //   upstreams use their own option names.
+
+// External library build configuration (XERCompany/XERSyncDevRaw:
+// deps-config.json). Entries extend/override the built-in tables below —
+// the configuration data lives in the config repo, the tool only
+// carries fallback defaults.
+struct DepsConfig {
+    std::map<std::string, std::string> overrides;
+    std::map<std::string, std::vector<std::string>> order_hints;
+    std::set<std::string> custom_build;
+    bool loaded = false;
+};
+
+inline DepsConfig LoadDepsConfig(const fs::path& manifest_path,
+                                 const std::string& explicit_path) {
+    DepsConfig cfg;
+    std::vector<fs::path> cands;
+    if (!explicit_path.empty()) cands.push_back(explicit_path);
+    if (const char* e = std::getenv("XER_SYNC_DEV_CONFIG"))
+        cands.push_back(e);
+    cands.push_back(manifest_path.parent_path() / "deps-config.json");
+    std::error_code ec;
+    fs::path use;
+    for (const auto& c : cands)
+        if (fs::is_regular_file(c, ec)) { use = c; break; }
+    if (use.empty()) return cfg;
+    std::ifstream in(use);
+    if (!in) return cfg;
+    Json::Value root;
+    Json::CharReaderBuilder rb;
+    std::string errs;
+    if (!Json::parseFromStream(rb, in, &root, &errs)) return cfg;
+    cfg.loaded = true;
+    if (root.isMember("configure_overrides"))
+        for (const auto& k : root["configure_overrides"].getMemberNames())
+            cfg.overrides[k] = root["configure_overrides"][k].asString();
+    if (root.isMember("order_hints"))
+        for (const auto& k : root["order_hints"].getMemberNames())
+            for (const auto& v : root["order_hints"][k])
+                cfg.order_hints[k].push_back(v.asString());
+    if (root.isMember("custom_build_deps"))
+        for (const auto& k : root["custom_build_deps"].getMemberNames())
+            cfg.custom_build.insert(k);
+    return cfg;
+}
+
 const std::map<std::string, std::string>& DepConfigureOverrides() {
     static const std::map<std::string, std::string> k = {
         {"fp16", "-DFP16_BUILD_BENCHMARKS=OFF -DFP16_BUILD_TESTS=OFF "
@@ -1001,6 +1049,31 @@ const std::map<std::string, std::vector<std::string>>& DepOrderHints() {
     return k;
 }
 
+
+inline std::map<std::string, std::string> MergedOverrides(const DepsConfig& ext) {
+    auto k = DepConfigureOverrides();
+    for (const auto& kv : ext.overrides) k[kv.first] = kv.second;
+    return k;
+}
+inline std::map<std::string, std::vector<std::string>> MergedOrderHints(
+        const DepsConfig& ext) {
+    auto k = DepOrderHints();
+    for (const auto& kv : ext.order_hints) {
+        auto& v = k[kv.first];
+        for (const auto& x : kv.second)
+            if (std::find(v.begin(), v.end(), x) == v.end()) v.push_back(x);
+    }
+    return k;
+}
+inline std::set<std::string> MergedCustomBuild(const DepsConfig& ext) {
+    std::set<std::string> k = {
+        "llvm-project", "rav1e", "dovi", "icu", "skia", "v8",
+    };
+    for (const auto& x : ext.custom_build) k.insert(x);
+    return k;
+}
+
+
     
 
 // Builds every synced dep through its generated xer-<name>.cmake patch
@@ -1013,6 +1086,16 @@ const std::map<std::string, std::vector<std::string>>& DepOrderHints() {
 // skipped with a report line; everything else configures and builds
 // with ninja keep-going so one broken dep does not sink the rest.
 int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
+    const DepsConfig extcfg =
+        LoadDepsConfig(m.manifest_path.empty() ? fs::path("3RD.xersyunc")
+                                               : fs::path(m.manifest_path),
+                       o.deps_config);
+    if (extcfg.loaded)
+        std::printf("deps-config: external configuration loaded\n");
+    const auto merged_ovr = MergedOverrides(extcfg);
+    const auto merged_hints = MergedOrderHints(extcfg);
+    const auto merged_custom = MergedCustomBuild(extcfg);
+
     // Per-dep isolated builds under third_party/.xersync-build/<dep>/:
     //   <dep>/CMakeLists.txt  — generated mini-project including the patch
     //   <dep>/build/          — cmake -B build tree
@@ -1094,8 +1177,8 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 }
                 break;
             }
-            const auto hint = DepOrderHints().find(d.name);
-            if (hint != DepOrderHints().end()) {
+            const auto hint = merged_hints.find(d.name);
+            if (hint != merged_hints.end()) {
                 for (const auto& n : hint->second)
                     if (manifest_names.count(n)) needs[d.name].insert(n);
             }
@@ -1175,10 +1258,7 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             // with its own LLVM_ENABLE_PROJECTS driver (the static-lib
             // patch tries to compile compiler-rt/clang into one archive
             // and cannot work), and rav1e/dovi are Rust/cargo projects.
-            static const std::set<std::string> kCustomBuildDeps = {
-                "llvm-project", "rav1e", "dovi", "icu", "skia", "v8",
-            };
-            if (kCustomBuildDeps.count(d.name)) {
+            if (merged_custom.count(d.name)) {
                 if (o.verbose)
                     std::printf("%-14s skip — needs custom build driver\n",
                                 d.name.c_str());
@@ -1257,8 +1337,8 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 }
             }
         }
-        const auto ovr = DepConfigureOverrides().find(d.name);
-        if (ovr != DepConfigureOverrides().end()) {
+        const auto ovr = merged_ovr.find(d.name);
+        if (ovr != merged_ovr.end()) {
             std::string x = ovr->second;
             const std::string tp = GenericPath(m.output_dir);
             for (size_t p = x.find("{TP}"); p != std::string::npos;
