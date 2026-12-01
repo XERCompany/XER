@@ -51,6 +51,7 @@ int CmdSelftest(const Options& o);
 // carry the CLI payload.
 int CmdAddFromGit(const std::string& manifest_arg, const Options& o);
 int CmdAddFromRaw(const std::string& manifest_arg, const Options& o);
+int CmdRawResolve(const std::string& manifest_arg, const Options& o);
 int CmdAddOpenSource(const std::string& manifest_arg, const Options& o);
 
 // Shared helpers exposed for selftest.

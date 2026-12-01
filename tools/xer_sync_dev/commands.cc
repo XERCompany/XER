@@ -1510,6 +1510,129 @@ int CmdAddImpl(const std::string& manifest_arg, const Options& o,
 }  // namespace
 
 
+
+// --- XERRaw registry (github.com/XERCompany/XERSyncDevRaw) --------------
+
+struct XerRaw {
+    bool ok = false;
+    std::string target, mode, url;
+    std::vector<std::string> deps;
+};
+
+inline bool FetchXerRaw(const std::string& name, XerRaw* out) {
+    const std::string cache = "/tmp/xerraw-cache-" + name + ".txt";
+    std::error_code ec;
+    if (!fs::is_regular_file(cache, ec)) {
+        const std::string raw_url =
+            "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/"
+            "main/libraries/" + name + "/XERRaw.txt";
+        std::string err;
+        DownloadOptions dl;
+        if (!HttpDownload(raw_url, cache, &err, dl)) return false;
+    }
+    std::ifstream in(cache);
+    if (!in) return false;
+    const std::string body((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    auto field = [&](const std::string& key) -> std::string {
+        const std::string tag = "\"" + key + "\"";
+        size_t p = body.find(tag);
+        if (p == std::string::npos) return "";
+        p = body.find("->", p + tag.size());
+        if (p == std::string::npos) return "";
+        p = body.find('"', p + 2);
+        if (p == std::string::npos) return "";
+        size_t e = body.find('"', p + 1);
+        if (e == std::string::npos) return "";
+        return body.substr(p + 1, e - p - 1);
+    };
+    out->target = field("target");
+    out->mode = field("mode");
+    out->url = field("github_url");
+    if (out->url.empty()) out->url = field("url");
+    out->deps.clear();
+    size_t dp = body.find("\"deps\"");
+    if (dp != std::string::npos) {
+        size_t ob = body.find('{', dp);
+        size_t cb = body.find('}', dp);
+        if (ob != std::string::npos && cb != std::string::npos && cb > ob) {
+            const std::string inside = body.substr(ob + 1, cb - ob - 1);
+            for (size_t q = inside.find('"'); q != std::string::npos;
+                 q = inside.find('"', q)) {
+                size_t qe = inside.find('"', q + 1);
+                if (qe == std::string::npos) break;
+                out->deps.push_back(inside.substr(q + 1, qe - q - 1));
+                q = qe + 1;
+            }
+        }
+    }
+    out->ok = !out->mode.empty();
+    return out->ok;
+}
+
+// Resolves the dependency closure of the manifest against the XERSyncDevRaw
+// registry: every dep in XERRaw `deps` that is missing from the manifest
+// gets appended (github/gitlab/tarball modes), iterating until no new
+// library is pulled in. This is what makes the registry the primary
+// source of truth — the XER manifest only needs seed entries.
+int CmdRawResolve(const std::string& manifest_arg, const Options& o) {
+    const std::string manifest_path =
+        manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    int total_added = 0;
+    for (int pass = 0; pass < 8; ++pass) {
+        Manifest m;
+        std::string err;
+        if (!LoadManifest(manifest_path, &m, &err)) {
+            std::fprintf(stderr, "error: %s\n", err.c_str());
+            return 2;
+        }
+        int added = 0;
+        std::vector<std::string> names;
+        for (const auto& d : m.deps) names.push_back(d.name);
+        std::set<std::string> seen(names.begin(), names.end());
+        std::vector<std::pair<std::string, XerRaw>> to_add;
+        std::vector<std::string> queue = names;
+        std::set<std::string> visited;
+        while (!queue.empty()) {
+            const std::string n = queue.back();
+            queue.pop_back();
+            if (!visited.insert(n).second) continue;
+            XerRaw xr;
+            if (!FetchXerRaw(n, &xr)) continue;
+            for (const auto& dep : xr.deps) {
+                if (seen.count(dep) || dep == n) continue;
+                XerRaw xd;
+                if (!FetchXerRaw(dep, &xd)) continue;
+                if (xd.mode == "apt" || xd.mode == "pacman" ||
+                    xd.mode == "choco")
+                    continue;
+                if (xd.url.empty()) continue;
+                // vcpkg tarball templates with unexpanded ${...} are not
+                // fetchable as-is.
+                if (xd.url.find("${") != std::string::npos) continue;
+                seen.insert(dep);
+                to_add.push_back({dep, xd});
+                queue.push_back(dep);
+            }
+        }
+        for (const auto& kv : to_add) {
+            Options sub = o;
+            sub.add_url = kv.second.url;
+            sub.dep_name = kv.first;
+            const int rc = CmdAddImpl(
+                manifest_path, sub,
+                kv.second.mode == "tarball" ? DepKind::kBinary
+                                            : DepKind::kGit);
+            if (rc == 0) ++added;
+        }
+        total_added += added;
+        std::printf("raw-resolve pass %d: %d added\n", pass, added);
+        if (added == 0) break;
+    }
+    std::printf("raw-resolve: %d total added\n", total_added);
+    return 0;
+}
+
 // Fetches libraries/<name>/XERRaw.txt from the XERSyncDevRaw github repo
 // and registers the library in the manifest. XERRaw format:
 //   (

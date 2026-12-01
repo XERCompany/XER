@@ -186,6 +186,12 @@ int main(int argc, char** argv) {
                    : xer_sync_dev::CmdAddOpenSource(manifest_opt, opt);
     }
 
+    if (cmd == "raw-resolve" || cmd == "--raw-resolve") {
+        return xer_sync_dev::CmdRawResolve(
+            manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg,
+            opt);
+    }
+
     if (cmd == "addfromraw" || cmd == "--addfromraw") {
         if (manifest_arg.empty()) {
             std::fprintf(stderr, "%s: library name required\n",
