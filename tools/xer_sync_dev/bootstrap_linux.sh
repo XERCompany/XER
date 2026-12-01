@@ -33,6 +33,25 @@ for d in /usr/include/jsoncpp /usr/local/include/jsoncpp; do
     [ -d "$d" ] && inc+=("-I$d")
 done
 
+# libclang (clang index) powers the include-graph analysis used for
+# cmake-build-all ordering and cmake-gen edge detection. Optional —
+# without it the tool falls back to the textual #include scan.
+clang_flags=()
+clang_libs=()
+for prefix in /usr/lib/llvm-20 /usr/lib/llvm-19 /usr/lib/llvm-18 \
+              /usr/lib/llvm-17 /usr/lib/llvm-16 /usr/lib/llvm-15 \
+              /usr/lib/llvm-14; do
+    if [ -f "$prefix/include/clang-c/Index.h" ]; then
+        ver="${prefix##*llvm-}"
+        clang_flags+=("-I$prefix/include"
+            "-DXER_SYNC_DEV_HAVE_LIBCLANG=1"
+            "-DXER_SYNC_DEV_SYSROOT_INCLUDE=\"$prefix/include\"")
+        clang_libs+=("-lclang-$ver")
+        echo "libclang: $prefix"
+        break
+    fi
+done
+
 g++ -std=c++2b -O1 -o "$out" \
     tools/xer_sync_dev/main.cc \
     tools/xer_sync_dev/commands.cc \
@@ -46,7 +65,8 @@ g++ -std=c++2b -O1 -o "$out" \
     src/content/archive/archive_manager.cc \
     -Itools/xer_sync_dev -Isrc -Isrc/content/archive \
     "${inc[@]}" \
-    -ljsoncpp -lcurl -larchive
+    "${clang_flags[@]}" \
+    -ljsoncpp -lcurl -larchive "${clang_libs[@]}"
 
 echo "built: $out"
 echo "sanity: $("$out" selftest 2>/dev/null | tail -1 || echo 'selftest failed to run')"

@@ -92,6 +92,10 @@ int main(int argc, char** argv) {
     }
 
     const std::string cmd = argv[1];
+    // stdout is fully buffered when redirected to a file — the multi-
+    // minute analysis/build phases would look frozen. Line-buffer so
+    // logs stream.
+    std::setvbuf(stdout, nullptr, _IOLBF, 8192);
     xer_sync_dev::Options opt;
 #if defined(_WIN32)
     opt.target_platform = "windows";
