@@ -962,8 +962,10 @@ int CmdAuto(const Manifest& m, const Options& o) {
 //   upstreams use their own option names.
 const std::map<std::string, std::string>& DepConfigureOverrides() {
     static const std::map<std::string, std::string> k = {
-        {"fp16", "-DFP16_BUILD_BENCHMARKS=OFF -DFP16_BUILD_TESTS=OFF"},
-        {"fxdiv", "-DFXDIV_BUILD_BENCHMARKS=OFF -DFXDIV_BUILD_TESTS=OFF"},
+        {"fp16", "-DFP16_BUILD_BENCHMARKS=OFF -DFP16_BUILD_TESTS=OFF "
+                          "-DPSIMD_SOURCE_DIR={TP}/psimd"},
+        {"fxdiv", "-DFXDIV_BUILD_BENCHMARKS=OFF -DFXDIV_BUILD_TESTS=OFF "
+                          "-DPSIMD_SOURCE_DIR={TP}/psimd"},
         {"pthreadpool",
          "-DPTHREADPOOL_BUILD_BENCHMARKS=OFF -DPTHREADPOOL_BUILD_TESTS=OFF"},
         // Vulkan loader + utility libraries need the sibling
@@ -974,7 +976,7 @@ const std::map<std::string, std::string>& DepConfigureOverrides() {
         {"opencl-icd-loader", "-DOPENCL_ICD_LOADER_BUILD_TESTING=OFF"},
         {"snappy", "-DSNAPPY_BUILD_TESTS=OFF -DSNAPPY_BUILD_BENCHMARKS=OFF"},
         {"libarchive", "-DENABLE_TEST=OFF"},
-        {"cereal", "-DBUILD_TESTS=OFF -DBUILD_DOC=OFF"},
+        {"cereal", "-DBUILD_TESTS=OFF -DBUILD_DOC=OFF -DJUST_INSTALL_CEREAL=ON"},
     };
     return k;
 }
@@ -1209,8 +1211,14 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             " -DCMAKE_INSTALL_PREFIX=" + ShellQuote(GenericPath(prefix)) +
             " -DCMAKE_PREFIX_PATH=" + ShellQuote(GenericPath(prefix));
         const auto ovr = DepConfigureOverrides().find(d.name);
-        if (ovr != DepConfigureOverrides().end())
-            cfg += " " + ovr->second;
+        if (ovr != DepConfigureOverrides().end()) {
+            std::string x = ovr->second;
+            const std::string tp = GenericPath(m.output_dir);
+            for (size_t p = x.find("{TP}"); p != std::string::npos;
+                 p = x.find("{TP}"))
+                x.replace(p, 4, tp);
+            cfg += " " + x;
+        }
         const ProcResult cr = RunProcess(cfg, true);
         if (!cr.ran || cr.exit_code != 0) {
             ++failed;

@@ -647,6 +647,11 @@
             "name": "openblas",
             "url": "https://github.com/OpenMathLib/OpenBLAS",
             "notes": "X: drop candidate — preset already configures CMAKE_DISABLE_FIND_PACKAGE_OpenBLAS=ON"
+        },
+
+            {
+            "name": "psimd",
+            "url": "https://github.com/Maratyszcza/psimd"
         }
     ],
     "dependencies-opensource": [
