@@ -1180,6 +1180,7 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 << "set(CMAKE_CXX_STANDARD 23)\n"
                 << "set(CMAKE_C_STANDARD 11)\n"
                 << "set(CMAKE_POSITION_INDEPENDENT_CODE ON)\n"
+                << "set(XER_DEP_STANDALONE ON)\n"
                 << "include(\"" << patch.generic_string() << "\")\n"
                 << "add_custom_target(xerdep_all ALL)\n"
                 << "if(TARGET XER-" << d.name << ")\n"
