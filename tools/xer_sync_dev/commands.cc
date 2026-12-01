@@ -1509,6 +1509,77 @@ int CmdAddImpl(const std::string& manifest_arg, const Options& o,
 
 }  // namespace
 
+
+// Fetches libraries/<name>/XERRaw.txt from the XERSyncDevRaw github repo
+// and registers the library in the manifest. XERRaw format:
+//   (
+//   "target" -> "<name>"
+//   "deps" -> { "a"; "b" }
+//   "mode" -> "github"            (github|gitlab|tarball|apt|pacman|choco)
+//   "github_url" -> "<url>"       (or "url" for non-github modes)
+//   )
+// Modes github/gitlab/tarball become manifest deps; apt/pacman/choco are
+// system-package modes — reported but not synced (the project libraries
+// policy is xer_sync_dev-only).
+int CmdAddFromRaw(const std::string& manifest_arg, const Options& o) {
+    const std::string name = o.dep_name.empty() ? o.add_url : o.dep_name;
+    if (name.empty()) {
+        std::fprintf(stderr, "addfromraw: library name required\n");
+        return 2;
+    }
+    const std::string raw_url =
+        "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/main/"
+        "libraries/" + name + "/XERRaw.txt";
+    const std::string tmp = "/tmp/xerraw-" + name + ".txt";
+    std::string err;
+    DownloadOptions dl;
+    if (!HttpDownload(raw_url, tmp, &err, dl)) {
+        std::fprintf(stderr, "addfromraw: %s\n", err.c_str());
+        return 2;
+    }
+    std::ifstream in(tmp);
+    const std::string body((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    auto field = [&](const std::string& key) -> std::string {
+        const std::string pat = "\"" + key + "\"\\s*->\\s*\"([^\"]+)\"";
+        // cheap scan: find "key" -> "value"
+        const std::string tag = "\"" + key + "\"";
+        size_t p = body.find(tag);
+        if (p == std::string::npos) return "";
+        p = body.find("->", p + tag.size());
+        if (p == std::string::npos) return "";
+        p = body.find('"', p + 2);
+        if (p == std::string::npos) return "";
+        size_t e = body.find('"', p + 1);
+        if (e == std::string::npos) return "";
+        return body.substr(p + 1, e - p - 1);
+    };
+    const std::string mode = field("mode");
+    std::string url = field("github_url");
+    if (url.empty()) url = field("url");
+    if (mode.empty()) {
+        std::fprintf(stderr, "addfromraw: no mode in %s\n", raw_url.c_str());
+        return 2;
+    }
+    std::printf("XERRaw %s: mode=%s url=%s\n", name.c_str(), mode.c_str(),
+                url.c_str());
+    if (mode == "apt" || mode == "pacman" || mode == "choco") {
+        std::printf("addfromraw: '%s' is a system-package mode — not "
+                    "synced (xer_sync_dev-only policy)\n", mode.c_str());
+        return 0;
+    }
+    if (url.empty()) {
+        std::fprintf(stderr, "addfromraw: no url for mode %s\n",
+                     mode.c_str());
+        return 2;
+    }
+    Options sub = o;
+    sub.add_url = url;
+    sub.dep_name = name;
+    return CmdAddImpl(manifest_arg, sub,
+                      mode == "tarball" ? DepKind::kBinary : DepKind::kGit);
+}
+
 int CmdAddFromGit(const std::string& manifest_arg, const Options& o) {
     return CmdAddImpl(manifest_arg, o, DepKind::kGit);
 }

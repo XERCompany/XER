@@ -186,6 +186,16 @@ int main(int argc, char** argv) {
                    : xer_sync_dev::CmdAddOpenSource(manifest_opt, opt);
     }
 
+    if (cmd == "addfromraw" || cmd == "--addfromraw") {
+        if (manifest_arg.empty()) {
+            std::fprintf(stderr, "%s: library name required\n",
+                         cmd.c_str());
+            return 2;
+        }
+        opt.dep_name = manifest_arg;
+        return xer_sync_dev::CmdAddFromRaw(manifest_opt, opt);
+    }
+
     if (manifest_arg.empty()) {
         std::fprintf(stderr, "%s: manifest path required\n",
                      cmd.c_str());

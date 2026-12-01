@@ -50,6 +50,7 @@ int CmdSelftest(const Options& o);
 // cmake-gen, then state). `o.add_url`/`o.dep_name`/`o.extract_map`
 // carry the CLI payload.
 int CmdAddFromGit(const std::string& manifest_arg, const Options& o);
+int CmdAddFromRaw(const std::string& manifest_arg, const Options& o);
 int CmdAddOpenSource(const std::string& manifest_arg, const Options& o);
 
 // Shared helpers exposed for selftest.
