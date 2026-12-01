@@ -1211,11 +1211,34 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 }
             }
         }
-        // cycles / leftovers — manifest order at the end
-        for (const auto& d : m.deps) {
-            const auto it = by_name.find(d.name);
-            if (it != by_name.end() && !emitted.count(d.name))
-                ordered.push_back(it->second);
+        // cycles / leftovers: force-emit in manifest order but still
+        // preferring nodes whose needs are satisfied — a strict Kahn
+        // deadlocks whole chains when any transitive need sits in a
+        // cycle (e.g. shaderc waited on glslang because spirv-cross is
+        // cyclic elsewhere), which then emitted shaderc BEFORE glslang.
+        {
+            std::vector<const Dependency*> rest;
+            for (const auto& d : m.deps) {
+                const auto it = by_name.find(d.name);
+                if (it != by_name.end() && !emitted.count(d.name))
+                    rest.push_back(it->second);
+            }
+            while (!rest.empty()) {
+                size_t pick = 0;
+                for (size_t i = 0; i < rest.size(); ++i) {
+                    bool ready = true;
+                    for (const auto& n : needs[rest[i]->name]) {
+                        if (by_name.count(n) && !emitted.count(n)) {
+                            ready = false;
+                            break;
+                        }
+                    }
+                    if (ready) { pick = i; break; }
+                }
+                ordered.push_back(rest[pick]);
+                emitted.insert(rest[pick]->name);
+                rest.erase(rest.begin() + pick);
+            }
         }
         if (o.verbose) {
             std::string ord;
