@@ -28,6 +28,9 @@ struct Options {
     std::string add_url;                 // positional url (add* commands)
     std::string ref;                     // --ref <tag|sha> (addfromgit)
     std::vector<ExtractMapEntry> extract_map;  // --extract-map f=t;...
+    // --platform <windows|linux|macos> — cmake-gen source filter target;
+    // defaults to the host OS (see main.cc).
+    std::string target_platform;
 };
 
 int CmdStatus(const Manifest& m, const Options& o);

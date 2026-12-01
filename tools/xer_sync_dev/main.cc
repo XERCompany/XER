@@ -69,6 +69,8 @@ options:
   --name <name>       dep name for the add* commands
   --ref <tag|sha>     pin a new git dep's checkout (--addfromgit)
   --extract-map <spec>  opensource extract_map, "from=to;from=to;..."
+  --platform <name>   cmake-gen target platform: windows|linux|macos
+                      (default: host OS)
   --verbose           more output
   --keep              (selftest) keep the temp workspace
   --help              this text
@@ -89,6 +91,13 @@ int main(int argc, char** argv) {
 
     const std::string cmd = argv[1];
     xer_sync_dev::Options opt;
+#if defined(_WIN32)
+    opt.target_platform = "windows";
+#elif defined(__APPLE__)
+    opt.target_platform = "macos";
+#else
+    opt.target_platform = "linux";
+#endif
     std::string manifest_arg;
     std::string manifest_opt;
 
@@ -102,6 +111,8 @@ int main(int argc, char** argv) {
             opt.fetch = true;
         } else if (a == "--force") {
             opt.force = true;
+        } else if (a == "--platform" && i + 1 < argc) {
+            opt.target_platform = argv[++i];
         } else if (a == "--verbose" || a == "-v") {
             opt.verbose = true;
         } else if (a == "--keep") {

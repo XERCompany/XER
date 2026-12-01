@@ -152,6 +152,11 @@ int CmdSelftest(const Options& o) {
     {
         Options gen = o;
         gen.force = true;
+        // The fixture's platform-exclusion assertions below are written
+        // against a Windows build target (mini_linux.cc must drop out);
+        // selftest otherwise inherits the host default, which is linux
+        // on Linux — pin it so the test is host-independent.
+        gen.target_platform = "windows";
         std::string detail;
         const Dependency* mini = FindDep(m, "minilib");
         Check(mini != nullptr, "find dep minilib");
@@ -183,6 +188,23 @@ int CmdSelftest(const Options& o) {
               "mini_linux.cc excluded or comment-listed");
         Check(body.find("XER-otherhdr") != std::string::npos,
               "inter-dep edge to otherhdr emitted");
+
+        // linux target: the same source must survive the filter.
+        {
+            Options lgen = o;
+            lgen.force = true;
+            lgen.target_platform = "linux";
+            std::string ldetail;
+            const Dependency* mini2 = FindDep(m, "minilib");
+            Check(mini2 && RunCmakeGenForDep(m, *mini2, lgen, &ldetail) == 0,
+                  "cmake-gen minilib (linux)");
+            std::ifstream lin(mini_patch);
+            const std::string lbody((std::istreambuf_iterator<char>(lin)),
+                                    std::istreambuf_iterator<char>());
+            Check(lbody.find("src/mini_linux.cc") != std::string::npos &&
+                      lbody.find("#   src/mini_linux.cc") == std::string::npos,
+                  "mini_linux.cc kept for linux target");
+        }
         Check(body.find("MINILIB_ENABLE_EXTRAS") != std::string::npos,
               "config macro reported in header block");
     }
@@ -308,7 +330,11 @@ int CmdSelftest(const Options& o) {
 
         const fs::path zip = root / "pkg.zip";
         const ProcResult tar = RunProcess(
+            #ifdef _WIN32
             "cd /d " + ShellQuote(GenericPath(zsrc)) +
+#else
+            "cd " + ShellQuote(GenericPath(zsrc)) +
+#endif
                 " && cmake -E tar cf " +
                 ShellQuote(GenericPath(zip)) +
                 " --format=zip -- runtimes build junk",

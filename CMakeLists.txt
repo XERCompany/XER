@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(Editor LANGUAGES C CXX RC)
+if(WIN32)
+    project(Editor LANGUAGES C CXX RC)
+else()
+    project(Editor LANGUAGES C CXX)
+endif()
 
 # App icon shared by every shipped exe — generated from icon.jpg at
 # repo root (ffmpeg -i icon.jpg icon.ico). app.rc is compiled by

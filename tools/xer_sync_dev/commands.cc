@@ -716,6 +716,8 @@ int RunCmakeGenForDep(const Manifest& m, const Dependency& d,
     AnalyzeOptions ao;
     ao.include_dirs_of_deps = BuildIncludeDirsOfDeps(m);
     ao.extra_include_dirs = o.extra_includes;
+    ao.target_platform =
+        o.target_platform.empty() ? "windows" : o.target_platform;
 #ifdef XER_SYNC_DEV_SYSROOT_INCLUDE
     ao.sysroot_include = XER_SYNC_DEV_SYSROOT_INCLUDE;
 #endif

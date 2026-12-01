@@ -44,6 +44,20 @@ generation, static verification and a Build.ps1-friendly `auto` mode.
   ArchiveManager compat untested. `ffmpeg-builds` latest-release asset
   name may drift.
 
+## Linux host support (2026-12-01)
+
+- The tool builds and runs on Linux: `tools/xer_sync_dev/bootstrap_linux.sh`
+  compiles it standalone (g++ -std=c++2b) against system jsoncpp/libcurl/
+  libarchive — the chicken-and-egg bootstrap, since the in-tree CMake
+  target can't configure before deps exist. Project libraries themselves
+  always come from `xer_sync_dev sync`, never from apt.
+- `--platform <windows|linux|macos>` selects the cmake-gen source filter
+  target; default is the host OS. On linux the filter keeps
+  `linux/unix/posix/gnu` sources and drops the Windows family
+  (`windows/win32/win64/msvc/mingw/...`); on windows behavior is unchanged.
+- selftest is host-independent (the mini_linux.cc fixture asserts both
+  targets) — 64 checks pass on Linux.
+
 ## Subcommands
 
 | command | what it does |

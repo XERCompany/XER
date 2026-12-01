@@ -74,6 +74,10 @@ struct AnalyzeOptions {
     std::string sysroot_include;                  // e.g. clang64/include
     int max_libclang_headers = 48;   // probe cap; textual scan covers all
     bool use_libclang = true;
+    // Build platform the source filter keeps: "windows" (default),
+    // "linux", "macos". Files whose path carries a token of any *other*
+    // platform family are excluded.
+    std::string target_platform = "windows";
 };
 
 // Scans `dep_root` and fills `*out`. Never fails hard — individual

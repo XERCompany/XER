@@ -69,6 +69,42 @@ const std::set<std::string>& NonWinTokens() {
     return k;
 }
 
+// Windows platform family markers — the mirror image of NonWinTokens,
+// excluded when the build target is not Windows. Exact-token matching
+// keeps "win" out of the list on purpose (too many false positives:
+// "win" appears in pthreads-win32, twin, rewind, ...).
+const std::set<std::string>& WindowsTokens() {
+    static const std::set<std::string> k = {
+        "windows", "win32", "win64", "winnt", "msvc", "mingw",
+        "mingw32", "mingw64", "winrt", "winphone", "ntddk", "wdk",
+    };
+    return k;
+}
+
+// Tokens of the target platform's own family that survive the filter
+// even though they appear in NonWinTokens (e.g. "linux"/"unix"/"posix"
+// for a linux build).
+const std::set<std::string>& KeptTokensFor(const std::string& platform) {
+    static const std::set<std::string> kLinux = {"linux", "unix", "posix", "gnu"};
+    static const std::set<std::string> kMacos = {"mac", "macos", "osx", "darwin", "unix", "posix"};
+    static const std::set<std::string> kEmpty;
+    if (platform == "linux") return kLinux;
+    if (platform == "macos") return kMacos;
+    return kEmpty;
+}
+
+// Excluded source-path tokens for a build targeting `platform`:
+// every non-Windows marker minus the target family's own tokens, plus
+// the Windows family when the target is not Windows.
+std::set<std::string> ExcludedTokensFor(const std::string& platform) {
+    std::set<std::string> out = NonWinTokens();
+    if (platform != "windows") {
+        out.insert(WindowsTokens().begin(), WindowsTokens().end());
+    }
+    for (const auto& kept : KeptTokensFor(platform)) out.erase(kept);
+    return out;
+}
+
 // Compiler/OS macros that describe the *build platform* — reported in
 // the platform-guard bucket rather than as config knobs.
 const std::set<std::string>& PlatformMacros() {
@@ -132,12 +168,14 @@ bool IsSource(const fs::path& p) {
 }
 
 // True when any path component (dir names + file stem) carries a
-// non-Windows platform token. `include/` etc. are never tokens.
-bool HasNonWinToken(const fs::path& rel) {
+// platform token excluded for `platform` builds. `include/` etc. are
+// never tokens.
+bool HasExcludedToken(const fs::path& rel, const std::string& platform) {
+    const std::set<std::string> excluded = ExcludedTokensFor(platform);
     for (const auto& comp : rel) {
         const std::string s = ToLower(comp.stem().string());
         for (const auto& tok : SplitTokens(s, "_-.")) {
-            if (NonWinTokens().count(tok)) return true;
+            if (excluded.count(tok)) return true;
         }
     }
     return false;
@@ -606,9 +644,9 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
     }
     if (out->public_headers.empty()) out->public_headers = all_headers;
 
-    // Sources: drop test/fuzz stems and non-Windows platform files.
+    // Sources: drop test/fuzz stems and other-platform files.
     for (const auto& s : all_sources) {
-        if (StemHasSkipToken(s) || HasNonWinToken(s)) {
+        if (StemHasSkipToken(s) || HasExcludedToken(s, opts.target_platform)) {
             out->excluded_sources.push_back(s);
         } else {
             out->sources.push_back(s);
