@@ -30,6 +30,10 @@ const std::set<std::string>& SkipDirs() {
         "ci", "scripts", "tools", "tool", "programs", "apps",
         "contrib", "m4", "visualc", "visual", "cmake",
         "third_party", "vendor", "deps", "external", "extern",
+        // Upstream program/tooling dirs whose sources carry main() or
+        // unsatisfiable test harness includes — never library code:
+        // lz4 ossfuzz/standaloneengine.c (xxhash.h), expat xmlwf/*.c.
+        "ossfuzz", "xmlwf", "xmlwfchk",
         "node_modules", "__pycache__", "build", "out", "dist",
         "pkgconfig", "pkg-config", "data",
     };
@@ -67,6 +71,42 @@ const std::set<std::string>& NonWinTokens() {
         "ps5", "switch", "nacl", "gnu",
     };
     return k;
+}
+
+// Windows platform family markers — the mirror image of NonWinTokens,
+// excluded when the build target is not Windows. Exact-token matching
+// keeps "win" out of the list on purpose (too many false positives:
+// "win" appears in pthreads-win32, twin, rewind, ...).
+const std::set<std::string>& WindowsTokens() {
+    static const std::set<std::string> k = {
+        "windows", "win32", "win64", "winnt", "msvc", "mingw",
+        "mingw32", "mingw64", "winrt", "winphone", "ntddk", "wdk",
+    };
+    return k;
+}
+
+// Tokens of the target platform's own family that survive the filter
+// even though they appear in NonWinTokens (e.g. "linux"/"unix"/"posix"
+// for a linux build).
+const std::set<std::string>& KeptTokensFor(const std::string& platform) {
+    static const std::set<std::string> kLinux = {"linux", "unix", "posix", "gnu"};
+    static const std::set<std::string> kMacos = {"mac", "macos", "osx", "darwin", "unix", "posix"};
+    static const std::set<std::string> kEmpty;
+    if (platform == "linux") return kLinux;
+    if (platform == "macos") return kMacos;
+    return kEmpty;
+}
+
+// Excluded source-path tokens for a build targeting `platform`:
+// every non-Windows marker minus the target family's own tokens, plus
+// the Windows family when the target is not Windows.
+std::set<std::string> ExcludedTokensFor(const std::string& platform) {
+    std::set<std::string> out = NonWinTokens();
+    if (platform != "windows") {
+        out.insert(WindowsTokens().begin(), WindowsTokens().end());
+    }
+    for (const auto& kept : KeptTokensFor(platform)) out.erase(kept);
+    return out;
 }
 
 // Compiler/OS macros that describe the *build platform* — reported in
@@ -132,12 +172,14 @@ bool IsSource(const fs::path& p) {
 }
 
 // True when any path component (dir names + file stem) carries a
-// non-Windows platform token. `include/` etc. are never tokens.
-bool HasNonWinToken(const fs::path& rel) {
+// platform token excluded for `platform` builds. `include/` etc. are
+// never tokens.
+bool HasExcludedToken(const fs::path& rel, const std::string& platform) {
+    const std::set<std::string> excluded = ExcludedTokensFor(platform);
     for (const auto& comp : rel) {
         const std::string s = ToLower(comp.stem().string());
         for (const auto& tok : SplitTokens(s, "_-.")) {
-            if (NonWinTokens().count(tok)) return true;
+            if (excluded.count(tok)) return true;
         }
     }
     return false;
@@ -560,9 +602,32 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
         }
     }
 
+    if (!out->has_upstream_cmake) {
+        // Nested upstream layout (expat/expat, ...): exactly one
+        // first-level subdir with a CMakeLists.txt counts as upstream.
+        std::string found;
+        int count = 0;
+        std::error_code ec2;
+        for (const auto& e : fs::directory_iterator(dep_root, ec2)) {
+            if (!e.is_directory()) continue;
+            const std::string dn = e.path().filename().string();
+            if (!dn.empty() && dn[0] == '.') continue;
+            if (fs::is_regular_file(e.path() / "CMakeLists.txt", ec2)) {
+                found = dn;
+                ++count;
+            }
+        }
+        if (count == 1) {
+            out->has_upstream_cmake = true;
+            out->upstream_cmake_subdir = found;
+        }
+    }
     if (out->has_upstream_cmake) {
-        out->upstream_lib_targets =
-            UpstreamLibTargets(dep_root / "CMakeLists.txt");
+        const fs::path cmk = out->upstream_cmake_subdir.empty()
+                                 ? dep_root / "CMakeLists.txt"
+                                 : dep_root / out->upstream_cmake_subdir /
+                                       "CMakeLists.txt";
+        out->upstream_lib_targets = UpstreamLibTargets(cmk);
     }
 
     // Fallback include dirs when no include/ layout exists.
@@ -606,9 +671,9 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
     }
     if (out->public_headers.empty()) out->public_headers = all_headers;
 
-    // Sources: drop test/fuzz stems and non-Windows platform files.
+    // Sources: drop test/fuzz stems and other-platform files.
     for (const auto& s : all_sources) {
-        if (StemHasSkipToken(s) || HasNonWinToken(s)) {
+        if (StemHasSkipToken(s) || HasExcludedToken(s, opts.target_platform)) {
             out->excluded_sources.push_back(s);
         } else {
             out->sources.push_back(s);

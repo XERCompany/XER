@@ -69,6 +69,10 @@ options:
   --name <name>       dep name for the add* commands
   --ref <tag|sha>     pin a new git dep's checkout (--addfromgit)
   --extract-map <spec>  opensource extract_map, "from=to;from=to;..."
+  --platform <name>   cmake-gen target platform: windows|linux|macos
+                      (default: host OS)
+  --cmake-build-all   configure+build all synced deps through their
+                      xer-*.cmake patches into third_party/.xersync-build
   --verbose           more output
   --keep              (selftest) keep the temp workspace
   --help              this text
@@ -88,12 +92,51 @@ int main(int argc, char** argv) {
     }
 
     const std::string cmd = argv[1];
+    // stdout is fully buffered when redirected to a file — the multi-
+    // minute analysis/build phases would look frozen. Line-buffer so
+    // logs stream.
+    std::setvbuf(stdout, nullptr, _IOLBF, 8192);
     xer_sync_dev::Options opt;
+#if defined(_WIN32)
+    opt.target_platform = "windows";
+#elif defined(__APPLE__)
+    opt.target_platform = "macos";
+#else
+    opt.target_platform = "linux";
+#endif
     std::string manifest_arg;
     std::string manifest_opt;
 
     for (int i = 2; i < argc; ++i) {
         const std::string a = argv[i];
+        if (a == "--search" && i + 1 < argc) {
+            opt.search_term = argv[++i];
+            continue;
+        }
+        if (a == "--sandbox") {
+            opt.sandbox = true;
+            continue;
+        }
+        if (a == "--no-install-targetdeps") {
+            opt.no_install_targetdeps = true;
+            continue;
+        }
+        if (a == "--install_dir_deps" && i + 1 < argc) {
+            opt.install_dir_deps = argv[++i];
+            continue;
+        }
+        if (a == "--install" && i + 1 < argc) {
+            opt.install_targets = argv[++i];
+            continue;
+        }
+        if (a == "--update_target") {
+            opt.update_target = true;
+            continue;
+        }
+        if (a == "--deps-config" && i + 1 < argc) {
+            opt.deps_config = argv[++i];
+            continue;
+        }
         if (a == "--dep" && i + 1 < argc) {
             opt.dep_filter = argv[++i];
         } else if (a == "--check-only") {
@@ -102,6 +145,12 @@ int main(int argc, char** argv) {
             opt.fetch = true;
         } else if (a == "--force") {
             opt.force = true;
+        } else if (a == "--platform" && i + 1 < argc) {
+            opt.target_platform = argv[++i];
+        } else if (a == "--no-libclang") {
+            opt.no_libclang = true;
+        } else if (a == "--libclang-max-headers" && i + 1 < argc) {
+            opt.libclang_max_headers = std::atoi(argv[++i]);
         } else if (a == "--verbose" || a == "-v") {
             opt.verbose = true;
         } else if (a == "--keep") {
@@ -161,6 +210,37 @@ int main(int argc, char** argv) {
                    : xer_sync_dev::CmdAddOpenSource(manifest_opt, opt);
     }
 
+    if (cmd == "raw-resolve" || cmd == "--raw-resolve") {
+        return xer_sync_dev::CmdRawResolve(
+            manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg,
+            opt);
+    }
+
+    if (!opt.install_targets.empty() || cmd == "--install" ||
+        cmd == "install") {
+        // positional after the command is the target list, not a manifest
+        if (opt.install_targets.empty() && !manifest_arg.empty() &&
+            manifest_arg.find(".xersyunc") == std::string::npos) {
+            opt.install_targets = manifest_arg;
+            manifest_arg.clear();
+        }
+        return xer_sync_dev::CmdInstall(
+            !manifest_opt.empty() ? manifest_opt
+            : manifest_arg.empty()  ? "third_party/3RD.xersyunc"
+                                    : manifest_arg,
+            opt);
+    }
+
+    if (cmd == "addfromraw" || cmd == "--addfromraw") {
+        if (manifest_arg.empty()) {
+            std::fprintf(stderr, "%s: library name required\n",
+                         cmd.c_str());
+            return 2;
+        }
+        opt.dep_name = manifest_arg;
+        return xer_sync_dev::CmdAddFromRaw(manifest_opt, opt);
+    }
+
     if (manifest_arg.empty()) {
         std::fprintf(stderr, "%s: manifest path required\n",
                      cmd.c_str());
@@ -181,11 +261,27 @@ int main(int argc, char** argv) {
         return 2;
     }
 
+    if (cmd == "search" || cmd == "--search" || !opt.search_term.empty())
+        return xer_sync_dev::CmdSearch(m, opt);
+    if (cmd == "update-target" || cmd == "--update_target" ||
+        (opt.update_target && cmd == "sync")) {
+        if (opt.dep_filter.empty()) {
+            std::fprintf(stderr, "update-target: --dep <name> required\n");
+            return 2;
+        }
+        opt.force = true;
+        int rc = xer_sync_dev::CmdSync(m, opt);
+        if (rc == 0) rc = xer_sync_dev::CmdCmakeGen(m, opt);
+        if (rc == 0) rc = xer_sync_dev::CmdCmakeBuildAll(m, opt);
+        return rc;
+    }
     if (cmd == "status") return xer_sync_dev::CmdStatus(m, opt);
     if (cmd == "sync") return xer_sync_dev::CmdSync(m, opt);
     if (cmd == "cmake-gen") return xer_sync_dev::CmdCmakeGen(m, opt);
     if (cmd == "verify") return xer_sync_dev::CmdVerify(m, opt);
     if (cmd == "auto") return xer_sync_dev::CmdAuto(m, opt);
+    if (cmd == "cmake-build-all" || cmd == "--cmake-build-all")
+        return xer_sync_dev::CmdCmakeBuildAll(m, opt);
 
     std::fprintf(stderr, "unknown command: %s\n", cmd.c_str());
     Usage();

@@ -44,6 +44,20 @@ generation, static verification and a Build.ps1-friendly `auto` mode.
   ArchiveManager compat untested. `ffmpeg-builds` latest-release asset
   name may drift.
 
+## Linux host support (2026-12-01)
+
+- The tool builds and runs on Linux: `tools/xer_sync_dev/bootstrap_linux.sh`
+  compiles it standalone (g++ -std=c++2b) against system jsoncpp/libcurl/
+  libarchive — the chicken-and-egg bootstrap, since the in-tree CMake
+  target can't configure before deps exist. Project libraries themselves
+  always come from `xer_sync_dev sync`, never from apt.
+- `--platform <windows|linux|macos>` selects the cmake-gen source filter
+  target; default is the host OS. On linux the filter keeps
+  `linux/unix/posix/gnu` sources and drops the Windows family
+  (`windows/win32/win64/msvc/mingw/...`); on windows behavior is unchanged.
+- selftest is host-independent (the mini_linux.cc fixture asserts both
+  targets) — 64 checks pass on Linux.
+
 ## Subcommands
 
 | command | what it does |
@@ -183,3 +197,32 @@ cmake --build --preset windows-clang-msys2 --target xer_sync_dev
 ./out/build/windows-clang-msys2/bin/xer_sync_dev.exe verify third_party/3RD.xersyunc
 ./out/build/windows-clang-msys2/bin/xer_sync_dev.exe sync third_party/3RD.xersyunc --check-only
 ```
+
+## XERSyncDevRaw registry (2026-12-01)
+
+The library configuration data lives in a dedicated repo,
+[XERCompany/XERSyncDevRaw](https://github.com/XERCompany/XERSyncDevRaw) —
+one folder per library (`libraries/<name>/XERRaw.txt`), generated from
+vcpkg ports / apt / pacman(msys2) / choco by the scripts in `scripts/`
+there, and enriched with real clang-index include edges. Format:
+
+```
+(
+"target" -> "llvm"
+"deps" -> { "zlib"; "libxml2" }
+"mode" -> "github"
+"github_url" -> "https://github.com/llvm/llvm-project"
+)
+```
+
+xer_sync_dev reads the registry straight from github:
+
+- `xer_sync_dev addfromraw <name>` — fetch `libraries/<name>/XERRaw.txt`,
+  resolve mode/url, register + sync + patch the library.
+- `xer_sync_dev raw-resolve <manifest>` — expand the transitive dependency
+  closure: every XERRaw `deps` entry missing from the manifest is pulled
+  in recursively (github/gitlab/tarball modes; system-package modes
+  apt/pacman/choco are rejected per the xer_sync_dev-only policy).
+- `cmake-build-all` reads `deps-config.json` (configure overrides, order
+  hints, custom-build skip classes) — searched next to the manifest, via
+  `--deps-config`, or `$XER_SYNC_DEV_CONFIG`.

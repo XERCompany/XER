@@ -3,6 +3,12 @@
  * Copyright (C) 2026 Yoshi A.
  */
 #include "commands.h"
+#include "builder.h"
+#include "deps_config.h"
+#include "xer_raw_registry.h"
+
+#include <json/json.h>
+#include <cstdlib>
 
 #include <algorithm>
 #include <cstdio>
@@ -14,6 +20,7 @@
 #include <vector>
 
 #include "analyzer.h"
+#include <sstream>
 #include "archive_manager.h"
 #include "cmake_gen.h"
 #include "common.h"
@@ -716,6 +723,11 @@ int RunCmakeGenForDep(const Manifest& m, const Dependency& d,
     AnalyzeOptions ao;
     ao.include_dirs_of_deps = BuildIncludeDirsOfDeps(m);
     ao.extra_include_dirs = o.extra_includes;
+    ao.target_platform =
+        o.target_platform.empty() ? "windows" : o.target_platform;
+    if (o.no_libclang) ao.use_libclang = false;
+    if (o.libclang_max_headers > 0)
+        ao.max_libclang_headers = o.libclang_max_headers;
 #ifdef XER_SYNC_DEV_SYSROOT_INCLUDE
     ao.sysroot_include = XER_SYNC_DEV_SYSROOT_INCLUDE;
 #endif
@@ -945,12 +957,28 @@ int CmdAuto(const Manifest& m, const Options& o) {
     return 0;
 }
 
-// --- addfromgit / addopensource -----------------------------------------
+// --- cmake-build-all -----------------------------------------------------
+// Per-dep configure overrides for upstream build-system quirks that
+// cannot be inferred from sources. Key: dep name; value: extra cmake
+// -D args appended to the configure command line.
+//   fp16/fxdiv/pthreadpool: CONFU-style deps download googlebenchmark/
+//   googletest at configure time when their *_BUILD_BENCHMARKS/TESTS
+//   stay ON — the downloads pin cmake<3.5 projects that cmake 4.x
+//   rejects. The wrapper already forces BUILD_TESTING OFF but these
+//   upstreams use their own option names.
 
-namespace {
+// External library build configuration (XERCompany/XERSyncDevRaw:
+// deps-config.json). Entries extend/override the built-in tables below —
+// the configuration data lives in the config repo, the tool only
+// carries fallback defaults.
 
-// Shared tail of both add commands: run the dep's full pipeline
-// (clone or download+extract, then cmake-gen) and persist state.
+
+    
+
+int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
+    return DepBuilder::BuildAll(m, o);
+}
+
 int RunDepPipeline(const Manifest& m, const Dependency& d,
                    const Options& o) {
     SyncState state;
@@ -1049,7 +1077,310 @@ int CmdAddImpl(const std::string& manifest_arg, const Options& o,
     return RunDepPipeline(m, *dep, o);
 }
 
-}  // namespace
+
+
+
+// Searches the XERSyncDevRaw registry for libraries matching the term.
+// The repo is cloned once into <output>/../.xersyncdev-raw (or $HOME)
+// and re-pulled on subsequent searches.
+// --- XERRaw registry (github.com/XERCompany/XERSyncDevRaw) --------------
+
+
+int CmdSearch(const Manifest& m, const Options& o) {
+    (void)m;
+    // No registry clone: fetch the XERRaw file for the exact library
+    // name straight from github raw.
+    XerRaw xr;
+    if (!FetchXerRaw(o.search_term, &xr)) {
+        std::printf("search '%s': not found in XERSyncDevRaw\n",
+                    o.search_term.c_str());
+        return 1;
+    }
+    std::printf("target : %s\n", xr.target.c_str());
+    std::printf("mode   : %s\n", xr.mode.c_str());
+    std::printf("url    : %s\n", xr.url.c_str());
+    std::string deps;
+    for (const auto& d : xr.deps) deps += (deps.empty() ? "" : "; ") + d;
+    std::printf("deps   : { %s }\n", deps.c_str());
+    return 0;
+}
+
+// Resolves the dependency closure of the manifest against the XERSyncDevRaw
+// registry: every dep in XERRaw `deps` that is missing from the manifest
+// gets appended (github/gitlab/tarball modes), iterating until no new
+// library is pulled in. This is what makes the registry the primary
+// source of truth — the XER manifest only needs seed entries.
+int CmdRawResolve(const std::string& manifest_arg, const Options& o) {
+    const std::string manifest_path =
+        manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    int total_added = 0;
+    for (int pass = 0; pass < 8; ++pass) {
+        Manifest m;
+        std::string err;
+        if (!LoadManifest(manifest_path, &m, &err)) {
+            std::fprintf(stderr, "error: %s\n", err.c_str());
+            return 2;
+        }
+        int added = 0;
+        std::vector<std::string> names;
+        for (const auto& d : m.deps) names.push_back(d.name);
+        std::set<std::string> seen(names.begin(), names.end());
+        std::vector<std::pair<std::string, XerRaw>> to_add;
+        std::vector<std::string> queue = names;
+        std::set<std::string> visited;
+        while (!queue.empty()) {
+            const std::string n = queue.back();
+            queue.pop_back();
+            if (!visited.insert(n).second) continue;
+            XerRaw xr;
+            if (!FetchXerRaw(n, &xr)) continue;
+            for (const auto& dep : xr.deps) {
+                if (seen.count(dep) || dep == n) continue;
+                XerRaw xd;
+                if (!FetchXerRaw(dep, &xd)) continue;
+                if (xd.mode == "apt" || xd.mode == "pacman" ||
+                    xd.mode == "choco")
+                    continue;
+                if (xd.url.empty()) continue;
+                // vcpkg tarball templates with unexpanded ${...} are not
+                // fetchable as-is.
+                if (xd.url.find("${") != std::string::npos) continue;
+                seen.insert(dep);
+                to_add.push_back({dep, xd});
+                queue.push_back(dep);
+            }
+        }
+        for (const auto& kv : to_add) {
+            Options sub = o;
+            sub.add_url = kv.second.url;
+            sub.dep_name = kv.first;
+            const int rc = CmdAddImpl(
+                manifest_path, sub,
+                kv.second.mode == "tarball" ? DepKind::kBinary
+                                            : DepKind::kGit);
+            if (rc == 0) ++added;
+        }
+        total_added += added;
+        std::printf("raw-resolve pass %d: %d added\n", pass, added);
+        if (added == 0) break;
+    }
+    std::printf("raw-resolve: %d total added\n", total_added);
+    return 0;
+}
+
+// Fetches libraries/<name>/XERRaw.txt from the XERSyncDevRaw github repo
+// and registers the library in the manifest. XERRaw format:
+//   (
+//   "target" -> "<name>"
+//   "deps" -> { "a"; "b" }
+//   "mode" -> "github"            (github|gitlab|tarball|apt|pacman|choco)
+//   "github_url" -> "<url>"       (or "url" for non-github modes)
+//   )
+// Modes github/gitlab/tarball become manifest deps; apt/pacman/choco are
+// system-package modes — reported but not synced (the project libraries
+// policy is xer_sync_dev-only).
+
+// --- v8 special build driver --------------------------------------------
+// The driver logic lives in the registry: libraries/v8/BUILD.sh (or
+// BUILD.ps1 on Windows) next to XERRaw.txt. xer_sync_dev downloads the
+// script and executes it; no build knowledge is embedded here.
+inline int BuildV8(const fs::path& root, const Options& o) {
+    (void)o;
+    std::error_code ec;
+    fs::create_directories(root, ec);
+#ifdef _WIN32
+    const std::string script_name = "BUILD.ps1";
+#else
+    const std::string script_name = "BUILD.sh";
+#endif
+    const std::string url =
+        "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/main/"
+        "libraries/v8/" + script_name;
+    const fs::path script = root / script_name;
+    std::string err;
+    DownloadOptions dl;
+    if (!HttpDownload(url, GenericPath(script), &err, dl)) {
+        std::fprintf(stderr, "v8: driver download failed: %s\n",
+                     err.c_str());
+        return 1;
+    }
+    // XERRaw.txt next to the script supplies the gn defines.
+    XerRaw xr;
+    if (FetchXerRaw("v8", &xr)) {
+        std::ifstream cached("/tmp/xerraw-cache-v8.txt");
+        std::ofstream out(root / "XERRaw.txt");
+        out << cached.rdbuf();
+    }
+#ifdef _WIN32
+    const std::string cmdline =
+        "powershell -ExecutionPolicy Bypass -File " +
+        ShellQuote(GenericPath(script)) + " " + ShellQuote(GenericPath(root));
+#else
+    fs::permissions(script, fs::perms::owner_exec | fs::perms::owner_read |
+                            fs::perms::owner_write, ec);
+    const std::string cmdline =
+        ShellQuote(GenericPath(script)) + " " + ShellQuote(GenericPath(root));
+#endif
+    const ProcResult r = RunProcess(cmdline, false);
+    return r.ran && r.exit_code == 0 ? 0 : 1;
+}
+
+// --install name1;name2 — resolve each target's dependency closure through
+// direct raw.githubusercontent.com XERRaw fetches (no registry clone),
+// register everything missing in the manifest, sync, generate patches
+// and build. v8 gets the GN driver above instead of the cmake flow.
+int CmdInstall(const std::string& manifest_arg, const Options& o) {
+    const std::string manifest_path =
+        manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    std::printf("[Sync Fetch]: XERSyncDevRaw registry\n");
+    std::vector<std::string> seeds;
+    {
+        std::string cur;
+        for (char c : o.install_targets) {
+            if (c == ';' || c == ',') {
+                if (!cur.empty()) { seeds.push_back(cur); cur.clear(); }
+            } else cur += c;
+        }
+        if (!cur.empty()) seeds.push_back(cur);
+    }
+    if (seeds.empty()) {
+        std::fprintf(stderr, "install: no targets\n");
+        return 2;
+    }
+    // resolve closure
+    std::set<std::string> seen;
+    std::vector<std::pair<std::string, XerRaw>> plan;
+    std::vector<std::string> queue = seeds;
+    {
+        std::string names;
+        for (const auto& x : seeds)
+            names += (names.empty() ? "[" : ",[") + x + "]";
+        std::printf("[Find Deps]: %s\n", names.c_str());
+    }
+    while (!queue.empty()) {
+        const std::string n = queue.back();
+        queue.pop_back();
+        if (!seen.insert(n).second) continue;
+        std::printf("[Name]: %s\n", n.c_str());
+        XerRaw xr;
+        if (!FetchXerRaw(n, &xr)) {
+            std::fprintf(stderr, "install: '%s' not in XERSyncDevRaw\n",
+                         n.c_str());
+            continue;
+        }
+        std::printf("[URL Downloader]: %s\n", xr.url.c_str());
+        plan.push_back({n, xr});
+        for (const auto& dep : xr.deps) {
+            if (!seen.count(dep) && dep != n) queue.push_back(dep);
+        }
+    }
+    std::printf("[List Deps Info]:\n");
+    {
+        int idx = 0;
+        for (const auto& kv : plan) {
+            ++idx;
+            std::printf("  -- %d. [Deps]: Name: %s , URL: %s\n", idx,
+                        kv.first.c_str(), kv.second.url.c_str());
+        }
+    }
+    std::printf("install plan: %zu libraries\n", plan.size());
+    // register + sync + gen in plan order (leaves first is fine: FetchXerRaw
+    // ordering is depth-first-ish; cmake-build-all reorders anyway)
+    std::printf("[Installer]: registering + syncing\n");
+    int rc = 0;
+    Options sub = o;
+    for (const auto& kv : plan) {
+        const std::string& n = kv.first;
+        const XerRaw& xr = kv.second;
+        if (n == "v8") continue;  // special driver below
+        if (xr.mode == "apt" || xr.mode == "pacman" || xr.mode == "choco")
+            continue;
+        if (xr.url.empty() ||
+            xr.url.find("${") != std::string::npos)
+            continue;
+        sub.add_url = xr.url;
+        sub.dep_name = n;
+        const int r = CmdAddImpl(manifest_path, sub,
+                                 xr.mode == "tarball" ? DepKind::kBinary
+                                                      : DepKind::kGit);
+        if (r != 0) rc = r;
+    }
+    // build everything requested through the standard tree builder
+    Manifest m;
+    std::string err;
+    if (LoadManifest(manifest_path, &m, &err)) {
+        sub.force = false;
+        const int r = xer_sync_dev::CmdCmakeBuildAll(m, sub);
+        if (r != 0) rc = r;
+    }
+    // special targets
+    for (const auto& n : seeds) {
+        if (n == "v8") {
+            const int r = BuildV8(m.output_dir.parent_path() / ".v8-build", o);
+            if (r != 0) rc = r;
+        }
+    }
+    return rc;
+}
+
+int CmdAddFromRaw(const std::string& manifest_arg, const Options& o) {
+    const std::string name = o.dep_name.empty() ? o.add_url : o.dep_name;
+    if (name.empty()) {
+        std::fprintf(stderr, "addfromraw: library name required\n");
+        return 2;
+    }
+    const std::string raw_url =
+        "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/main/"
+        "libraries/" + name + "/XERRaw.txt";
+    const std::string tmp = "/tmp/xerraw-" + name + ".txt";
+    std::string err;
+    DownloadOptions dl;
+    if (!HttpDownload(raw_url, tmp, &err, dl)) {
+        std::fprintf(stderr, "addfromraw: %s\n", err.c_str());
+        return 2;
+    }
+    std::ifstream in(tmp);
+    const std::string body((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+    auto field = [&](const std::string& key) -> std::string {
+        const std::string pat = "\"" + key + "\"\\s*->\\s*\"([^\"]+)\"";
+        // cheap scan: find "key" -> "value"
+        const std::string tag = "\"" + key + "\"";
+        size_t p = body.find(tag);
+        if (p == std::string::npos) return "";
+        p = body.find("->", p + tag.size());
+        if (p == std::string::npos) return "";
+        p = body.find('"', p + 2);
+        if (p == std::string::npos) return "";
+        size_t e = body.find('"', p + 1);
+        if (e == std::string::npos) return "";
+        return body.substr(p + 1, e - p - 1);
+    };
+    const std::string mode = field("mode");
+    std::string url = field("github_url");
+    if (url.empty()) url = field("url");
+    if (mode.empty()) {
+        std::fprintf(stderr, "addfromraw: no mode in %s\n", raw_url.c_str());
+        return 2;
+    }
+    std::printf("XERRaw %s: mode=%s url=%s\n", name.c_str(), mode.c_str(),
+                url.c_str());
+    if (mode == "apt" || mode == "pacman" || mode == "choco") {
+        std::printf("addfromraw: '%s' is a system-package mode — not "
+                    "synced (xer_sync_dev-only policy)\n", mode.c_str());
+        return 0;
+    }
+    if (url.empty()) {
+        std::fprintf(stderr, "addfromraw: no url for mode %s\n",
+                     mode.c_str());
+        return 2;
+    }
+    Options sub = o;
+    sub.add_url = url;
+    sub.dep_name = name;
+    return CmdAddImpl(manifest_arg, sub,
+                      mode == "tarball" ? DepKind::kBinary : DepKind::kGit);
+}
 
 int CmdAddFromGit(const std::string& manifest_arg, const Options& o) {
     return CmdAddImpl(manifest_arg, o, DepKind::kGit);

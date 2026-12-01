@@ -44,6 +44,7 @@ struct DepAnalysis {
 
     // Upstream build files.
     bool has_upstream_cmake = false;
+    std::string upstream_cmake_subdir;  // non-empty when CMakeLists is nested (e.g. "expat")
     std::vector<std::string> upstream_lib_targets;  // add_library() names
     bool has_autotools = false;   // configure / configure.ac / Makefile.am
     bool has_meson = false;       // meson.build
@@ -74,6 +75,10 @@ struct AnalyzeOptions {
     std::string sysroot_include;                  // e.g. clang64/include
     int max_libclang_headers = 48;   // probe cap; textual scan covers all
     bool use_libclang = true;
+    // Build platform the source filter keeps: "windows" (default),
+    // "linux", "macos". Files whose path carries a token of any *other*
+    // platform family are excluded.
+    std::string target_platform = "windows";
 };
 
 // Scans `dep_root` and fills `*out`. Never fails hard — individual

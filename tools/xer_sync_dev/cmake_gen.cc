@@ -250,10 +250,25 @@ std::string GeneratePatch(const Dependency& dep,
               << " CACHE BOOL \"forced via xer-" << dep.name
               << " wrapper (build_mode=" << bmode << ")\" FORCE)\n";
         }
-        o << "add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}\"\n"
-          << "               \"${CMAKE_BINARY_DIR}/xer_deps/" << dep.name
+        // EXCLUDE_FROM_ALL keeps upstream noise out of a consuming
+        // superbuild's default target — but it also strips the
+        // upstream install rules, which breaks `cmake --install` when
+        // the patch is configured standalone (cmake-build-all chains
+        // deps through a shared prefix). Standalone mini-projects set
+        // XER_DEP_STANDALONE and get the full subdirectory.
+        const std::string sub = a.upstream_cmake_subdir.empty()
+                                    ? ""
+                                    : "/" + a.upstream_cmake_subdir;
+        o << "if(XER_DEP_STANDALONE)\n"
+          << "  add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}" << sub << "\"\n"
+          << "                 \"${CMAKE_BINARY_DIR}/xer_deps/" << dep.name
+          << "\")\n"
+          << "else()\n"
+          << "  add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}" << sub << "\"\n"
+          << "                 \"${CMAKE_BINARY_DIR}/xer_deps/" << dep.name
           << "\"\n"
-          << "               EXCLUDE_FROM_ALL)\n"
+          << "                 EXCLUDE_FROM_ALL)\n"
+          << "endif()\n"
           << "set(BUILD_TESTING \"${_xer_saved_BUILD_TESTING}\")\n";
         if (force_shared) {
             o << "set(BUILD_SHARED_LIBS "

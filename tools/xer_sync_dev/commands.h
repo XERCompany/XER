@@ -28,6 +28,18 @@ struct Options {
     std::string add_url;                 // positional url (add* commands)
     std::string ref;                     // --ref <tag|sha> (addfromgit)
     std::vector<ExtractMapEntry> extract_map;  // --extract-map f=t;...
+    // --platform <windows|linux|macos> — cmake-gen source filter target;
+    // defaults to the host OS (see main.cc).
+    std::string target_platform;
+    bool no_libclang = false;
+    std::string deps_config;  // path to deps-config.json (XERSyncDevRaw)
+    std::string search_term;      // --search <term> (XERSyncDevRaw registry)
+    bool sandbox = false;         // --sandbox: per-dep isolated install prefix
+    bool no_install_targetdeps = false;  // --no-install-targetdeps
+    std::string install_dir_deps; // --install_dir_deps <path> overrides prefix
+    bool update_target = false;
+    std::string install_targets;  // --install name1;name2 (XERRaw-resolved)   // --update_target: re-fetch+regen+rebuild dep         // --no-libclang (textual scan only)
+    int libclang_max_headers = 0;     // --libclang-max-headers n (0=def)
 };
 
 int CmdStatus(const Manifest& m, const Options& o);
@@ -35,6 +47,7 @@ int CmdSync(const Manifest& m, const Options& o);
 int CmdCmakeGen(const Manifest& m, const Options& o);
 int CmdVerify(const Manifest& m, const Options& o);
 int CmdAuto(const Manifest& m, const Options& o);
+int CmdCmakeBuildAll(const Manifest& m, const Options& o);
 int CmdSelftest(const Options& o);
 
 // --addfromgit / --addopensource: append the dep to the manifest file
@@ -43,6 +56,10 @@ int CmdSelftest(const Options& o);
 // cmake-gen, then state). `o.add_url`/`o.dep_name`/`o.extract_map`
 // carry the CLI payload.
 int CmdAddFromGit(const std::string& manifest_arg, const Options& o);
+int CmdAddFromRaw(const std::string& manifest_arg, const Options& o);
+int CmdRawResolve(const std::string& manifest_arg, const Options& o);
+int CmdSearch(const Manifest& m, const Options& o);
+int CmdInstall(const std::string& manifest_arg, const Options& o);
 int CmdAddOpenSource(const std::string& manifest_arg, const Options& o);
 
 // Shared helpers exposed for selftest.

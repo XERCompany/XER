@@ -36,6 +36,48 @@ permissions:
   contents: write  # release step attaches assets; read for plain CI runs
 
 jobs:
+  linux-deps:
+    name: linux-x64 (xer_sync_dev deps)
+    runs-on: ubuntu-22.04
+    continue-on-error: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Toolchain packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ninja-build git curl ca-certificates nasm yasm \
+            libjsoncpp-dev libcurl4-openssl-dev libarchive-dev \
+            libclang-14-dev llvm-14-dev python3-pip
+          pip3 install --user cmake
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build xer_sync_dev
+        run: tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
+
+      - name: Selftest
+        run: /tmp/xer_sync_dev selftest
+
+      - name: Sync third_party manifest
+        run: /tmp/xer_sync_dev sync third_party/3RD.xersyunc
+
+      - name: Generate cmake patches
+        run: /tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc --no-libclang
+
+      - name: Build all deps
+        run: /tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc --verbose
+
+      - name: Upload dep build tree
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xersync-build-linux
+          path: third_party/.xersync-build/prefix
+          retention-days: 7
+          if-no-files-found: ignore
   windows-msys2:
     name: windows-x64 (MSYS2 clang64)
     runs-on: windows-latest
