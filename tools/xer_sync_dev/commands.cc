@@ -1242,10 +1242,11 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
             ++skipped;
             continue;
         }
+        std::string pbody;
         {
             std::ifstream pin(patch);
-            const std::string pbody((std::istreambuf_iterator<char>(pin)),
-                                    std::istreambuf_iterator<char>());
+            pbody.assign((std::istreambuf_iterator<char>(pin)),
+                         std::istreambuf_iterator<char>());
             if (pbody.find("REQUIRES_CONFIGURE") != std::string::npos) {
                 if (o.verbose)
                     std::printf("%-14s skip — autotools-only\n",
@@ -1304,8 +1305,24 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
         // rules (generated static-lib patches) install nothing; that is
         // fine, they are leaf libraries consumed by path.
         const fs::path prefix = root / "prefix";
+        fs::path srcdir = projdir;
+        if (pbody.find("Upstream CMakeLists.txt detected") !=
+            std::string::npos) {
+            srcdir = m.output_dir / d.name;
+            // nested upstream layout (expat/expat, x265/source): the
+            // wrapper records it in the add_subdirectory path.
+            const std::string sub_marker =
+                "add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}/";
+            size_t sp = pbody.find(sub_marker);
+            if (sp != std::string::npos) {
+                size_t ep = pbody.find('\"', sp + sub_marker.size());
+                if (ep != std::string::npos)
+                    srcdir /= pbody.substr(sp + sub_marker.size(),
+                                           ep - sp - sub_marker.size());
+            }
+        }
         std::string cfg =
-            cmake_bin + " -S " + ShellQuote(GenericPath(projdir)) +
+            cmake_bin + " -S " + ShellQuote(GenericPath(srcdir)) +
             " -B " + ShellQuote(GenericPath(bdir)) +
             " -G Ninja -DCMAKE_BUILD_TYPE=Release"
             " -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
@@ -1337,6 +1354,10 @@ int CmdCmakeBuildAll(const Manifest& m, const Options& o) {
                 }
             }
         }
+        if (srcdir != projdir)
+            cfg += " -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF"
+                   " -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+                   " -DCMAKE_CXX_STANDARD=23";
         const auto ovr = merged_ovr.find(d.name);
         if (ovr != merged_ovr.end()) {
             std::string x = ovr->second;
