@@ -285,6 +285,18 @@ SyncOutcome SyncGitDep(const Manifest& m, const Dependency& d,
             std::cerr << log;
             return r;
         }
+        // Repos with submodules (libjxl skcms/sjpeg/brotli, zxing-cpp
+        // zint, mupdf mujs/cmark) are unusable without them — shallow
+        // init right after clone.
+        if (fs::is_regular_file(dir / ".gitmodules", ec)) {
+            std::string sublog;
+            const ProcResult sr = RunProcess(
+                "git -C " + ShellQuote(GenericPath(dir)) +
+                " submodule update --init --depth 1");
+            if (sr.exit_code != 0)
+                std::printf("  warning: submodule init failed: %s\n",
+                            sr.output.substr(0, 200).c_str());
+        }
         const GitProbe p = ProbeRepo(dir);
         state->SetString(d.name, "kind", "github");
         state->SetString(d.name, "url", d.url);
