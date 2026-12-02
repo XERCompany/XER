@@ -1244,6 +1244,21 @@ inline int BuildV8(const fs::path& root, const Options& o) {
 int CmdInstall(const std::string& manifest_arg, const Options& o) {
     const std::string manifest_path =
         manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    // Standalone use (fresh folder): seed an empty manifest so the
+    // closure can be registered — install is often the first command.
+    {
+        std::error_code iec;
+        if (!fs::is_regular_file(manifest_path, iec)) {
+            fs::create_directories(fs::path(manifest_path).parent_path(), iec);
+            std::ofstream seed(manifest_path);
+            seed << "{\n  \"output_directory\": \"third_party\",\n"
+                    "  \"build_mode\": \"static\",\n"
+                    "  \"dependencies-from-github\": [],\n"
+                    "  \"dependencies-opensource\": []\n}\n";
+            std::printf("[Installer]: created empty manifest %s\n",
+                        manifest_path.c_str());
+        }
+    }
     std::printf("[Sync Fetch]: XERSyncDevRaw registry\n");
     std::vector<std::string> seeds;
     {
