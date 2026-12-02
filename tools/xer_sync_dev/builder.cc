@@ -251,20 +251,36 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                     }
                 }
             }
-            if (!fs::is_regular_file(srcdir / "configure", dec)) {
+            // openssl-style trees ship a perl Configure instead of an
+            // autoconf configure — same prefix semantics, no autoconf
+            // flags though (--disable-shared is spelled "no-shared").
+            bool perl_configure = false;
+            if (!fs::is_regular_file(srcdir / "configure", dec) &&
+                fs::is_regular_file(srcdir / "Configure", dec)) {
+                perl_configure = true;
+            }
+            if (!fs::is_regular_file(srcdir / "configure", dec) &&
+                !perl_configure) {
                 if (o.verbose)
                     std::printf("%-14s skip — no configure script\n", d.name.c_str());
                 ++skipped;
                 continue;
             }
-            std::string args =
-                "--prefix=" + ShellQuote(GenericPath(prefix_early)) +
-                " --disable-shared --enable-static";
+            std::string args;
+            std::string cfgprog;
+            if (perl_configure) {
+                args = "--prefix=" + GenericPath(prefix_early) + " no-shared";
+                cfgprog = "perl " + ShellQuote(GenericPath(srcdir / "Configure"));
+            } else {
+                args = "--prefix=" + ShellQuote(GenericPath(prefix_early)) +
+                       " --disable-shared --enable-static";
+                cfgprog = ShellQuote(GenericPath(srcdir / "configure"));
+            }
             const auto aa = extcfg.autotools_args.find(d.name);
             if (aa != extcfg.autotools_args.end()) args += " " + aa->second;
             const std::string cfr =
                 "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
-                " " + ShellQuote(GenericPath(srcdir / "configure")) + " " + args;
+                " " + cfgprog + " " + args;
             const ProcResult cfgr = RunProcess(cfr, true, 1800000);
             if (!cfgr.ran || cfgr.exit_code != 0) {
                 ++failed;
