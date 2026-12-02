@@ -294,9 +294,17 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 }
                 continue;
             }
+            // AUTOCONF/AUTOMAKE/ACLOCAL/AUTOHEADER overrides: tarball
+            // timestamps often make make try to regenerate the autotools
+            // chain (aclocal-1.16 &co missing on bare machines) — the
+            // shipped configure is authoritative.
+            const std::string nomaint =
+                " AUTOCONF=true AUTOMAKE=true ACLOCAL=true AUTOHEADER=true"
+                " M4=m4 MAKEINFO=true";
             const ProcResult mr = RunProcess(
                 "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
-                " make -j" + std::to_string(std::max(2u, std::thread::hardware_concurrency() / 2)),
+                " make -j" + std::to_string(std::max(2u, std::thread::hardware_concurrency() / 2)) +
+                nomaint,
                 true, 3600000);
             if (!mr.ran || mr.exit_code != 0) {
                 ++failed;
@@ -312,7 +320,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             }
             if (!o.no_install_targetdeps)
                 RunProcess("cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
-                           " make install", true, 900000);
+                           " make install" + nomaint, true, 900000);
             { std::ofstream st(stamp); st << "ok\n"; }
             ++built;
             std::printf("%-14s built\n", d.name.c_str());
