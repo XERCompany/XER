@@ -328,6 +328,29 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             cfg += " -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF"
                    " -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
                    " -DCMAKE_CXX_STANDARD=23";
+        // Expose the shared prefix headers to the compiler: deps built
+        // from generated static-lib patches (no upstream cmake package
+        // config) still need sibling headers — including nested layouts
+        // like freetype's include/freetype2. One -I per direct subdir.
+        {
+            std::string incflags;
+            std::error_code iec;
+            const fs::path incroot = prefix / "include";
+            if (fs::is_directory(incroot, iec))
+                incflags = "-I" + GenericPath(incroot);
+            for (const auto& sub : extcfg.include_subdirs) {
+                const fs::path sd = incroot / sub;
+                if (fs::is_directory(sd, iec))
+                    incflags += " -I" + GenericPath(sd);
+            }
+            const auto cf = extcfg.compile_flags.find(d.name);
+            std::string extra;
+            if (cf != extcfg.compile_flags.end()) extra = " " + cf->second;
+            if (!incflags.empty() || !extra.empty()) {
+                cfg += " -DCMAKE_C_FLAGS=\"" + incflags + extra + "\""
+                       " -DCMAKE_CXX_FLAGS=\"" + incflags + extra + "\"";
+            }
+        }
         // registry defines (XERRaw "defines" list) apply as cmake -D
         // flags on top of deps-config overrides.
         {
