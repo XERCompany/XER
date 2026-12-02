@@ -31,6 +31,10 @@ DepsConfig DepsConfig::Load(const fs::path& manifest_path,
         for (const auto& k : root["order_hints"].getMemberNames())
             for (const auto& v : root["order_hints"][k])
                 cfg.order_hints[k].push_back(v.asString());
+    if (root.isMember("merge_static_libs"))
+        for (const auto& k : root["merge_static_libs"].getMemberNames())
+            for (const auto& v : root["merge_static_libs"][k])
+                cfg.merge_static[k].push_back(v.asString());
     if (root.isMember("custom_build_deps"))
         for (const auto& k : root["custom_build_deps"].getMemberNames())
             cfg.custom_build.insert(k);

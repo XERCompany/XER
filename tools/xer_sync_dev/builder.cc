@@ -412,6 +412,45 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             std::ofstream st(stamp);
             st << "ok\n";
         }
+        // Registry-driven static archive merges (deps-config.json
+        // merge_static_libs): fold companion objects into the main
+        // archive so find_library-style consumers link cleanly.
+        {
+            const auto it = extcfg.merge_static.find(d.name);
+            if (it != extcfg.merge_static.end()) {
+                for (const auto& aux : it->second) {
+                    // dep names often already carry the "lib" prefix
+                    // (libwebp -> libwebp.a, not liblibwebp.a)
+                    fs::path main_a = prefix / "lib" / (d.name + ".a");
+                    if (!fs::is_regular_file(main_a))
+                        main_a = prefix / "lib" / ("lib" + d.name + ".a");
+                    fs::path aux_a = prefix / "lib" / (aux + ".a");
+                    if (!fs::is_regular_file(aux_a))
+                        aux_a = prefix / "lib" / ("lib" + aux + ".a");
+                    if (!fs::is_regular_file(main_a) ||
+                        !fs::is_regular_file(aux_a)) continue;
+                    const std::string mri =
+                        "create /tmp/xer-merge-" + d.name + ".a\n"
+                        "addlib " + main_a.string() + "\n"
+                        "addlib " + aux_a.string() + "\n"
+                        "save\nend\n";
+                    std::ofstream("/tmp/xer-merge.mri") << mri;
+                    const ProcResult mr =
+                        RunProcess("ar -M < /tmp/xer-merge.mri");
+                    if (mr.exit_code != 0 && o.verbose)
+                        std::printf("  ar merge failed: %s\n",
+                                    mr.output.c_str());
+                    if (fs::is_regular_file("/tmp/xer-merge-" + d.name + ".a")) {
+                        fs::copy_file("/tmp/xer-merge-" + d.name + ".a", main_a,
+                                      fs::copy_options::overwrite_existing);
+                        if (o.verbose)
+                            std::printf("  merged %s into %s\n",
+                                        aux.c_str(),
+                                        main_a.filename().c_str());
+                    }
+                }
+            }
+        }
         ++built;
         std::printf("%-14s built\n", d.name.c_str());
     }
