@@ -1247,20 +1247,17 @@ int CmdInstall(const std::string& manifest_arg, const Options& o) {
         std::fprintf(stderr, "install: no targets\n");
         return 2;
     }
-    // resolve closure
-    std::set<std::string> seen;
-    std::vector<std::pair<std::string, XerRaw>> plan;
-    std::vector<std::string> queue = seeds;
+    // Recursive dependency resolution — Target::findDeps walks the
+    // XERRaw graph depth-first and returns the closure deps-first.
     {
         std::string names;
         for (const auto& x : seeds)
             names += (names.empty() ? "[" : ",[") + x + "]";
         std::printf("[Find Deps]: %s\n", names.c_str());
     }
-    while (!queue.empty()) {
-        const std::string n = queue.back();
-        queue.pop_back();
-        if (!seen.insert(n).second) continue;
+    const std::vector<std::string> closure = Target::Closure(seeds);
+    std::vector<std::pair<std::string, XerRaw>> plan;
+    for (const auto& n : closure) {
         std::printf("[Name]: %s\n", n.c_str());
         XerRaw xr;
         if (!FetchXerRaw(n, &xr)) {
@@ -1270,9 +1267,6 @@ int CmdInstall(const std::string& manifest_arg, const Options& o) {
         }
         std::printf("[URL Downloader]: %s\n", xr.url.c_str());
         plan.push_back({n, xr});
-        for (const auto& dep : xr.deps) {
-            if (!seen.count(dep) && dep != n) queue.push_back(dep);
-        }
     }
     std::printf("[List Deps Info]:\n");
     {
