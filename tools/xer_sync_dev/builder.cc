@@ -5,6 +5,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <thread>
 #include "deps_config.h"
 #include "xer_raw_registry.h"
 #include "process_util.h"
@@ -200,6 +201,108 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             ++skipped;
             continue;
         }
+        // --- autotools driver -------------------------------------------
+        // Deps whose upstream build is configure+make (ffmpeg, x264,
+        // openssl…) carry REQUIRES_CONFIGURE in their generated patch or
+        // build_driver: autotools in their XERRaw. Instead of skipping,
+        // drive the standard pipeline with prefix-chained pkg-config so
+        // they resolve sibling deps from the shared prefix.
+        fs::path prefix_early = root / "prefix";
+        if (!o.install_dir_deps.empty()) prefix_early = o.install_dir_deps;
+        if (o.sandbox) prefix_early = root / d.name / "prefix";
+        bool autotools_dep = false;
+        {
+            XerRaw xr;
+            if (FetchXerRaw(d.name, &xr) && xr.build_driver == "autotools")
+                autotools_dep = true;
+        }
+        const fs::path patch0 = PatchPath(m, d);
+        if (!autotools_dep && fs::is_regular_file(patch0, dec)) {
+            std::ifstream pin(patch0);
+            const std::string head((std::istreambuf_iterator<char>(pin)),
+                                   std::istreambuf_iterator<char>());
+            if (head.find("REQUIRES_CONFIGURE") != std::string::npos)
+                autotools_dep = true;
+        }
+        if (autotools_dep) {
+            const fs::path projdir = root / d.name;
+            const fs::path bdir = projdir / "build";
+            const fs::path stamp = projdir / ".ok";
+            if (!o.force && fs::is_regular_file(stamp, dec)) {
+                ++stamped;
+                if (o.verbose)
+                    std::printf("%-14s already built (.ok)\n", d.name.c_str());
+                continue;
+            }
+            const fs::path srcdir = DepDir(m, d);
+            fs::create_directories(bdir, dec);
+            std::string env =
+                "PKG_CONFIG_PATH=" + ShellQuote(GenericPath(prefix_early / "lib" / "pkgconfig")) +
+                " CPPFLAGS=-I" + ShellQuote(GenericPath(prefix_early / "include")) +
+                " LDFLAGS=-L" + ShellQuote(GenericPath(prefix_early / "lib")) +
+                " PATH=" + ShellQuote(GenericPath(prefix_early / "bin")) + ":$PATH";
+            // no configure yet but autogen/bootstrap present → generate it
+            if (!fs::is_regular_file(srcdir / "configure", dec)) {
+                for (const char* gen : {"autogen.sh", "bootstrap", "bootstrap.sh"}) {
+                    if (fs::is_regular_file(srcdir / gen, dec)) {
+                        RunProcess("cd " + ShellQuote(GenericPath(srcdir)) +
+                                   " && " + env + " sh ./" + gen, true, 600000);
+                        break;
+                    }
+                }
+            }
+            if (!fs::is_regular_file(srcdir / "configure", dec)) {
+                if (o.verbose)
+                    std::printf("%-14s skip — no configure script\n", d.name.c_str());
+                ++skipped;
+                continue;
+            }
+            std::string args =
+                "--prefix=" + ShellQuote(GenericPath(prefix_early)) +
+                " --disable-shared --enable-static";
+            const auto aa = extcfg.autotools_args.find(d.name);
+            if (aa != extcfg.autotools_args.end()) args += " " + aa->second;
+            const std::string cfr =
+                "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
+                " " + ShellQuote(GenericPath(srcdir / "configure")) + " " + args;
+            const ProcResult cfgr = RunProcess(cfr, true, 1800000);
+            if (!cfgr.ran || cfgr.exit_code != 0) {
+                ++failed;
+                failed_names.push_back(d.name + " (configure)");
+                std::printf("%-14s CONFIGURE FAILED\n", d.name.c_str());
+                if (o.verbose) {
+                    const std::string& t = cfgr.output;
+                    const size_t tl = t.size() > 1500 ? t.size() - 1500 : 0;
+                    std::printf("---- %s configure tail ----\n%s\n",
+                                d.name.c_str(), t.substr(tl).c_str());
+                }
+                continue;
+            }
+            const ProcResult mr = RunProcess(
+                "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
+                " make -j" + std::to_string(std::max(2u, std::thread::hardware_concurrency() / 2)),
+                true, 3600000);
+            if (!mr.ran || mr.exit_code != 0) {
+                ++failed;
+                failed_names.push_back(d.name + " (build)");
+                std::printf("%-14s BUILD FAILED\n", d.name.c_str());
+                if (o.verbose) {
+                    const std::string& t = mr.output;
+                    const size_t tl = t.size() > 1500 ? t.size() - 1500 : 0;
+                    std::printf("---- %s build tail ----\n%s\n",
+                                d.name.c_str(), t.substr(tl).c_str());
+                }
+                continue;
+            }
+            if (!o.no_install_targetdeps)
+                RunProcess("cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
+                           " make install", true, 900000);
+            { std::ofstream st(stamp); st << "ok\n"; }
+            ++built;
+            std::printf("%-14s built\n", d.name.c_str());
+            continue;
+        }
+
         const fs::path patch = PatchPath(m, d);
         if (!fs::is_regular_file(patch, dec)) {
             if (o.verbose)
@@ -346,6 +449,17 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             const auto cf = extcfg.compile_flags.find(d.name);
             std::string extra;
             if (cf != extcfg.compile_flags.end()) extra = " " + cf->second;
+            // link_flags go into *_STANDARD_LIBRARIES: they must land at
+            // the END of the link line (after the dep's own objects) —
+            // *_{EXE,SHARED}_LINKER_FLAGS appear too early for static
+            // symbol resolution.
+            const auto lf = extcfg.link_flags.find(d.name);
+            if (lf != extcfg.link_flags.end()) {
+                const std::string lfval =
+                    "-L" + GenericPath(prefix / "lib") + " " + lf->second;
+                cfg += " -DCMAKE_C_STANDARD_LIBRARIES=\"" + lfval + "\""
+                       " -DCMAKE_CXX_STANDARD_LIBRARIES=\"" + lfval + "\"";
+            }
             if (!incflags.empty() || !extra.empty()) {
                 cfg += " -DCMAKE_C_FLAGS=\"" + incflags + extra + "\""
                        " -DCMAKE_CXX_FLAGS=\"" + incflags + extra + "\"";

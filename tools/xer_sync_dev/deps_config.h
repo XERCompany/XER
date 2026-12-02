@@ -29,6 +29,11 @@ public:
     // compile ISA-specific sources that need -mssse3/-maes even though the
     // code paths are runtime-gated)
     std::map<std::string, std::string> compile_flags;
+    // per-dep extra linker flags (static transitive deps upstreams forget
+    // to propagate — e.g. libjxl's bundled brotli uses zstd)
+    std::map<std::string, std::string> link_flags;
+    // per-dep extra ./configure args for the autotools driver
+    std::map<std::string, std::string> autotools_args;
     bool loaded = false;
 
     // Resolution order: explicit --deps-config flag, then

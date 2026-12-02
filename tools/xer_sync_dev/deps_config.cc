@@ -31,6 +31,12 @@ DepsConfig DepsConfig::Load(const fs::path& manifest_path,
         for (const auto& k : root["order_hints"].getMemberNames())
             for (const auto& v : root["order_hints"][k])
                 cfg.order_hints[k].push_back(v.asString());
+    if (root.isMember("autotools_args"))
+        for (const auto& k : root["autotools_args"].getMemberNames())
+            cfg.autotools_args[k] = root["autotools_args"][k].asString();
+    if (root.isMember("link_flags"))
+        for (const auto& k : root["link_flags"].getMemberNames())
+            cfg.link_flags[k] = root["link_flags"][k].asString();
     if (root.isMember("compile_flags"))
         for (const auto& k : root["compile_flags"].getMemberNames())
             cfg.compile_flags[k] = root["compile_flags"][k].asString();
