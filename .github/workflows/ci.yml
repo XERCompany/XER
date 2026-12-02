@@ -49,7 +49,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential ninja-build git curl ca-certificates nasm yasm \
+            build-essential ninja-build git curl ca-certificates nasm yasm m4 help2man gperf \
             libjsoncpp-dev libcurl4-openssl-dev libarchive-dev \
             libclang-14-dev llvm-14-dev python3-pip
           pip3 install --user cmake

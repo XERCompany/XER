@@ -16,6 +16,24 @@ public:
     std::map<std::string, std::string> overrides;
     std::map<std::string, std::vector<std::string>> order_hints;
     std::set<std::string> custom_build;
+    // post-install static archive merges: dep -> {target lib -> libs to merge in}
+    // (e.g. libwebp: merge libsharpyuv objects into libwebp.a so legacy
+    // find_library consumers that link only libwebp.a still resolve
+    // SharpYuv* symbols).
+    std::map<std::string, std::vector<std::string>> merge_static;
+    // include subdirs of <prefix>/include safe to add to the compile
+    // line (flat-layout roots like freetype2 — namespaced dirs like
+    // flatbuffers would shadow system headers, e.g. flatbuffers/string.h)
+    std::vector<std::string> include_subdirs;
+    // per-dep extra compiler flags (SIMD-dispatch libraries like cryptopp
+    // compile ISA-specific sources that need -mssse3/-maes even though the
+    // code paths are runtime-gated)
+    std::map<std::string, std::string> compile_flags;
+    // per-dep extra linker flags (static transitive deps upstreams forget
+    // to propagate — e.g. libjxl's bundled brotli uses zstd)
+    std::map<std::string, std::string> link_flags;
+    // per-dep extra ./configure args for the autotools driver
+    std::map<std::string, std::string> autotools_args;
     bool loaded = false;
 
     // Resolution order: explicit --deps-config flag, then

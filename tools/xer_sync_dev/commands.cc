@@ -285,6 +285,18 @@ SyncOutcome SyncGitDep(const Manifest& m, const Dependency& d,
             std::cerr << log;
             return r;
         }
+        // Repos with submodules (libjxl skcms/sjpeg/brotli, zxing-cpp
+        // zint, mupdf mujs/cmark) are unusable without them — shallow
+        // init right after clone.
+        if (fs::is_regular_file(dir / ".gitmodules", ec)) {
+            std::string sublog;
+            const ProcResult sr = RunProcess(
+                "git -C " + ShellQuote(GenericPath(dir)) +
+                " submodule update --init --depth 1");
+            if (sr.exit_code != 0)
+                std::printf("  warning: submodule init failed: %s\n",
+                            sr.output.substr(0, 200).c_str());
+        }
         const GitProbe p = ProbeRepo(dir);
         state->SetString(d.name, "kind", "github");
         state->SetString(d.name, "url", d.url);
@@ -1232,6 +1244,21 @@ inline int BuildV8(const fs::path& root, const Options& o) {
 int CmdInstall(const std::string& manifest_arg, const Options& o) {
     const std::string manifest_path =
         manifest_arg.empty() ? "third_party/3RD.xersyunc" : manifest_arg;
+    // Standalone use (fresh folder): seed an empty manifest so the
+    // closure can be registered — install is often the first command.
+    {
+        std::error_code iec;
+        if (!fs::is_regular_file(manifest_path, iec)) {
+            fs::create_directories(fs::path(manifest_path).parent_path(), iec);
+            std::ofstream seed(manifest_path);
+            seed << "{\n  \"output_directory\": \"third_party\",\n"
+                    "  \"build_mode\": \"static\",\n"
+                    "  \"dependencies-from-github\": [],\n"
+                    "  \"dependencies-opensource\": []\n}\n";
+            std::printf("[Installer]: created empty manifest %s\n",
+                        manifest_path.c_str());
+        }
+    }
     std::printf("[Sync Fetch]: XERSyncDevRaw registry\n");
     std::vector<std::string> seeds;
     {
@@ -1247,20 +1274,17 @@ int CmdInstall(const std::string& manifest_arg, const Options& o) {
         std::fprintf(stderr, "install: no targets\n");
         return 2;
     }
-    // resolve closure
-    std::set<std::string> seen;
-    std::vector<std::pair<std::string, XerRaw>> plan;
-    std::vector<std::string> queue = seeds;
+    // Recursive dependency resolution — Target::findDeps walks the
+    // XERRaw graph depth-first and returns the closure deps-first.
     {
         std::string names;
         for (const auto& x : seeds)
             names += (names.empty() ? "[" : ",[") + x + "]";
         std::printf("[Find Deps]: %s\n", names.c_str());
     }
-    while (!queue.empty()) {
-        const std::string n = queue.back();
-        queue.pop_back();
-        if (!seen.insert(n).second) continue;
+    const std::vector<std::string> closure = Target::Closure(seeds);
+    std::vector<std::pair<std::string, XerRaw>> plan;
+    for (const auto& n : closure) {
         std::printf("[Name]: %s\n", n.c_str());
         XerRaw xr;
         if (!FetchXerRaw(n, &xr)) {
@@ -1270,9 +1294,6 @@ int CmdInstall(const std::string& manifest_arg, const Options& o) {
         }
         std::printf("[URL Downloader]: %s\n", xr.url.c_str());
         plan.push_back({n, xr});
-        for (const auto& dep : xr.deps) {
-            if (!seen.count(dep) && dep != n) queue.push_back(dep);
-        }
     }
     std::printf("[List Deps Info]:\n");
     {

@@ -31,6 +31,22 @@ DepsConfig DepsConfig::Load(const fs::path& manifest_path,
         for (const auto& k : root["order_hints"].getMemberNames())
             for (const auto& v : root["order_hints"][k])
                 cfg.order_hints[k].push_back(v.asString());
+    if (root.isMember("autotools_args"))
+        for (const auto& k : root["autotools_args"].getMemberNames())
+            cfg.autotools_args[k] = root["autotools_args"][k].asString();
+    if (root.isMember("link_flags"))
+        for (const auto& k : root["link_flags"].getMemberNames())
+            cfg.link_flags[k] = root["link_flags"][k].asString();
+    if (root.isMember("compile_flags"))
+        for (const auto& k : root["compile_flags"].getMemberNames())
+            cfg.compile_flags[k] = root["compile_flags"][k].asString();
+    if (root.isMember("include_subdirs"))
+        for (const auto& v : root["include_subdirs"])
+            cfg.include_subdirs.push_back(v.asString());
+    if (root.isMember("merge_static_libs"))
+        for (const auto& k : root["merge_static_libs"].getMemberNames())
+            for (const auto& v : root["merge_static_libs"][k])
+                cfg.merge_static[k].push_back(v.asString());
     if (root.isMember("custom_build_deps"))
         for (const auto& k : root["custom_build_deps"].getMemberNames())
             cfg.custom_build.insert(k);

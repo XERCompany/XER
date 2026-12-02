@@ -75,6 +75,38 @@ bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
     return out->ok;
 }
 
+bool Target::Load(const std::string& n) {
+    name = n;
+    return XerRawRegistry::Fetch(n, &raw);
+}
+
+void Target::FindDeps(const std::string& name,
+                      std::vector<std::string>* out,
+                      std::set<std::string>* visiting) {
+    if (!visiting->insert(name).second) return;  // cycle or already emitted
+    Target t;
+    if (!t.Load(name)) { visiting->erase(name); return; }
+    for (const auto& dep : t.raw.deps) {
+        if (dep == name) continue;
+        // recurse into deps that themselves carry deps — leaf or not,
+        // the recursion terminates on empty dep lists
+        FindDeps(dep, out, visiting);
+    }
+    out->push_back(name);
+}
+
+std::vector<std::string> Target::Closure(const std::vector<std::string>& seeds) {
+    std::vector<std::string> out;
+    std::set<std::string> visiting;
+    for (const auto& s : seeds) FindDeps(s, &out, &visiting);
+    // dedupe keeping first occurrence (deps-first order preserved)
+    std::vector<std::string> uniq;
+    std::set<std::string> seen;
+    for (const auto& n : out)
+        if (seen.insert(n).second) uniq.push_back(n);
+    return uniq;
+}
+
 bool FetchXerRaw(const std::string& name, XerRaw* out) {
     return XerRawRegistry::Fetch(name, out);
 }
