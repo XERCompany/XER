@@ -135,6 +135,10 @@ struct AnalysisOptions {
     bool emit_code = false;         // /EmitCode — categorized pseudo-C++ view
     std::string ttjs_out;           // /TTJS <file> — generate V8 bindings
     std::string ttjs_module = "ASFModule";  // /TTJSModule <name>
+    std::string run_js_file;               // /RunJS <script.js> — execute in embedded V8
+    std::string ttjs_build_dir;     // /TTJSBuild <dir> — emit full v8 host project
+    std::string v8_include;         // /V8Include <path>
+    std::string v8_lib;             // /V8Lib <path-to-libv8_monolith.a>
     // section toggles
     bool want_includes = true;
     bool want_defines = true;

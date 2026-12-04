@@ -191,7 +191,7 @@ std::string GenerateV8Bindings(
     os << "    return *u ? std::string(*u, u.length()) : std::string();\n";
     os << "}\n";
     os << "inline void* ToExternal(v8::Local<v8::Value> v) {\n";
-    os << "    return v->IsExternal() ? v8::External::Cast(*v)->Value() : nullptr;\n";
+    os << "    return v->IsExternal() ? v8::External::Cast(*v)->Value(v8::kExternalPointerTypeTagDefault) : nullptr;\n";
     os << "}\n";
     os << "}  // namespace ttjs_detail\n\n";
     os << "namespace " << options.ns << " {\n\n";

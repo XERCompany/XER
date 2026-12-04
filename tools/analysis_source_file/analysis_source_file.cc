@@ -11,6 +11,8 @@
 #include "json_report.h"
 #include "code_emit.h"
 #include "ttjs/ttjs.h"
+#include "ttjs/ttjs_build.h"
+#include "ttjs/v8_embed.h"
 
 #include <fstream>
 #include <iostream>
@@ -55,7 +57,43 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (!options.ttjs_build_dir.empty()) {
+        asf::ttjs::TtjsBuildOptions bopt;
+        bopt.module_name = options.ttjs_module;
+        bopt.v8_include = options.v8_include;
+        bopt.v8_lib = options.v8_lib;
+        std::vector<std::string> srcs;
+        for (const auto& f : files) srcs.push_back(f.path);
+        std::string berr;
+        if (!asf::ttjs::EmitV8HostProject(results, srcs, options.ttjs_build_dir,
+                                          bopt, &berr)) {
+            std::cerr << "ttjs build error: " << berr << "\n";
+            return 1;
+        }
+        if (!options.quiet)
+            std::cerr << "ttjs host project written: " << options.ttjs_build_dir
+                      << " (run build.sh inside)\n";
+    }
+
     const std::string json = asf::BuildJsonReport(results, options);
+
+    if (!options.run_js_file.empty()) {
+        std::ifstream in(options.run_js_file, std::ios::binary);
+        if (!in) {
+            std::cerr << "error: cannot read js script: " << options.run_js_file << "\n";
+            return 1;
+        }
+        std::string script((std::istreambuf_iterator<char>(in)),
+                           std::istreambuf_iterator<char>());
+        int ok = 0;
+        char* res = ttjs_eval(script.c_str(), json.c_str(), &ok);
+        if (res && *res) std::cout << res << "\n";
+        if (res) ttjs_free_string(res);
+        if (!ok) {
+            std::cerr << "js execution failed\n";
+            return 1;
+        }
+    }
     if (!options.output_file.empty()) {
         std::ofstream out(options.output_file, std::ios::binary);
         out << json << "\n";
