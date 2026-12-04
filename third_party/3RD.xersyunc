@@ -682,6 +682,57 @@
             {
             "name": "libxcrypt",
             "url": "https://github.com/besser82/libxcrypt"
+        },
+
+            {
+            "name": "libsystemd",
+            "url": "https://github.com/systemd/systemd"
+        },
+
+            {
+            "name": "dbus",
+            "url": "https://gitlab.freedesktop.org/dbus/dbus"
+        },
+
+            {
+            "name": "krb5",
+            "url": "https://github.com/krb5/krb5"
+        },
+
+            {
+            "name": "lmdb",
+            "url": "https://github.com/LMDB/lmdb"
+        },
+
+
+            {
+            "name": "stb",
+            "url": "https://github.com/nothings/stb"
+        },
+
+            {
+            "name": "utfcpp",
+            "url": "https://github.com/nemtrif/utfcpp"
+        },
+
+            {
+            "name": "dirent",
+            "url": "https://github.com/tronkko/dirent"
+        },
+
+            {
+            "name": "libudfread",
+            "url": "https://code.videolan.org/videolan/libudfread"
+        },
+
+            {
+            "name": "egl-registry",
+            "url": "https://github.com/KhronosGroup/EGL-Registry"
+        },
+
+            {
+            "name": "opengl-registry",
+            "url": "https://github.com/KhronosGroup/OpenGL-Registry"
         }
     ],
     "dependencies-opensource": [

@@ -451,7 +451,10 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 }
             }
             if (fs::is_regular_file(prelude, iec)) {
-                cfg += " -DCMAKE_PROJECT_INCLUDE=" +
+                // TOP_LEVEL variant: CMAKE_PROJECT_INCLUDE would re-run at
+                // every nested project() and duplicate-import configs
+                // that lack include guards.
+                cfg += " -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=" +
                        ShellQuote(GenericPath(prelude));
             }
         }
