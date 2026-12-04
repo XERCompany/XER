@@ -6,7 +6,9 @@ add_executable(analysis_source_file
     options.cc
     file_scanner.cc
     ast_analysis.cc
-    json_report.cc)
+    json_report.cc
+    code_emit.cc
+    ttjs/ttjs.cc)
 target_compile_features(analysis_source_file PRIVATE cxx_std_17)
 
 find_package(jsoncpp CONFIG QUIET)
