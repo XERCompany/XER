@@ -159,6 +159,8 @@ int main(int argc, char** argv) {
             opt.keep = true;
         } else if (a == "--extra-include" && i + 1 < argc) {
             opt.extra_includes.push_back(argv[++i]);
+        } else if (a == "--out" && i + 1 < argc) {
+            opt.output_dir = argv[++i];
         } else if (a == "--cacert" && i + 1 < argc) {
             opt.cacert = argv[++i];
         } else if (a == "--manifest" && i + 1 < argc) {
@@ -258,6 +260,19 @@ int main(int argc, char** argv) {
         xer_sync_dev::DepsScanOptions scan_opt;
         scan_opt.verbose = opt.verbose;
         return xer_sync_dev::CmdDepsScan(lib, root, scan_opt);
+    }
+
+    if (cmd == "platform-scan" || cmd == "--platform-scan") {
+        std::string lib = opt.dep_filter;
+        std::string root = manifest_arg;
+        if (lib.empty() || root.empty()) {
+            std::fprintf(stderr,
+                         "usage: xer_sync_dev platform-scan --dep <library> "
+                         "<source_root> [--out <registry_root>]\n");
+            return 2;
+        }
+        return xer_sync_dev::CmdPlatformScan(lib, root, opt.output_dir,
+                                             opt.verbose);
     }
 
     if (cmd == "addfromraw" || cmd == "--addfromraw") {

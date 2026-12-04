@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <set>
 #include <sstream>
+#include <fstream>
 
 #include <json/json.h>
 
@@ -211,6 +212,164 @@ int CmdDepsScan(const std::string& library, const std::string& source_root,
     for (const auto& d : r.deps) std::printf("  %s\n", d.c_str());
     if (r.deps.empty())
         std::printf("  (none mapped — includes stay inside the library)\n");
+    return 0;
+}
+
+}  // namespace xer_sync_dev
+
+namespace xer_sync_dev {
+
+namespace {
+
+enum PlatformBits { kWin = 1, kLinux = 2, kApple = 4 };
+
+int ClassifyFile(const std::vector<std::string>& includes,
+                 const std::vector<std::string>& defines) {
+    int bits = 0;
+    auto scan = [&](const std::string& tok) {
+        std::string t = tok;
+        for (auto& c : t) c = static_cast<char>(tolower(c));
+        if (t.find("windows.h") != std::string::npos ||
+            t.find("_win32") != std::string::npos ||
+            t.find("winapi") != std::string::npos ||
+            t.find("winsock") != std::string::npos ||
+            t.find("d3d") != std::string::npos ||
+            t.find("winuser") != std::string::npos ||
+            t.find("windowsx") != std::string::npos)
+            bits |= kWin;
+        if (t.find("linux/") != std::string::npos ||
+            t.find("sys/epoll") != std::string::npos ||
+            t.find("x11") != std::string::npos ||
+            t.find("glib") != std::string::npos ||
+            t.find("_gnu_source") != std::string::npos)
+            bits |= kLinux;
+        if (t.find("targetconditionals") != std::string::npos ||
+            t.find("corefoundation") != std::string::npos ||
+            t.find("mach/") != std::string::npos ||
+            t.find("objc") != std::string::npos ||
+            t.find("appkit") != std::string::npos ||
+            t.find("darwin") != std::string::npos)
+            bits |= kApple;
+    };
+    for (const auto& i : includes) scan(i);
+    for (const auto& d : defines) scan(d);
+    return bits;
+}
+
+}  // namespace
+
+PlatformScanResult ScanLibraryPlatforms(const std::string& library,
+                                        const std::string& source_root,
+                                        int max_files,
+                                        const std::string& asf_binary) {
+    PlatformScanResult result;
+    std::string asf = asf_binary.empty() ? FindAnalysisSourceFile()
+                                         : asf_binary;
+    if (asf.empty()) {
+        result.error = "analysis_source_file binary not found";
+        return result;
+    }
+    std::vector<std::string> sources;
+    CollectSources(source_root, max_files, &sources);
+    if (sources.empty()) {
+        result.error = "no sources under " + source_root;
+        return result;
+    }
+    std::error_code ec;
+    int analyzed = 0;
+    for (const auto& src : sources) {
+        std::string cmd = ShellQuote(asf) + " /Input " + ShellQuote(src) +
+                          " /Compact /Quiet";
+        ProcResult r = RunProcess(cmd, false, 30000);
+        const size_t js = r.output.find('{');
+        if (!r.ran || js == std::string::npos) continue;
+        Json::Value root;
+        Json::CharReaderBuilder rb;
+        std::istringstream in(r.output.substr(js));
+        std::string errs;
+        if (!Json::parseFromStream(rb, in, &root, &errs)) continue;
+        ++analyzed;
+        std::vector<std::string> incs, defs;
+        for (const auto& file : root["files"]) {
+            for (const auto& inc : file["includes"])
+                incs.push_back(inc.get("name", "").asString());
+            for (const auto& def : file["defines"])
+                defs.push_back(def.get("name", "").asString());
+        }
+        result.total_includes += static_cast<int>(incs.size());
+        // path relative to source_root for stable, portable output
+        std::string rel = src;
+        if (rel.rfind(source_root, 0) == 0)
+            rel = rel.substr(source_root.size() +
+                             (source_root.back() == '/' ? 0 : 1));
+        const int bits = ClassifyFile(incs, defs);
+        if (bits == 0) result.neutral_files.push_back(rel);
+        if (bits & kWin) result.windows_files.push_back(rel);
+        if (bits & kLinux) result.linux_files.push_back(rel);
+        if (bits & kApple) result.apple_files.push_back(rel);
+    }
+    result.ran = analyzed > 0;
+    result.total_files = analyzed;
+    if (!result.ran) result.error = "no files analyzed";
+    return result;
+}
+
+bool WritePlatformRules(const std::string& library,
+                        const PlatformScanResult& scan,
+                        const std::string& out_root, std::string* error) {
+    struct P { const char* name; const std::vector<std::string>* files; };
+    const std::pair<const char*, const std::vector<std::string>*> parts[] = {
+        {"Windows", &scan.windows_files},
+        {"Linux", &scan.linux_files},
+        {"Apple", &scan.apple_files},
+    };
+    std::error_code ec;
+    for (const auto& [pname, files] : parts) {
+        fs::path dir = fs::path(out_root) / "libraries" / library /
+                       "CmakeGEN" / "platform" / pname;
+        fs::create_directories(dir, ec);
+        if (ec) {
+            if (error) *error = ec.message();
+            return false;
+        }
+        Json::Value doc;
+        doc["library"] = library;
+        doc["platform"] = pname;
+        doc["total_files_analyzed"] = scan.total_files;
+        doc["total_includes"] = scan.total_includes;
+        Json::Value arr(Json::arrayValue);
+        for (const auto& f : *files) arr.append(f);
+        doc["files"] = arr;
+        Json::StreamWriterBuilder wb;
+        wb["indentation"] = "  ";
+        std::ofstream out(dir / "AdditionalFiles.json", std::ios::binary);
+        out << Json::writeString(wb, doc) << "\n";
+    }
+    return true;
+}
+
+int CmdPlatformScan(const std::string& library, const std::string& root,
+                    const std::string& out_root, bool verbose) {
+    PlatformScanResult r = ScanLibraryPlatforms(library, root, 100000);
+    if (!r.ran) {
+        std::fprintf(stderr, "platform-scan: %s\n", r.error.c_str());
+        return 1;
+    }
+    std::printf("[platform-scan]: %s — %d files analyzed\n"
+                "  windows: %zu  linux: %zu  apple: %zu  neutral: %zu\n",
+                library.c_str(), r.total_files, r.windows_files.size(),
+                r.linux_files.size(), r.apple_files.size(),
+                r.neutral_files.size());
+    if (!out_root.empty()) {
+        std::string err;
+        if (!WritePlatformRules(library, r, out_root, &err)) {
+            std::fprintf(stderr, "write failed: %s\n", err.c_str());
+            return 1;
+        }
+        std::printf("written: %s/libraries/%s/CmakeGEN/platform/*/"
+                    "AdditionalFiles.json\n", out_root.c_str(),
+                    library.c_str());
+    }
     return 0;
 }
 

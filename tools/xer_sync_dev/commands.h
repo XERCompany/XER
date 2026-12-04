@@ -40,6 +40,7 @@ struct Options {
     bool update_target = false;
     std::string install_targets;  // --install name1;name2 (XERRaw-resolved)   // --update_target: re-fetch+regen+rebuild dep         // --no-libclang (textual scan only)
     int libclang_max_headers = 0;     // --libclang-max-headers n (0=def)
+    std::string output_dir;      // --out <path> (platform-scan registry output)
 };
 
 int CmdStatus(const Manifest& m, const Options& o);

@@ -41,3 +41,43 @@ namespace xer_sync_dev {
 int CmdDepsScan(const std::string& library, const std::string& source_root,
                 const DepsScanOptions& scan_opt);
 }
+
+namespace xer_sync_dev {
+
+// Per-file platform classification result of a full-library ASF scan.
+struct PlatformScanResult {
+    bool ran = false;
+    std::string error;
+    int total_files = 0;
+    std::vector<std::string> windows_files;
+    std::vector<std::string> linux_files;
+    std::vector<std::string> apple_files;
+    std::vector<std::string> neutral_files;
+    int total_includes = 0;
+};
+
+// Runs analysis_source_file on EVERY source file of the library and
+// classifies each file by platform markers found in its includes and
+// preprocessor defines:
+//   Windows — windows.h / _WIN32 / WINAPI / d3d* / winsock
+//   Linux   — linux/ / sys/epoll / X11 / glib / _GNU_SOURCE
+//   Apple   — TargetConditionals / CoreFoundation / mach/ / objc / darwin
+// Files with several markers land in every matching list; files with
+// none are neutral (portable).
+PlatformScanResult ScanLibraryPlatforms(const std::string& library,
+                                        const std::string& source_root,
+                                        int max_files,
+                                        const std::string& asf_binary = "");
+
+// Writes libraries/<lib>/CmakeGEN/platform/<Windows|Linux|Apple>/
+// AdditionalFiles.json files into out_root following the XERSyncDevRaw
+// layout — ready to commit to the registry.
+bool WritePlatformRules(const std::string& library,
+                        const PlatformScanResult& scan,
+                        const std::string& out_root, std::string* error);
+
+// CLI: platform-scan --dep <lib> <source_root> [--out <registry_root>]
+int CmdPlatformScan(const std::string& library, const std::string& root,
+                    const std::string& out_root, bool verbose);
+
+}  // namespace xer_sync_dev
