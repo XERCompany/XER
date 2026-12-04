@@ -3,6 +3,7 @@
  * Copyright (C) 2026 Yoshi A.
  */
 #include "analyzer.h"
+#include "process_util.h"
 
 #include <algorithm>
 #include <fstream>
@@ -536,6 +537,75 @@ void RunLibClang(const fs::path& dep_root,
 
 }  // namespace
 
+
+namespace {
+
+// Registry-driven per-file platform rules written by platform-scan.
+// Files listed for *other* platforms but not for the target platform
+// are force-excluded; files listed for the target platform are
+// force-kept even when a path-token heuristic would drop them.
+struct RegistryPlatformRules {
+    bool present = false;
+    std::set<std::string> target_files;   // listed for target platform
+    std::set<std::string> other_files;    // listed only for others
+};
+
+RegistryPlatformRules FetchPlatformRules(const std::string& lib,
+                                         const std::string& platform) {
+    RegistryPlatformRules rules;
+    const std::map<std::string, std::string> want = {
+        {"windows", "Windows"}, {"linux", "Linux"}, {"macos", "Apple"}};
+    const std::string target_label =
+        want.count(platform) ? want.at(platform) : "Linux";
+    for (const auto& [key, label] : want) {
+        const std::string cache =
+            "/tmp/xerplatrules-" + lib + "-" + label + ".json";
+        std::error_code ec;
+        if (!fs::is_regular_file(cache, ec)) {
+            const std::string url =
+                "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/"
+                "main/libraries/" + lib + "/CmakeGEN/platform/" + label +
+                "/AdditionalFiles.json";
+            DownloadOptions dl;
+            std::string err;
+            if (!HttpDownload(url, cache, &err, dl)) {
+                std::ofstream neg(cache, std::ios::binary | std::ios::trunc);
+                continue;  // no rules for this platform — negative cache
+            }
+        }
+        std::ifstream in(cache);
+        if (!in) continue;
+        std::string body((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+        if (body.empty()) continue;
+        // files array: collect every quoted string inside "files" : [...]
+        const size_t fp = body.find("\"files\"");
+        if (fp == std::string::npos) continue;
+        const size_t ob = body.find('[', fp);
+        const size_t cb = body.find(']', fp);
+        if (ob == std::string::npos || cb == std::string::npos || cb <= ob)
+            continue;
+        rules.present = true;
+        const std::string inside = body.substr(ob + 1, cb - ob - 1);
+        for (size_t q = inside.find('"'); q != std::string::npos;
+             q = inside.find('"', q)) {
+            const size_t qe = inside.find('"', q + 1);
+            if (qe == std::string::npos) break;
+            const std::string f = inside.substr(q + 1, qe - q - 1);
+            if (label == target_label)
+                rules.target_files.insert(f);
+            else
+                rules.other_files.insert(f);
+            q = qe + 1;
+        }
+    }
+    // a file listed for the target platform is never "other"
+    for (const auto& f : rules.target_files) rules.other_files.erase(f);
+    return rules;
+}
+
+}  // namespace
+
 bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
                 const AnalyzeOptions& opts, DepAnalysis* out) {
     if (!out) return false;
@@ -671,8 +741,24 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
     }
     if (out->public_headers.empty()) out->public_headers = all_headers;
 
-    // Sources: drop test/fuzz stems and other-platform files.
+    // Sources: drop test/fuzz stems and other-platform files. The
+    // registry's platform-scan rules (libraries/<lib>/CmakeGEN/platform/
+    // <platform>/AdditionalFiles.json) override the token heuristics:
+    // files proven platform-specific by analysis_source_file are
+    // force-excluded/force-kept.
+    const RegistryPlatformRules rules =
+        FetchPlatformRules(dep.name, opts.target_platform);
     for (const auto& s : all_sources) {
+        if (rules.present) {
+            if (rules.other_files.count(s)) {
+                out->excluded_sources.push_back(s);
+                continue;
+            }
+            if (rules.target_files.count(s)) {
+                out->sources.push_back(s);
+                continue;
+            }
+        }
         if (StemHasSkipToken(s) || HasExcludedToken(s, opts.target_platform)) {
             out->excluded_sources.push_back(s);
         } else {
