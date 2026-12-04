@@ -16,10 +16,12 @@
  *                [--extract-map <from>=<to>[;<from>=<to>...]]
  */
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
 #include "commands.h"
+#include "deps_scan.h"
 #include "manifest.h"
 
 namespace {
@@ -229,6 +231,33 @@ int main(int argc, char** argv) {
             : manifest_arg.empty()  ? "third_party/3RD.xersyunc"
                                     : manifest_arg,
             opt);
+    }
+
+    if (cmd == "deps-scan" || cmd == "--deps-scan") {
+        // deps-scan --dep <library> <source_root> — or library positional
+        // plus cwd. Uses --dep for the library name for consistency.
+        std::string lib = opt.dep_filter;
+        std::string root = manifest_arg;
+        if (lib.empty() && !root.empty() &&
+            root.find(' ') != std::string::npos) {
+            lib = root.substr(0, root.find(' '));
+            root = root.substr(root.find(' ') + 1);
+        }
+        if (lib.empty()) {
+            // positional form: deps-scan <library> <root> — the parser
+            // only keeps one positional, so require --dep or env.
+            const char* env = std::getenv("XER_DEPS_SCAN_LIB");
+            if (env) lib = env;
+        }
+        if (lib.empty() || root.empty()) {
+            std::fprintf(stderr,
+                         "usage: xer_sync_dev deps-scan --dep <library> "
+                         "<source_root>\n");
+            return 2;
+        }
+        xer_sync_dev::DepsScanOptions scan_opt;
+        scan_opt.verbose = opt.verbose;
+        return xer_sync_dev::CmdDepsScan(lib, root, scan_opt);
     }
 
     if (cmd == "addfromraw" || cmd == "--addfromraw") {
