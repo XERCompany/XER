@@ -7,7 +7,7 @@ add_executable(analysis_source_file
     file_scanner.cc
     ast_analysis.cc
     json_report.cc
-    code_emit.cc
+    code_emit.cc)
 target_compile_features(analysis_source_file PRIVATE cxx_std_17)
 
 find_package(jsoncpp CONFIG QUIET)
