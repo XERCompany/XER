@@ -60,6 +60,9 @@ void PrintUsage() {
         "  /Output <file>          write JSON to file instead of stdout\n"
         "  /Compact                compact JSON (no indentation)\n"
         "  /Quiet                  suppress warnings on stderr\n"
+        "  /EmitCode               emit categorized pseudo-C++ (bodies { [Code] })\n"
+        "  /TTJS <file>            TranslationToJavascript: generate V8 API bindings\n"
+        "  /TTJSModule <name>      module name for the generated V8 bindings\n"
         "  /Help                   this text\n";
 }
 
@@ -127,6 +130,14 @@ bool ParseOptions(int argc, char** argv, AnalysisOptions* out,
             out->compact_json = true;
         } else if (a == "/Quiet") {
             out->quiet = true;
+        } else if (a == "/EmitCode") {
+            out->emit_code = true;
+        } else if (a == "/TTJS") {
+            out->ttjs_out = need_value("/TTJS");
+        } else if (a.rfind("/TTJS:", 0) == 0) {
+            out->ttjs_out = a.substr(6);
+        } else if (a == "/TTJSModule") {
+            out->ttjs_module = need_value("/TTJSModule");
         } else if (a == "/Help" || a == "--help" || a == "-h") {
             help = true;
         } else if (!a.empty() && a[0] != '/' && a[0] != '-') {

@@ -132,6 +132,9 @@ struct AnalysisOptions {
     std::string std_ver = "c++17";
     std::string language;           // "" = auto by extension; else c++|c
     std::string output_file;        // "" = stdout
+    bool emit_code = false;         // /EmitCode — categorized pseudo-C++ view
+    std::string ttjs_out;           // /TTJS <file> — generate V8 bindings
+    std::string ttjs_module = "ASFModule";  // /TTJSModule <name>
     // section toggles
     bool want_includes = true;
     bool want_defines = true;
