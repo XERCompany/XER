@@ -1006,6 +1006,7 @@ if(TARGET libclang)
             "${_xsd_prefix}/lib/libclang.dll.a")
     endif()
     target_link_libraries(xer_sync_dev PRIVATE libclang)
+    target_include_directories(xer_sync_dev PRIVATE "${_xsd_prefix}/include")
     target_compile_definitions(xer_sync_dev PRIVATE
         XER_SYNC_DEV_HAVE_LIBCLANG=1
         XER_SYNC_DEV_SYSROOT_INCLUDE="${_xsd_prefix}/include")
