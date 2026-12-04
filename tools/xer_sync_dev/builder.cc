@@ -29,6 +29,126 @@ bool DepSelected(const Options& o, const Dependency& d) {
 // upstream — the generated skeleton cannot produce config.h) are
 // skipped with a report line; everything else configures and builds
 // with ninja keep-going so one broken dep does not sink the rest.
+// Static-export fixup: upstream *-targets.cmake reference sibling
+// imported targets by name ($<LINK_ONLY:Deflate::Deflate>, ZSTD::ZSTD,
+// WebP::webp...) without find_dependency — every static consumer errors
+// at generate time. Rewrite those references inside INTERFACE_LINK_*
+// properties to concrete library paths from the prefix.
+void RewriteExportTargetRefs(const fs::path& prefix) {
+    std::error_code ec;
+    const fs::path libdir = prefix / "lib";
+    const fs::path cmakedir = libdir / "cmake";
+    if (!fs::is_directory(cmakedir, ec)) return;
+    std::map<std::string, std::string> libs;  // lowercase stem -> path
+    for (const auto& le : fs::directory_iterator(libdir, ec)) {
+        if (le.path().extension() != ".a") continue;
+        std::string stem = le.path().filename().string();
+        stem = stem.substr(0, stem.size() - 2);
+        std::string low;
+        for (char c : stem) low += static_cast<char>(std::tolower(c));
+        libs[low] = GenericPath(le.path());
+    }
+    if (libs.empty()) return;
+    auto lookup = [&](const std::string& target) -> std::string {
+        std::string t = target;
+        const size_t p = t.rfind("::");
+        if (p != std::string::npos) t = t.substr(p + 2);
+        std::string low;
+        for (char c : t) low += static_cast<char>(std::tolower(c));
+        for (std::string cand :
+             {"lib" + low, low,
+              low.rfind("lib", 0) == 0 ? low : "lib" + low}) {
+            // also try stripping a leading lib: liblzma -> lzma
+            auto it = libs.find(cand);
+            if (it != libs.end()) return it->second;
+            if (cand.rfind("lib", 0) == 0) {
+                auto it2 = libs.find(cand);
+                if (it2 != libs.end()) return it2->second;
+            }
+        }
+        if (low.rfind("lib", 0) == 0) {
+            auto it = libs.find(low);
+            if (it != libs.end()) return it->second;
+        }
+        return "";
+    };
+    auto is_tok_char = [](char c) {
+        return isalnum(c) || c == '_' || c == '-' || c == '.' || c == ':';
+    };
+    for (const auto& fe :
+         fs::recursive_directory_iterator(cmakedir, ec)) {
+        if (fe.path().extension() != ".cmake") continue;
+        std::ifstream in(fe.path());
+        if (!in) continue;
+        std::string body((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+        std::string out;
+        out.reserve(body.size());
+        bool changed = false;
+        size_t pos = 0;
+        while (pos < body.size()) {
+            size_t nl = body.find('\n', pos);
+            const size_t lend = nl == std::string::npos ? body.size() : nl;
+            std::string line = body.substr(pos, lend - pos);
+            if (line.find("INTERFACE_LINK") != std::string::npos &&
+                line.find("::") != std::string::npos) {
+                std::string nline;
+                size_t lp = 0;
+                while (lp < line.size()) {
+                    // match $<LINK_ONLY:...> first
+                    if (line.compare(lp, 12, "$<LINK_ONLY:") == 0) {
+                        size_t close = line.find('>', lp);
+                        if (close == std::string::npos) break;
+                        const std::string ref =
+                            line.substr(lp + 12, close - lp - 12);
+                        const std::string lib = lookup(ref);
+                        if (!lib.empty()) {
+                            nline += lib;
+                            changed = true;
+                        } else {
+                            nline += line.substr(lp, close - lp + 1);
+                        }
+                        lp = close + 1;
+                        continue;
+                    }
+                    // match a namespaced token
+                    if (isalpha(line[lp]) || line[lp] == '_') {
+                        size_t te = lp;
+                        while (te < line.size() && is_tok_char(line[te]))
+                            ++te;
+                        const std::string tok = line.substr(lp, te - lp);
+                        if (tok.find("::") != std::string::npos) {
+                            const std::string lib = lookup(tok);
+                            if (!lib.empty()) {
+                                nline += lib;
+                                changed = true;
+                                lp = te;
+                                continue;
+                            }
+                        }
+                        nline += line.substr(lp, te - lp);
+                        lp = te;
+                        continue;
+                    }
+                    nline += line[lp];
+                    ++lp;
+                }
+                if (lp < line.size()) nline += line.substr(lp);
+                out += nline;
+            } else {
+                out += line;
+            }
+            if (nl == std::string::npos) break;
+            out += '\n';
+            pos = nl + 1;
+        }
+        if (changed) {
+            std::ofstream o(fe.path(), std::ios::trunc);
+            o << out;
+        }
+    }
+}
+
 int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
     const DepsConfig extcfg =
         LoadDepsConfig(m.manifest_path.empty() ? fs::path("3RD.xersyunc")
@@ -425,40 +545,6 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             " -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
             " -DCMAKE_INSTALL_PREFIX=" + ShellQuote(GenericPath(prefix)) +
             " -DCMAKE_PREFIX_PATH=" + ShellQuote(GenericPath(prefix));
-        // Static-export transitive chains: upstream configs reference
-        // sibling targets (Deflate::Deflate, ZSTD::ZSTD, WebP::webp...)
-        // without find_dependency — broken for every static consumer.
-        // Pre-import every config package present in the prefix via
-        // CMAKE_PROJECT_INCLUDE so the targets already exist.
-        {
-            const fs::path cmake_dir = prefix / "lib" / "cmake";
-            const fs::path prelude = cmake_dir / "xer-imports.cmake";
-            std::error_code iec;
-            if (fs::is_directory(cmake_dir, iec)) {
-                std::vector<std::string> pkgs;
-                for (const auto& entry : fs::directory_iterator(cmake_dir, iec)) {
-                    if (!entry.is_directory()) continue;
-                    pkgs.push_back(entry.path().filename().string());
-                }
-                std::sort(pkgs.begin(), pkgs.end());
-                std::ofstream pf(prelude);
-                pf << "# generated by xer_sync_dev: pre-import prefix packages\n"
-                      "# so static-export transitive target references resolve.\n"
-                      "# Runs at every project() (CMAKE_PROJECT_INCLUDE):\n"
-                      "# the sentinel guards nested re-entry; the first\n"
-                      "# (top-level) run's targets propagate to subdirs.\n"
-                      "if(XER_IMPORTS_DONE)\n  return()\nendif()\n"
-                      "set(XER_IMPORTS_DONE TRUE)\n";
-                for (const auto& p : pkgs) {
-                    if (p == "xer-imports") continue;
-                    pf << "find_package(" << p << " CONFIG QUIET)\n";
-                }
-            }
-            if (fs::is_regular_file(prelude, iec)) {
-                cfg += " -DCMAKE_PROJECT_INCLUDE=" +
-                       ShellQuote(GenericPath(prelude));
-            }
-        }
         // Many upstreams gate their install rules behind an option that
         // defaults to PROJECT_IS_TOP_LEVEL (e.g. ABSL_ENABLE_INSTALL,
         // VULKAN_HEADERS_ENABLE_INSTALL). As a subproject those rules
@@ -587,6 +673,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 std::printf("%-14s note: install step failed/absent — "
                             "no prefix export\n", d.name.c_str());
         }
+        RewriteExportTargetRefs(prefix);
         {
             // upstreams sometimes generate but don't install pkg-config
             // files (libwebp's sharpyuv) — copy stragglers so consumers
