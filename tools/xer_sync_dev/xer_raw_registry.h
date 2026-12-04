@@ -10,7 +10,7 @@ namespace xer_sync_dev {
 
 struct XerRaw {
     bool ok = false;
-    std::string target, mode, url, build_driver;
+    std::string target, mode, url, build_driver, chromium_path;
     std::vector<std::string> deps;
     std::vector<std::string> defines;  // cmake -D flags or gn args
 };

@@ -28,7 +28,13 @@ bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
             "main/libraries/" + name + "/XERRaw.txt";
         std::string err;
         DownloadOptions dl;
-        if (!HttpDownload(raw_url, cache, &err, dl)) return false;
+        if (!HttpDownload(raw_url, cache, &err, dl)) {
+            // Negative cache: a library absent from the registry (junk or
+            // unknown dep names inside chromium BUILD.gn graphs) must not
+            // cost a network round-trip on every recursive FindDeps pass.
+            std::ofstream neg(cache, std::ios::binary | std::ios::trunc);
+            return false;
+        }
     }
     std::ifstream in(cache);
     if (!in) return false;
@@ -67,6 +73,7 @@ bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
         }
     }
     out->build_driver = field("build_driver");
+    out->chromium_path = field("chromium_path");
     // reuse the list parser for "defines"
     {
         size_t dp2 = body.find("\"defines\"");

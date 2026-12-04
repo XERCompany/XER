@@ -265,6 +265,51 @@ SyncOutcome SyncGitDep(const Manifest& m, const Dependency& d,
         }
         std::string log;
         bool cloned = false;
+        // Chromium subtree libraries never clone the whole chromium/src
+        // (15+ GB): the registry entry's chromium_path selects a gitiles
+        // per-directory archive — a few MB with exactly the library's own
+        // sources, extracted at the dep root.
+        {
+            XerRaw rr;
+            if (XerRawRegistry::Fetch(d.name, &rr) && rr.ok &&
+                !rr.chromium_path.empty()) {
+                const std::string archive_url =
+                    rr.url + "/+archive/refs/heads/main/" +
+                    rr.chromium_path + ".tar.gz";
+                const fs::path tgz = dir.parent_path() /
+                    (d.name + "-chromium-archive.tar.gz");
+                std::printf("  chromium sparse archive %s -> %s ...\n",
+                            archive_url.c_str(), GenericPath(dir).c_str());
+                DownloadOptions dl;
+                std::string err;
+                if (HttpDownload(archive_url, GenericPath(tgz), &err, dl)) {
+                    fs::create_directories(dir, ec);
+                    const ProcResult x = RunProcess(
+                        "tar xzf " + ShellQuote(GenericPath(tgz)) +
+                        " -C " + ShellQuote(GenericPath(dir)));
+                    fs::remove(tgz, ec);
+                    if (x.exit_code == 0) {
+                        state->SetString(d.name, "kind", "chromium-archive");
+                        state->SetString(d.name, "url", rr.url);
+                        state->SetString(d.name, "chromium_path",
+                                         rr.chromium_path);
+                        state->SetString(d.name, "last_check", NowIso8601());
+                        state->SetInt(d.name, "pending_updates", 0);
+                        r.status = "chromium sparse archive " +
+                                   rr.chromium_path;
+                        return r;
+                    }
+                    std::fprintf(stderr, "  archive extract failed: %s\n",
+                                 x.output.substr(0, 200).c_str());
+                } else {
+                    std::fprintf(stderr, "  archive download failed: %s\n",
+                                 err.c_str());
+                }
+                r.status = "CHROMIUM ARCHIVE FAILED";
+                r.hard_error = true;
+                return r;
+            }
+        }
         // Shallow clones die often enough on flaky networks that one
         // immediate retry is cheap insurance; a failed clone leaves a
         // partial dir behind, so it is removed before the retry.
