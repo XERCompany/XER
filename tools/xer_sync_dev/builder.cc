@@ -55,19 +55,21 @@ void RewriteExportTargetRefs(const fs::path& prefix) {
         if (p != std::string::npos) t = t.substr(p + 2);
         std::string low;
         for (char c : t) low += static_cast<char>(std::tolower(c));
-        for (std::string cand :
-             {"lib" + low, low,
-              low.rfind("lib", 0) == 0 ? low : "lib" + low}) {
-            // also try stripping a leading lib: liblzma -> lzma
-            auto it = libs.find(cand);
-            if (it != libs.end()) return it->second;
-            if (cand.rfind("lib", 0) == 0) {
-                auto it2 = libs.find(cand);
-                if (it2 != libs.end()) return it2->second;
-            }
+        // Variant closure of the target basename: archive stems keep their
+        // unix "lib" prefix (libz.a), cmake target names usually do not
+        // (ZLIB::ZLIB) — and some do the reverse (liblzma::liblzma -> lzma).
+        std::set<std::string> variants{low};
+        if (low.rfind("lib", 0) == 0) variants.insert(low.substr(3));
+        if (low.size() > 3 && low.compare(low.size() - 3, 3, "lib") == 0)
+            variants.insert(low.substr(0, low.size() - 3));
+        std::set<std::string> more;
+        for (const auto& v : variants) {
+            more.insert("lib" + v);
+            if (v.rfind("lib", 0) == 0) more.insert(v.substr(3));
         }
-        if (low.rfind("lib", 0) == 0) {
-            auto it = libs.find(low);
+        variants.insert(more.begin(), more.end());
+        for (const auto& cand : variants) {
+            auto it = libs.find(cand);
             if (it != libs.end()) return it->second;
         }
         return "";
@@ -737,6 +739,13 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
         std::printf("%-14s built\n", d.name.c_str());
     }
 
+    // Even when nothing new installed this pass, older prefix exports may
+    // still carry unresolvable target refs — rewrite unconditionally.
+    {
+        fs::path final_prefix = root / "prefix";
+        if (!o.install_dir_deps.empty()) final_prefix = o.install_dir_deps;
+        RewriteExportTargetRefs(final_prefix);
+    }
     std::printf("cmake-build-all: %d built, %d already-ok, %d failed, "
                 "%d skipped — tree at %s\n",
                 built, stamped, failed, skipped,

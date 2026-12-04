@@ -841,11 +841,17 @@
         {
             "package_name": "giflib",
             "url": "https://downloads.sourceforge.net/project/giflib/giflib-5.2.2.tar.gz",
+            "mirrors": [
+                "https://sourceforge.net/projects/giflib/files/giflib-5.2.2.tar.gz/download"
+            ],
             "notes": "Makefile-only source tree — source-list build"
         },
         {
             "package_name": "jbigkit",
             "url": "https://www.cl.cam.ac.uk/~mgk25/jbigkit/jbigkit-2.1.tar.gz",
+            "mirrors": [
+                "https://deb.debian.org/debian/pool/main/j/jbigkit/jbigkit_2.1.orig.tar.gz"
+            ],
             "notes": "Makefile-only source tree (libtiff dep) — source-list build"
         },
         {
