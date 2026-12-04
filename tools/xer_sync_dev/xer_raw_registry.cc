@@ -8,7 +8,21 @@ namespace xer_sync_dev {
 bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
     const std::string cache = "/tmp/xerraw-cache-" + name + ".txt";
     std::error_code ec;
-    if (!fs::is_regular_file(cache, ec)) {
+    // The registry is the live source of truth — cache entries expire
+    // after an hour so edited XERRaw files propagate.
+    bool stale = true;
+    if (fs::is_regular_file(cache, ec)) {
+        const auto mt = fs::last_write_time(cache, ec);
+        if (!ec) {
+            const auto as_sys = std::chrono::time_point_cast<
+                std::chrono::system_clock::duration>(
+                mt - fs::file_time_type::clock::now() +
+                std::chrono::system_clock::now());
+            stale = (std::chrono::system_clock::now() - as_sys) >
+                    std::chrono::hours(1);
+        }
+    }
+    if (stale) {
         const std::string raw_url =
             "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/"
             "main/libraries/" + name + "/XERRaw.txt";

@@ -127,6 +127,12 @@ else()
         PUBLIC
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/../../src
+            # bare "frame.h" includes across the editor sources resolve
+            # against src/video (video::Frame); bare "string_utils.h"
+            # against src/helper
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/video
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/helper
+            ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ui
     )
     set(_xer_ve_scope PUBLIC)
 endif()

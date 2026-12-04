@@ -79,6 +79,10 @@ struct Dependency {
                              // "static"|"shared"|"default".
     std::vector<std::string> mirrors;          // kBinary only
     std::vector<ExtractMapEntry> extract_map;  // kBinary only
+    // Hosts this dep applies to ("windows"/"linux"/"macos"); empty = all.
+    // Windows-only binary zips (CEF, cuda redist, fftw dll) are skipped
+    // entirely on other hosts.
+    std::vector<std::string> platforms;
 };
 
 struct Manifest {

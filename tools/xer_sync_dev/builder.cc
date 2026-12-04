@@ -29,6 +29,142 @@ bool DepSelected(const Options& o, const Dependency& d) {
 // upstream — the generated skeleton cannot produce config.h) are
 // skipped with a report line; everything else configures and builds
 // with ninja keep-going so one broken dep does not sink the rest.
+// Static-export fixup: upstream *-targets.cmake reference sibling
+// imported targets by name ($<LINK_ONLY:Deflate::Deflate>, ZSTD::ZSTD,
+// WebP::webp...) without find_dependency — every static consumer errors
+// at generate time. Rewrite those references inside INTERFACE_LINK_*
+// properties to concrete library paths from the prefix.
+void RewriteExportTargetRefs(const fs::path& prefix) {
+    std::error_code ec;
+    const fs::path libdir = prefix / "lib";
+    const fs::path cmakedir = libdir / "cmake";
+    if (!fs::is_directory(cmakedir, ec)) return;
+    std::map<std::string, std::string> libs;  // lowercase stem -> path
+    for (const auto& le : fs::directory_iterator(libdir, ec)) {
+        if (le.path().extension() != ".a") continue;
+        std::string stem = le.path().filename().string();
+        stem = stem.substr(0, stem.size() - 2);
+        std::string low;
+        for (char c : stem) low += static_cast<char>(std::tolower(c));
+        libs[low] = GenericPath(le.path());
+    }
+    if (libs.empty()) return;
+    auto lookup = [&](const std::string& target) -> std::string {
+        std::string t = target;
+        const size_t p = t.rfind("::");
+        if (p != std::string::npos) t = t.substr(p + 2);
+        std::string low;
+        for (char c : t) low += static_cast<char>(std::tolower(c));
+        // Variant closure of the target basename: archive stems keep their
+        // unix "lib" prefix (libz.a), cmake target names usually do not
+        // (ZLIB::ZLIB) — and some do the reverse (liblzma::liblzma -> lzma).
+        std::set<std::string> variants{low};
+        if (low.rfind("lib", 0) == 0) variants.insert(low.substr(3));
+        if (low.size() > 3 && low.compare(low.size() - 3, 3, "lib") == 0)
+            variants.insert(low.substr(0, low.size() - 3));
+        std::set<std::string> more;
+        for (const auto& v : variants) {
+            more.insert("lib" + v);
+            if (v.rfind("lib", 0) == 0) more.insert(v.substr(3));
+        }
+        variants.insert(more.begin(), more.end());
+        for (const auto& cand : variants) {
+            auto it = libs.find(cand);
+            if (it != libs.end()) return it->second;
+        }
+        return "";
+    };
+    auto is_tok_char = [](char c) {
+        return isalnum(c) || c == '_' || c == '-' || c == '.' || c == ':';
+    };
+    for (const auto& fe :
+         fs::recursive_directory_iterator(cmakedir, ec)) {
+        if (fe.path().extension() != ".cmake") continue;
+        std::ifstream in(fe.path());
+        if (!in) continue;
+        std::string body((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+        std::string out;
+        out.reserve(body.size());
+        bool changed = false;
+        size_t pos = 0;
+        while (pos < body.size()) {
+            size_t nl = body.find('\n', pos);
+            const size_t lend = nl == std::string::npos ? body.size() : nl;
+            std::string line = body.substr(pos, lend - pos);
+            if (line.find("INTERFACE_LINK") != std::string::npos &&
+                line.find("::") != std::string::npos) {
+                // Only rewrite inside the property VALUE: the command's
+                // target argument (set_target_properties(Foo::Bar ...))
+                // must stay a target name, or cmake errors on a path.
+                const size_t scan_start = line.find("INTERFACE_LINK");
+                std::string nline = line.substr(0, scan_start);
+                size_t lp = scan_start;
+                while (lp < line.size()) {
+                    // match genex refs first — upstream exports escape the
+                    // '$' as '\$', so accept both spellings and consume the
+                    // whole construct including the closing '>'.
+                    size_t gstart = lp;
+                    bool escaped = false;
+                    if (line.compare(lp, 13, "\\$<LINK_ONLY:") == 0) {
+                        escaped = true;
+                    } else if (line.compare(lp, 12, "$<LINK_ONLY:") != 0) {
+                        gstart = std::string::npos;
+                    }
+                    if (gstart != std::string::npos) {
+                        const size_t hdr = escaped ? 13 : 12;
+                        size_t close = line.find('>', lp);
+                        if (close == std::string::npos) break;
+                        const std::string ref =
+                            line.substr(lp + hdr, close - lp - hdr);
+                        const std::string lib = lookup(ref);
+                        if (!lib.empty()) {
+                            nline += lib;
+                            changed = true;
+                        } else {
+                            nline += line.substr(lp, close - lp + 1);
+                        }
+                        lp = close + 1;
+                        continue;
+                    }
+                    // match a namespaced token
+                    if (isalpha(line[lp]) || line[lp] == '_') {
+                        size_t te = lp;
+                        while (te < line.size() && is_tok_char(line[te]))
+                            ++te;
+                        const std::string tok = line.substr(lp, te - lp);
+                        if (tok.find("::") != std::string::npos) {
+                            const std::string lib = lookup(tok);
+                            if (!lib.empty()) {
+                                nline += lib;
+                                changed = true;
+                                lp = te;
+                                continue;
+                            }
+                        }
+                        nline += line.substr(lp, te - lp);
+                        lp = te;
+                        continue;
+                    }
+                    nline += line[lp];
+                    ++lp;
+                }
+                if (lp < line.size()) nline += line.substr(lp);
+                out += nline;
+            } else {
+                out += line;
+            }
+            if (nl == std::string::npos) break;
+            out += '\n';
+            pos = nl + 1;
+        }
+        if (changed) {
+            std::ofstream o(fe.path(), std::ios::trunc);
+            o << out;
+        }
+    }
+}
+
 int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
     const DepsConfig extcfg =
         LoadDepsConfig(m.manifest_path.empty() ? fs::path("3RD.xersyunc")
@@ -553,6 +689,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 std::printf("%-14s note: install step failed/absent — "
                             "no prefix export\n", d.name.c_str());
         }
+        RewriteExportTargetRefs(prefix);
         {
             // upstreams sometimes generate but don't install pkg-config
             // files (libwebp's sharpyuv) — copy stragglers so consumers
@@ -616,6 +753,13 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
         std::printf("%-14s built\n", d.name.c_str());
     }
 
+    // Even when nothing new installed this pass, older prefix exports may
+    // still carry unresolvable target refs — rewrite unconditionally.
+    {
+        fs::path final_prefix = root / "prefix";
+        if (!o.install_dir_deps.empty()) final_prefix = o.install_dir_deps;
+        RewriteExportTargetRefs(final_prefix);
+    }
     std::printf("cmake-build-all: %d built, %d already-ok, %d failed, "
                 "%d skipped — tree at %s\n",
                 built, stamped, failed, skipped,

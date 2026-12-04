@@ -59,8 +59,8 @@ else()
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/..
     )
-    target_link_libraries(XER_Video ${_xer_video_scope} ${_video_public_deps})
     set(_xer_video_scope PUBLIC)
+    target_link_libraries(XER_Video ${_xer_video_scope} ${_video_public_deps})
 endif()
 
 # GPU bridges are optional — each target only exists when its backend

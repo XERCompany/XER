@@ -596,7 +596,9 @@ else()
 endif()
 
 # Standalone VST3 scanner — loads plugin DLLs, so it runs as its own
-# process away from the editor's UI/audio threads.
+# process away from the editor's UI/audio threads. Windows-only: the
+# scanner is built on Win32 job objects / DLL loading (windows.h).
+if(WIN32)
 add_executable(EngineScanVST3 tools/EngineScanVST3/main.cc)
 target_include_directories(EngineScanVST3 PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -607,6 +609,7 @@ target_link_libraries(EngineScanVST3 PRIVATE
     XER_AudioCore XER_Helper XER_AsyncIO)
 set_target_properties(EngineScanVST3 PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 
 # XERVac.exe — Virtual Audio Cable service: named cross-process PCM
 # cables, WASAPI bridges, and VST3/custom_fx chains in routes.
@@ -1003,6 +1006,7 @@ if(TARGET libclang)
             "${_xsd_prefix}/lib/libclang.dll.a")
     endif()
     target_link_libraries(xer_sync_dev PRIVATE libclang)
+    target_include_directories(xer_sync_dev PRIVATE "${_xsd_prefix}/include")
     target_compile_definitions(xer_sync_dev PRIVATE
         XER_SYNC_DEV_HAVE_LIBCLANG=1
         XER_SYNC_DEV_SYSROOT_INCLUDE="${_xsd_prefix}/include")
@@ -1028,6 +1032,9 @@ add_subdirectory(tools/video_editor)
 # IDEXEJSO.exe — the .xexrj extension IDE (same app framework as
 # video_editor; shells out to ztzmake/VE.ExtensionsRuntime siblings).
 add_subdirectory(tools/ide_xejso)
+
+# analysis_source_file — clang C++ AST analyzer, JSON report (jsoncpp).
+add_subdirectory(tools/analysis_source_file)
 
 # src/packaging — xer_packaging bundler core + xer_packager app-builder
 # tool (PE dep scan, staging tree, manifest, zip). Placed after
