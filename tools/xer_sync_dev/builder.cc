@@ -94,15 +94,29 @@ void RewriteExportTargetRefs(const fs::path& prefix) {
             std::string line = body.substr(pos, lend - pos);
             if (line.find("INTERFACE_LINK") != std::string::npos &&
                 line.find("::") != std::string::npos) {
-                std::string nline;
-                size_t lp = 0;
+                // Only rewrite inside the property VALUE: the command's
+                // target argument (set_target_properties(Foo::Bar ...))
+                // must stay a target name, or cmake errors on a path.
+                const size_t scan_start = line.find("INTERFACE_LINK");
+                std::string nline = line.substr(0, scan_start);
+                size_t lp = scan_start;
                 while (lp < line.size()) {
-                    // match $<LINK_ONLY:...> first
-                    if (line.compare(lp, 12, "$<LINK_ONLY:") == 0) {
+                    // match genex refs first — upstream exports escape the
+                    // '$' as '\$', so accept both spellings and consume the
+                    // whole construct including the closing '>'.
+                    size_t gstart = lp;
+                    bool escaped = false;
+                    if (line.compare(lp, 13, "\\$<LINK_ONLY:") == 0) {
+                        escaped = true;
+                    } else if (line.compare(lp, 12, "$<LINK_ONLY:") != 0) {
+                        gstart = std::string::npos;
+                    }
+                    if (gstart != std::string::npos) {
+                        const size_t hdr = escaped ? 13 : 12;
                         size_t close = line.find('>', lp);
                         if (close == std::string::npos) break;
                         const std::string ref =
-                            line.substr(lp + 12, close - lp - 12);
+                            line.substr(lp + hdr, close - lp - hdr);
                         const std::string lib = lookup(ref);
                         if (!lib.empty()) {
                             nline += lib;
