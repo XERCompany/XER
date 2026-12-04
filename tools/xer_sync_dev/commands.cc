@@ -1041,7 +1041,7 @@ int CmdAddImpl(const std::string& manifest_arg, const Options& o,
 
     Manifest m;
     std::string err;
-    if (!LoadManifest(manifest_path, &m, &err)) {
+    if (!LoadManifest(manifest_path, &m, &err, /*allow_empty=*/true)) {
         std::fprintf(stderr, "error: %s\n", err.c_str());
         return 2;
     }

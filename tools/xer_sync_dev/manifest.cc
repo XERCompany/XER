@@ -18,7 +18,7 @@
 namespace xer_sync_dev {
 
 bool LoadManifest(const std::filesystem::path& path, Manifest* out,
-                  std::string* error) {
+                  std::string* error, bool allow_empty) {
     auto fail = [error](const std::string& msg) {
         if (error) *error = msg;
         return false;
@@ -107,7 +107,7 @@ bool LoadManifest(const std::filesystem::path& path, Manifest* out,
             m.deps.push_back(std::move(dep));
         }
     }
-    if (m.deps.empty()) {
+    if (m.deps.empty() && !allow_empty) {
         return fail("LoadManifest: no dependencies declared in " +
                     path.string());
     }
