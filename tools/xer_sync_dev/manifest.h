@@ -104,7 +104,7 @@ struct Manifest {
 // Reads + parses `path`. `output_dir` resolves relative to the
 // manifest's own directory so the tool works from any CWD.
 bool LoadManifest(const std::filesystem::path& path, Manifest* out,
-                  std::string* error);
+                  std::string* error, bool allow_empty = false);
 
 // Convenience: all deps filtered by kind.
 std::vector<const Dependency*> DepsOfKind(const Manifest& m, DepKind k);
