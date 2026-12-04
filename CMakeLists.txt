@@ -1033,6 +1033,9 @@ add_subdirectory(tools/video_editor)
 # video_editor; shells out to ztzmake/VE.ExtensionsRuntime siblings).
 add_subdirectory(tools/ide_xejso)
 
+# analysis_source_file — clang C++ AST analyzer, JSON report (jsoncpp).
+add_subdirectory(tools/analysis_source_file)
+
 # src/packaging — xer_packaging bundler core + xer_packager app-builder
 # tool (PE dep scan, staging tree, manifest, zip). Placed after
 # tools/pe_deps so xer_stage_runtime_dlls(TARGET ...) applies.
