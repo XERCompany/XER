@@ -61,8 +61,6 @@ void PrintUsage() {
         "  /Compact                compact JSON (no indentation)\n"
         "  /Quiet                  suppress warnings on stderr\n"
         "  /EmitCode               emit categorized pseudo-C++ (bodies { [Code] })\n"
-        "  /TTJS <file>            TranslationToJavascript: generate V8 API bindings\n"
-        "  /TTJSModule <name>      module name for the generated V8 bindings\n"
         "  /Help                   this text\n";
 }
 
@@ -132,20 +130,6 @@ bool ParseOptions(int argc, char** argv, AnalysisOptions* out,
             out->quiet = true;
         } else if (a == "/EmitCode") {
             out->emit_code = true;
-        } else if (a == "/TTJS") {
-            out->ttjs_out = need_value("/TTJS");
-        } else if (a.rfind("/TTJS:", 0) == 0) {
-            out->ttjs_out = a.substr(6);
-        } else if (a == "/TTJSBuild") {
-            out->ttjs_build_dir = need_value("/TTJSBuild");
-        } else if (a == "/V8Include") {
-            out->v8_include = need_value("/V8Include");
-        } else if (a == "/V8Lib") {
-            out->v8_lib = need_value("/V8Lib");
-        } else if (a == "/TTJSModule") {
-            out->ttjs_module = need_value("/TTJSModule");
-        } else if (a == "/RunJS" || a == "/JS") {
-            out->run_js_file = need_value("/RunJS");
         } else if (a == "/Help" || a == "--help" || a == "-h") {
             help = true;
         } else if (!a.empty() && a[0] != '/' && a[0] != '-') {
