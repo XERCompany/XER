@@ -1,7 +1,12 @@
 # analysis_source_file — clang C++ API (libtooling/AST) source analyzer.
 # Emits JSON (jsoncpp): includes, class/struct methods, #define values per
 # input file. Windows MSVC clang+LLVM dev install or Linux llvm-14+.
-add_executable(analysis_source_file analysis_source_file.cc)
+add_executable(analysis_source_file
+    analysis_source_file.cc
+    options.cc
+    file_scanner.cc
+    ast_analysis.cc
+    json_report.cc)
 target_compile_features(analysis_source_file PRIVATE cxx_std_17)
 
 find_package(jsoncpp CONFIG QUIET)
