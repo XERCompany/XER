@@ -652,11 +652,42 @@
             {
             "name": "psimd",
             "url": "https://github.com/Maratyszcza/psimd"
+        },
+
+            {
+            "name": "abseil",
+            "url": "https://github.com/abseil/abseil-cpp"
+        },
+
+            {
+            "name": "jhasse-poly2tri",
+            "url": "https://github.com/jhasse/poly2tri"
+        },
+
+            {
+            "name": "kubazip",
+            "url": "https://github.com/kuba--/zip"
+        },
+
+            {
+            "name": "minizip",
+            "url": "https://github.com/madler/zlib"
+        },
+
+            {
+            "name": "liblzma",
+            "url": "https://github.com/tukaani-project/xz"
+        },
+
+            {
+            "name": "libxcrypt",
+            "url": "https://github.com/besser82/libxcrypt"
         }
     ],
     "dependencies-opensource": [
         {
             "package_name": "cef",
+            "platforms": ["windows"],
             "url": "https://cef-builds.spotifycdn.com/cef_binary_158.0.6%2Bg23f1736%2Bchromium-158.0.8127.89_windows64.tar.bz2",
             "mirrors": [
                 "https://cef-builds.spotifycdn.com/cef_binary_158.0.6+g23f1736+chromium-158.0.8127.89_windows64.tar.bz2"
@@ -672,6 +703,7 @@
         },
         {
             "package_name": "llvm-mingw",
+            "platforms": ["windows"],
             "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-x86_64.zip",
             "notes": "toolchain replacement for MSYS2 clang64 (clang+lld+libc++/ucrt, identical ABI) — lands under third_party/llvm-mingw; see exit plan 2c"
         },
@@ -682,6 +714,7 @@
         },
         {
             "package_name": "w64devkit",
+            "platforms": ["windows"],
             "url": "https://github.com/skeeto/w64devkit/releases/download/v2.11.0/w64devkit-x64-2.11.0.7z.exe",
             "notes": "H escape hatch: portable GCC+busybox (sh/make/sed) for autotools deps — 7z SFX, verify ArchiveManager can read it or unpack manually"
         },
@@ -703,6 +736,7 @@
         },
         {
             "package_name": "fftw3",
+            "platforms": ["windows"],
             "url": "https://fftw.org/fftw-3.3.10-dll64.zip",
             "mirrors": [
                 "https://ftp.fftw.org/pub/fftw/fftw-3.3.10-dll64.zip"
@@ -711,6 +745,7 @@
         },
         {
             "package_name": "ffmpeg-builds",
+            "platforms": ["windows"],
             "url": "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n7.1-latest-win64-gpl-shared-7.1.zip",
             "mirrors": [
                 "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n8.0-latest-win64-gpl-shared-8.0.zip"
@@ -799,11 +834,13 @@
         },
         {
             "package_name": "cuda-cudart",
+            "platforms": ["windows"],
             "url": "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-12.6.77-archive.zip",
             "notes": "NVIDIA redist headers+libs only (no nvcc needed) — verify version against the redist component manifest (exit plan 5)"
         },
         {
             "package_name": "cudnn",
+            "platforms": ["windows"],
             "url": "https://developer.download.nvidia.com/compute/cudnn/redist/cudnn/windows-x86_64/cudnn-windows-x86_64-9.5.1.17_cuda12-archive.zip",
             "notes": "NVIDIA redist runtime DLLs + headers — verify version against the cudnn redist manifest; CUDNN shim probes CUDNN_ROOT"
         },

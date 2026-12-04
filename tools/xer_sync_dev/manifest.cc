@@ -4,6 +4,7 @@
  */
 #include "manifest.h"
 
+#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <cstring>
@@ -103,10 +104,32 @@ bool LoadManifest(const std::filesystem::path& path, Manifest* out,
                 dep.extract_map.push_back(std::move(e));
             }
         }
+        for (const auto& pl : d["platforms"]) {
+            if (pl.isString()) dep.platforms.push_back(pl.asString());
+        }
         if (!dep.name.empty() && !dep.url.empty()) {
             m.deps.push_back(std::move(dep));
         }
     }
+    // Host filter: entries declaring "platforms" load only on a matching
+    // host — windows-binary zips must not sync/build on linux or macos.
+#if defined(_WIN32)
+    const std::string xer_host = "windows";
+#elif defined(__APPLE__)
+    const std::string xer_host = "macos";
+#else
+    const std::string xer_host = "linux";
+#endif
+    m.deps.erase(
+        std::remove_if(m.deps.begin(), m.deps.end(),
+                       [&](const Dependency& dep) {
+                           if (dep.platforms.empty()) return false;
+                           return std::find(dep.platforms.begin(),
+                                            dep.platforms.end(),
+                                            xer_host) == dep.platforms.end();
+                       }),
+        m.deps.end());
+
     if (m.deps.empty() && !allow_empty) {
         return fail("LoadManifest: no dependencies declared in " +
                     path.string());

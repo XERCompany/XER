@@ -1192,11 +1192,13 @@ int CmdRawResolve(const std::string& manifest_arg, const Options& o) {
 // system-package modes — reported but not synced (the project libraries
 // policy is xer_sync_dev-only).
 
-// --- v8 special build driver --------------------------------------------
-// The driver logic lives in the registry: libraries/v8/BUILD.sh (or
+// --- registry script build driver (v8, skia, ...) ------------------------
+// The driver logic lives in the registry: libraries/<target>/BUILD.sh (or
 // BUILD.ps1 on Windows) next to XERRaw.txt. xer_sync_dev downloads the
 // script and executes it; no build knowledge is embedded here.
-inline int BuildV8(const fs::path& root, const Options& o) {
+inline int BuildScriptDriver(const fs::path& root, const Options& o,
+                             const std::string& target,
+                             const fs::path& install_prefix) {
     (void)o;
     std::error_code ec;
     fs::create_directories(root, ec);
@@ -1207,19 +1209,19 @@ inline int BuildV8(const fs::path& root, const Options& o) {
 #endif
     const std::string url =
         "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/main/"
-        "libraries/v8/" + script_name;
+        "libraries/" + target + "/" + script_name;
     const fs::path script = root / script_name;
     std::string err;
     DownloadOptions dl;
     if (!HttpDownload(url, GenericPath(script), &err, dl)) {
-        std::fprintf(stderr, "v8: driver download failed: %s\n",
-                     err.c_str());
+        std::fprintf(stderr, "%s: driver download failed: %s\n",
+                     target.c_str(), err.c_str());
         return 1;
     }
     // XERRaw.txt next to the script supplies the gn defines.
     XerRaw xr;
-    if (FetchXerRaw("v8", &xr)) {
-        std::ifstream cached("/tmp/xerraw-cache-v8.txt");
+    if (FetchXerRaw(target, &xr)) {
+        std::ifstream cached("/tmp/xerraw-cache-" + target + ".txt");
         std::ofstream out(root / "XERRaw.txt");
         out << cached.rdbuf();
     }
@@ -1230,8 +1232,11 @@ inline int BuildV8(const fs::path& root, const Options& o) {
 #else
     fs::permissions(script, fs::perms::owner_exec | fs::perms::owner_read |
                             fs::perms::owner_write, ec);
+    std::string env_pfx;
+    if (!install_prefix.empty())
+        env_pfx = "XER_INSTALL_PREFIX=" + ShellQuote(GenericPath(install_prefix)) + " ";
     const std::string cmdline =
-        ShellQuote(GenericPath(script)) + " " + ShellQuote(GenericPath(root));
+        env_pfx + ShellQuote(GenericPath(script)) + " " + ShellQuote(GenericPath(root));
 #endif
     const ProcResult r = RunProcess(cmdline, false);
     return r.ran && r.exit_code == 0 ? 0 : 1;
@@ -1334,10 +1339,14 @@ int CmdInstall(const std::string& manifest_arg, const Options& o) {
         const int r = xer_sync_dev::CmdCmakeBuildAll(m, sub);
         if (r != 0) rc = r;
     }
-    // special targets
+    // script-driven targets (v8, skia, ...): registry BUILD.sh driver
     for (const auto& n : seeds) {
-        if (n == "v8") {
-            const int r = BuildV8(m.output_dir.parent_path() / ".v8-build", o);
+        XerRaw xr;
+        if (!FetchXerRaw(n, &xr)) continue;
+        if (xr.mode == "gn" || !xr.build_driver.empty()) {
+            const int r = BuildScriptDriver(
+                m.output_dir.parent_path() / ("." + n + "-build"), o, n,
+                m.output_dir / ".xersync-build" / "prefix");
             if (r != 0) rc = r;
         }
     }
