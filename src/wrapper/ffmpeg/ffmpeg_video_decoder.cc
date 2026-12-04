@@ -1,7 +1,6 @@
 #include "wrapper/ffmpeg/ffmpeg_video_decoder.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 
-#ifdef _WIN32
 #ifndef __STDC_CONSTANT_MACROS
 #define __STDC_CONSTANT_MACROS
 #endif
@@ -14,7 +13,6 @@ extern "C" {
 #include <libswscale/swscale.h>
 #include <libyuv.h>
 }
-#endif
 
 #include <algorithm>
 #include <climits>
