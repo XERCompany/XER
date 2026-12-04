@@ -6,6 +6,7 @@
 #include "export_engine.h"
 
 #include <algorithm>
+#include <cstring>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -345,10 +346,12 @@ void ExportEngine::RunImpl() {
     // range always exports at least one sample).
     const std::size_t audio_first = static_cast<std::size_t>(std::max(
         std::int64_t{0},
-        std::llround(range_in * mixer_options.sample_rate)));
+        static_cast<std::int64_t>(
+            std::llround(range_in * mixer_options.sample_rate))));
     const std::size_t audio_span = static_cast<std::size_t>(std::max(
         std::int64_t{1},
-        std::llround(range_dur * mixer_options.sample_rate)));
+        static_cast<std::int64_t>(
+            std::llround(range_dur * mixer_options.sample_rate))));
     const std::uint64_t audio_total =
         has_audio_
             ? static_cast<std::uint64_t>(

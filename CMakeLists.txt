@@ -596,7 +596,9 @@ else()
 endif()
 
 # Standalone VST3 scanner — loads plugin DLLs, so it runs as its own
-# process away from the editor's UI/audio threads.
+# process away from the editor's UI/audio threads. Windows-only: the
+# scanner is built on Win32 job objects / DLL loading (windows.h).
+if(WIN32)
 add_executable(EngineScanVST3 tools/EngineScanVST3/main.cc)
 target_include_directories(EngineScanVST3 PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
@@ -607,6 +609,7 @@ target_link_libraries(EngineScanVST3 PRIVATE
     XER_AudioCore XER_Helper XER_AsyncIO)
 set_target_properties(EngineScanVST3 PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
 
 # XERVac.exe — Virtual Audio Cable service: named cross-process PCM
 # cables, WASAPI bridges, and VST3/custom_fx chains in routes.

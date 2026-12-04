@@ -8,7 +8,7 @@
 #include "audio/audio_core/audio_bit_depth_converter.h"
 #include "audio/audio_core/audio_sample_rate_converter.h"
 #include "media_decoder.h"
-#include "ffmpeg_engine_bridge.h"
+#include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 
 namespace XER::VideoEditor::Ai {
 namespace {
