@@ -289,6 +289,37 @@ SyncOutcome SyncGitDep(const Manifest& m, const Dependency& d,
                         " -C " + ShellQuote(GenericPath(dir)));
                     fs::remove(tgz, ec);
                     if (x.exit_code == 0) {
+                        // chromium sources include root-relative
+                        // ("base/logging.h", "third_party/blink/...") —
+                        // materialize the chromium_path as a symlink chain
+                        // inside the dep so -I<dep> resolves them:
+                        //   chromium-base/base -> .
+                        //   chromium-blink/third_party/blink -> ../..
+                        {
+                            fs::path cp(rr.chromium_path);
+                            fs::path link_dir = dir;
+                            fs::path acc;
+                            const size_t ncomp =
+                                std::distance(cp.begin(), cp.end());
+                            size_t idx = 0;
+                            for (const auto& comp : cp) {
+                                ++idx;
+                                if (idx == ncomp) {
+                                    // last component becomes the symlink
+                                    fs::path link = link_dir / comp;
+                                    std::string target;
+                                    for (size_t u = 1; u < ncomp; ++u)
+                                        target += "../";
+                                    target += ".";
+                                    if (!fs::exists(link, ec))
+                                        fs::create_directory_symlink(
+                                            fs::path("."), link, ec);
+                                } else {
+                                    link_dir /= comp;
+                                    fs::create_directories(link_dir, ec);
+                                }
+                            }
+                        }
                         state->SetString(d.name, "kind", "chromium-archive");
                         state->SetString(d.name, "url", rr.url);
                         state->SetString(d.name, "chromium_path",
