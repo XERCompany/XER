@@ -559,7 +559,7 @@ RegistryPlatformRules FetchPlatformRules(const std::string& lib,
         want.count(platform) ? want.at(platform) : "Linux";
     for (const auto& [key, label] : want) {
         const std::string cache =
-            "/tmp/xerplatrules-" + lib + "-" + label + ".json";
+            (fs::temp_directory_path() / ("xerplatrules-" + lib + "-" + label + ".json")).generic_string();
         std::error_code ec;
         if (!fs::is_regular_file(cache, ec)) {
             const std::string url =

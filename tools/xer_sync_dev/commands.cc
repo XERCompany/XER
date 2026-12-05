@@ -1360,7 +1360,7 @@ inline int BuildScriptDriver(const fs::path& root, const Options& o,
     // XERRaw.txt next to the script supplies the gn defines.
     XerRaw xr;
     if (FetchXerRaw(target, &xr)) {
-        std::ifstream cached("/tmp/xerraw-cache-" + target + ".txt");
+        std::ifstream cached((fs::temp_directory_path() / ("xerraw-cache-" + target + ".txt")).generic_string());
         std::ofstream out(root / "XERRaw.txt");
         out << cached.rdbuf();
     }
@@ -1501,7 +1501,7 @@ int CmdAddFromRaw(const std::string& manifest_arg, const Options& o) {
     const std::string raw_url =
         "https://raw.githubusercontent.com/XERCompany/XERSyncDevRaw/main/"
         "libraries/" + name + "/XERRaw.txt";
-    const std::string tmp = "/tmp/xerraw-" + name + ".txt";
+    const std::string tmp = (fs::temp_directory_path() / ("xerraw-" + name + ".txt")).generic_string();
     std::string err;
     DownloadOptions dl;
     if (!HttpDownload(raw_url, tmp, &err, dl)) {

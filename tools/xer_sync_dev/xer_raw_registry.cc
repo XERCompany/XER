@@ -6,7 +6,7 @@
 namespace xer_sync_dev {
 
 bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
-    const std::string cache = "/tmp/xerraw-cache-" + name + ".txt";
+    const std::string cache = (fs::temp_directory_path() / ("xerraw-cache-" + name + ".txt")).generic_string();
     std::error_code ec;
     // The registry is the live source of truth — cache entries expire
     // after an hour so edited XERRaw files propagate.
@@ -19,7 +19,7 @@ bool XerRawRegistry::Fetch(const std::string& name, XerRaw* out) {
                 mt - fs::file_time_type::clock::now() +
                 std::chrono::system_clock::now());
             stale = (std::chrono::system_clock::now() - as_sys) >
-                    std::chrono::hours(1);
+                    std::chrono::hours(24);
         }
     }
     if (stale) {
