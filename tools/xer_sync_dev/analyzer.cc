@@ -759,7 +759,15 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
                 continue;
             }
         }
-        if (StemHasSkipToken(s) || HasExcludedToken(s, opts.target_platform)) {
+        // ObjC/ObjC++ sources are Apple-only — no cc1objplus on
+        // linux/windows toolchains.
+        const std::string ext = fs::path(s).extension().string();
+        const bool objc = (ext == ".mm" || ext == ".m");
+        const bool apple_target = opts.target_platform == "apple" ||
+                                  opts.target_platform == "macos" ||
+                                  opts.target_platform == "ios";
+        if ((objc && !apple_target) || StemHasSkipToken(s) ||
+            HasExcludedToken(s, opts.target_platform)) {
             out->excluded_sources.push_back(s);
         } else {
             out->sources.push_back(s);

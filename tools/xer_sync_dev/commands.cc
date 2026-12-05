@@ -869,6 +869,23 @@ int RunCmakeGenForDep(const Manifest& m, const Dependency& d,
     DepAnalysis a;
     AnalyzeDep(d, dir, ao, &a);
 
+    // XERRaw-declared deps are authoritative edges even when the
+    // include scan never probes them (chromium cross-dep headers are
+    // only reachable through the sibling dep roots — linking the
+    // XER-<dep> targets propagates their INTERFACE include dirs).
+    {
+        XerRaw xrd;
+        if (XerRawRegistry::Fetch(d.name, &xrd) && xrd.ok) {
+            for (const std::string& edge : xrd.deps) {
+                if (edge != d.name &&
+                    a.inter_dep_includes.find(edge) ==
+                        a.inter_dep_includes.end()) {
+                    a.inter_dep_includes[edge] = 0;
+                }
+            }
+        }
+    }
+
     GitProbe p;
     std::string rev = "binary";
     std::string binary_version;
