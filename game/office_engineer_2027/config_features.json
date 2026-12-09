@@ -1,0 +1,41 @@
+{
+  "game": "Office Engineer 2027",
+  "platform": "windows-x64",
+  "engine": "XER",
+  "compiler": "LLVM clang++ / lld-link",
+  "dependency_tool": "xer_sync_dev",
+  "features": {
+    "xer": { "required": true, "status": "integrated" },
+    "xbyak": {
+      "required": false,
+      "status": "optional-runtime-jit",
+      "dependency": "third_party/xbyak via xer_sync_dev"
+    },
+    "sdl2": {
+      "required": false,
+      "status": "optional-window-input-renderer",
+      "dependency": "third_party/sdl2 via xer_sync_dev plus SDL2 CMake package",
+      "fallback": "console mode when SDL2 is unavailable"
+    },
+    "dlss5": {
+      "required": false,
+      "status": "licensed-sdk-boundary",
+      "environment": ["NVIDIA_DLSS_SDK", "NVIDIA_NGX_SDK"],
+      "runtime_probe": "nvngx_dlss.dll",
+      "note": "NVIDIA SDK is not redistributed in this repository"
+    },
+    "reflex": {
+      "required": false,
+      "status": "licensed-sdk-boundary",
+      "environment": ["NVIDIA_REFLEX_SDK"],
+      "runtime_probe": "NvAPI64.dll",
+      "note": "NVIDIA SDK is not redistributed in this repository"
+    }
+  },
+  "resources": {
+    "scripts": "dist/scripts.res",
+    "textures": "dist/texture.res",
+    "shaders": "dist/shaders.res",
+    "levels": "dist/vlevels.resmap"
+  }
+}

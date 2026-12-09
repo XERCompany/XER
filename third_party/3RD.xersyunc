@@ -129,6 +129,11 @@
             "url": "https://github.com/asmjit/asmjit"
         },
         {
+            "name": "xbyak",
+            "url": "https://github.com/herumi/xbyak",
+            "notes": "header-only x86-64 JIT used by Office Engineer 2027 script/objective probes"
+        },
+        {
             "name": "libarchive",
             "url": "https://github.com/libarchive/libarchive"
         },

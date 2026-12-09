@@ -1046,6 +1046,11 @@ if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
 
+# Office Engineer 2027 — Windows-first game scaffold, resource-pack
+# inspectors, and the tutorial mission state machine. Placed after CTest so
+# the game can register its --selftest command as a proper test.
+add_subdirectory(game/office_engineer_2027)
+
 add_subdirectory(demo)
 
 add_executable(Editor
