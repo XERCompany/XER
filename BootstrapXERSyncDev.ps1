@@ -1,19 +1,55 @@
 # BootstrapXERSyncDev.ps1 — build the xer_sync_dev tool from this repository (Windows).
 #
-# 1. locates MSVC (VS 2022 C++ workload)
-# 2. installs toolchain deps via vcpkg (jsoncpp, curl, libarchive — toolchain-level;
-#    project libraries are managed by xer_sync_dev itself)
-# 3. compiles tools/xer_sync_dev into .\xer_sync_dev.exe
-# 4. runs selftest
-#
-# Library configuration is NOT in the tool — it is read at runtime from
-# XERCompany/XERSyncDevRaw (libraries/<name>/XERRaw.txt, deps-config.json).
+# Default path: MSVC + vcpkg toolchain libraries. When XER_SYNC_DEV_MSYS2_ROOT
+# points at an MSYS2 clang64 root (used by CI), the script instead compiles with
+# clang++ and the already-installed MSYS2 jsoncpp/curl/libarchive toolchain
+# packages. Project libraries are still managed only by xer_sync_dev itself.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
 Write-Host "[Bootstrap]: xer_sync_dev toolchain"
+
+$out = Join-Path (Get-Location) "xer_sync_dev.exe"
+$sources = @((Get-ChildItem "tools/xer_sync_dev/*.cc").FullName) + "src/content/archive/archive_manager.cc"
+$msysRoot = $env:XER_SYNC_DEV_MSYS2_ROOT
+if ($msysRoot) {
+    $clang = Join-Path $msysRoot "bin/clang++.exe"
+    if (-not (Test-Path $clang)) {
+        Write-Error "[Error]: XER_SYNC_DEV_MSYS2_ROOT is set but clang++ was not found: $clang"
+    }
+    Write-Host "[Build]: compiling xer_sync_dev with MSYS2 clang++"
+    $env:PATH = (Join-Path $msysRoot "bin") + ";" + $env:PATH
+    $clangArgs = @(
+        "-std=c++2b",
+        "-O2",
+        "-o", $out
+    ) + $sources + @(
+        "-Itools/xer_sync_dev",
+        "-Isrc",
+        "-Isrc/content/archive",
+        "-I" + (Join-Path $msysRoot "include"),
+        "-I" + (Join-Path $msysRoot "include/jsoncpp"),
+        "-L" + (Join-Path $msysRoot "lib"),
+        "-ljsoncpp",
+        "-lcurl",
+        "-larchive",
+        "-pthread"
+    )
+    & $clang @clangArgs
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) {
+        Write-Error "[Error]: MSYS2 xer_sync_dev build failed"
+    }
+
+    Write-Host "[Verify]: selftest"
+    & $out selftest
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "[Error]: selftest failed"
+    }
+    Write-Host "[Installer]: done -> $out"
+    exit 0
+}
 
 $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
 if (-not (Test-Path $vswhere)) {
@@ -36,9 +72,7 @@ if (Test-Path (Join-Path $vcpkgRoot "vcpkg.exe")) {
     Write-Host "[Toolchain]: vcpkg not found at $vcpkgRoot — build may fail"
 }
 
-Write-Host "[Build]: compiling xer_sync_dev"
-$sources = @((Get-ChildItem "tools/xer_sync_dev/*.cc").FullName) + "src/content/archive/archive_manager.cc"
-$out = Join-Path (Get-Location) "xer_sync_dev.exe"
+Write-Host "[Build]: compiling xer_sync_dev with MSVC"
 $incFlags = '/I"tools/xer_sync_dev" /I"src" /I"src/content/archive"'
 if ($inc) { $incFlags += " /I`"$inc`"" }
 $libFlags = ""

@@ -252,6 +252,24 @@ jobs:
         shell: msys2 {0}
         run: echo "root=$(cygpath -m /)" >> "$GITHUB_OUTPUT"
 
+      # pthreadpool and fxdiv have no MSYS2 clang64 packages. Fetch their
+      # source checkouts through xer_sync_dev so the repo-local CMake shims
+      # can consume them without a vcpkg/pacman project dependency fallback.
+      - name: Bootstrap xer_sync_dev
+        shell: pwsh
+        env:
+          XER_SYNC_DEV_MSYS2_ROOT: ${{ steps.msys2root.outputs.root }}/clang64
+        run: powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
+
+      - name: Fetch pthreadpool and fxdiv
+        shell: pwsh
+        run: |
+          $env:PATH = "${{ steps.msys2root.outputs.root }}/clang64/bin;$env:PATH"
+          .\xer_sync_dev.exe sync third_party/3RD.xersyunc --dep pthreadpool
+          if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev sync pthreadpool failed" }
+          .\xer_sync_dev.exe sync third_party/3RD.xersyunc --dep fxdiv
+          if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev sync fxdiv failed" }
+
       - name: Configure
         shell: msys2 {0}
         run: >
