@@ -117,9 +117,10 @@ if(TARGET yaml-cpp::yaml-cpp)
 elseif(TARGET yaml-cpp)
     target_link_libraries(XER_Content PUBLIC yaml-cpp)
 endif()
-if(TARGET XER_NetClient)
-    target_link_libraries(XER_Content PUBLIC XER_NetClient)
-endif()
+# XER_NetClient is added after content in src/CMakeLists.txt; CMake
+# resolves target-to-target links at generate time, so linking by name
+# is safe regardless of subdirectory order.
+target_link_libraries(XER_Content PUBLIC XER_NetClient)
 
 # AI/ML library backends (gated by ENABLE_AI in root CMakeLists.txt)
 if(ENABLE_AI)
