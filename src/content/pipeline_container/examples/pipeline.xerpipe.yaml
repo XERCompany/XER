@@ -1,0 +1,59 @@
+# Example pipeline.xerpipe.yaml - minimal working MVP run.
+# Requires: Docker Desktop with tcp localhost:2375. Drop the file into
+# the project root and run it from XER Pilot (or the console host).
+name: hello-xerpipe
+version: 1
+run_timeout: 900
+
+project:
+  root: .
+  readonly: true
+
+engine:
+  prefer: docker
+  fallback_local: true
+
+variables:
+  GREETING: hello-from-conveyor
+
+stages:
+  - name: build
+    image: debian:stable-slim
+    workdir: /src
+    mounts:
+      - type: project
+        target: /src
+        readonly: true
+      - type: artifacts
+        target: /out
+        readonly: false
+    steps:
+      - name: produce
+        run: echo "$GREETING" > /out/result.txt && echo build-ok
+        timeout: 120
+
+  - name: test
+    image: debian:stable-slim
+    mounts:
+      - type: artifacts
+        target: /out
+        readonly: true
+    steps:
+      - name: verify
+        run: test -f /out/result.txt && grep -q hello /out/result.txt && echo test-ok
+        timeout: 60
+
+  - name: deploy
+    confirm: false
+    steps:
+      - name: report
+        run: echo deploy-stage-done
+        timeout: 30
+
+artifacts:
+  - name: results
+    path: result.txt
+    archive: true
+
+deploy:
+  target_dir: ./local-deploy
