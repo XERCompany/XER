@@ -166,6 +166,35 @@ void RewriteExportTargetRefs(const fs::path& prefix) {
     }
 }
 
+// Mirror stamps inside the shared prefix: CI caches the prefix only
+// (the build tree with gigabytes of objects is disposable), so
+// prefix/.stamps/<dep>.ok is what makes cross-run incremental resume
+// possible. The projdir stamp still short-circuits in-tree rebuilds.
+namespace {
+fs::path PrefixStampPath(const fs::path& prefix,
+                         const std::string& name) {
+    return prefix / ".stamps" / (name + ".ok");
+}
+bool HasOkStamp(const fs::path& projstamp, const fs::path& prefix,
+                const std::string& name, bool force) {
+    if (force) return false;
+    std::error_code ec;
+    if (fs::is_regular_file(projstamp, ec)) return true;
+    return fs::is_regular_file(PrefixStampPath(prefix, name), ec);
+}
+void WriteOkStamp(const fs::path& projstamp, const fs::path& prefix,
+                  const std::string& name) {
+    {
+        std::ofstream st(projstamp);
+        st << "ok\n";
+    }
+    std::error_code ec;
+    fs::create_directories(prefix / ".stamps", ec);
+    std::ofstream st(PrefixStampPath(prefix, name));
+    st << "ok\n";
+}
+}  // namespace
+
 int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
     const DepsConfig extcfg =
         LoadDepsConfig(m.manifest_path.empty() ? fs::path("3RD.xersyunc")
@@ -359,7 +388,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
         if (d.kind == DepKind::kBinary) {
             const fs::path projdir = root / d.name;
             const fs::path stamp = projdir / ".ok";
-            if (!o.force && fs::is_regular_file(stamp, dec)) {
+            if (HasOkStamp(stamp, prefix_early, d.name, o.force)) {
                 ++stamped;
                 if (o.verbose)
                     std::printf("%-14s already installed (.ok)\n", d.name.c_str());
@@ -421,8 +450,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             }
             fs::create_directories(projdir, cec);
             if (copied_dirs > 0) {
-                std::ofstream st(stamp);
-                st << "ok\n";
+                WriteOkStamp(stamp, prefix_early, d.name);
                 ++built;
                 std::printf("%-14s installed (binary, %d dirs -> prefix)\n",
                             d.name.c_str(), copied_dirs);
@@ -453,7 +481,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             const fs::path projdir = root / d.name;
             const fs::path bdir = projdir / "build";
             const fs::path stamp = projdir / ".ok";
-            if (!o.force && fs::is_regular_file(stamp, dec)) {
+            if (HasOkStamp(stamp, prefix_early, d.name, o.force)) {
                 ++stamped;
                 if (o.verbose)
                     std::printf("%-14s already built (.ok)\n", d.name.c_str());
@@ -546,7 +574,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             if (!o.no_install_targetdeps)
                 RunProcess("cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
                            " make install" + nomaint, true, 900000);
-            { std::ofstream st(stamp); st << "ok\n"; }
+            WriteOkStamp(stamp, prefix_early, d.name);
             ++built;
             std::printf("%-14s built\n", d.name.c_str());
             continue;
@@ -589,7 +617,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
         const fs::path projdir = root / d.name;
         const fs::path bdir = projdir / "build";
         const fs::path stamp = projdir / ".ok";
-        if (!o.force && fs::is_regular_file(stamp, dec)) {
+        if (HasOkStamp(stamp, prefix_early, d.name, o.force)) {
             ++stamped;
             if (o.verbose)
                 std::printf("%-14s already built (.ok)\n", d.name.c_str());
@@ -805,10 +833,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 }
             }
         }
-        {
-            std::ofstream st(stamp);
-            st << "ok\n";
-        }
+        WriteOkStamp(stamp, prefix_early, d.name);
         // Registry-driven static archive merges (deps-config.json
         // merge_static_libs): fold companion objects into the main
         // archive so find_library-style consumers link cleanly.

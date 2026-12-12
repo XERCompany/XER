@@ -47,6 +47,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Incremental dependency builds: the shared prefix carries mirror
+      # stamps (.stamps/<dep>.ok), so a restored prefix lets
+      # --cmake-build-all resume where the last run stopped. Every run
+      # saves a fresh key; restore-keys picks the newest previous one
+      # (LRU eviction bounds total size).
+      - name: Cache xersync prefix
+        uses: actions/cache@v4
+        with:
+          path: third_party/.xersync-build/prefix
+          key: xersync-prefix-linux-${{ hashFiles('third_party/3RD.xersyunc') }}-${{ github.run_number }}
+          restore-keys: |
+            xersync-prefix-linux-${{ hashFiles('third_party/3RD.xersyunc') }}-
+
       - name: Toolchain packages
         run: |
           sudo apt-get update
@@ -88,6 +101,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Cache xersync prefix
+        uses: actions/cache@v4
+        with:
+          path: third_party/.xersync-build/prefix
+          key: xersync-prefix-windows-${{ hashFiles('third_party/3RD.xersyunc') }}-${{ github.run_number }}
+          restore-keys: |
+            xersync-prefix-windows-${{ hashFiles('third_party/3RD.xersyunc') }}-
 
       - name: Cache vcpkg bootstrap libs
         uses: actions/cache@v4

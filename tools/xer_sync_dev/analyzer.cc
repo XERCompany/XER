@@ -393,18 +393,59 @@ std::string ClassifySpelling(
         return alias_it->second;
     }
 
+    // Bare-leaf spellings (no '/', e.g. "config.h", "types.h") are
+    // project-local or configure-generated headers — never evidence of
+    // a cross-dep edge. Resolving them against other deps' trees turns
+    // every generic filename into a bogus dependency on whichever dep
+    // is scanned first alphabetically (config.h exists almost
+    // everywhere), which poisoned the build graph: dav1d "needed"
+    // assimp/cryptopp, gnutls "needed" kvazaar, etc. Multi-component
+    // spellings (<openssl/ssl.h>) are strong evidence and keep the
+    // full resolution below.
+    const bool bare_leaf = spelling.find('/') == std::string::npos;
+
     for (const auto& [name, dirs] : other_deps) {
-        for (const auto& d : dirs) {
-            if (fs::exists(d / spelling, ec)) {
-                *matched_dep = name;
-                return name;
+        if (!bare_leaf) {
+            for (const auto& d : dirs) {
+                if (fs::exists(d / spelling, ec)) {
+                    *matched_dep = name;
+                    return name;
+                }
             }
         }
-        // Convention match: <depname/foo.h> or <DepName.h>
-        if (first == name || ToLower(first) == ToLower(name) ||
-            ToLower(first) == ToLower(name) + ".h") {
+        // Convention match: <depname/foo.h> or <DepName.h>. The
+        // leaf form (<sqlite3.h>) is the only bare-leaf spelling
+        // allowed to produce an edge — the dep name is in it.
+        if (!bare_leaf && (first == name || ToLower(first) == ToLower(name))) {
             *matched_dep = name;
             return name;
+        }
+        if (bare_leaf && ToLower(spelling) == ToLower(name) + ".h") {
+            *matched_dep = name;
+            return name;
+        }
+    }
+
+    // Bare-leaf fallback: a leaf like <zstd.h> or <ffi.h> is a real
+    // cross-dep include when exactly ONE manifest dep provides it.
+    // Generic leaves (config.h/types.h/...) exist in many deps, so
+    // they stay ambiguous and produce no edge instead of a bogus one.
+    if (bare_leaf) {
+        std::string unique_owner;
+        int owners = 0;
+        for (const auto& [name, dirs] : other_deps) {
+            for (const auto& d : dirs) {
+                if (fs::exists(d / spelling, ec)) {
+                    unique_owner = name;
+                    ++owners;
+                    break;
+                }
+            }
+            if (owners > 1) break;
+        }
+        if (owners == 1) {
+            *matched_dep = unique_owner;
+            return unique_owner;
         }
     }
     return "";
