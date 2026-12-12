@@ -109,6 +109,30 @@ std::vector<std::string> SafeDefines(const DepAnalysis& a) {
     return out;
 }
 
+// Installs a dep's public headers into the shared prefix include root,
+// mirroring the include-dir layout consumers see at build time. Only
+// header extensions are copied; include dirs are copied recursively so
+// namespaced layouts (foo/bar.h) survive intact.
+void EmitHeaderInstalls(std::ostringstream& o, const Dependency& dep,
+                        const DepAnalysis& a) {
+    if (a.include_dirs.empty()) return;
+    o << "\n# Header install rules: mirror the source-tree include layout\n"
+      << "# into the shared prefix so prefix-only consumers compile.\n";
+    for (const auto& d : a.include_dirs) {
+        o << "install(DIRECTORY \"${CMAKE_CURRENT_LIST_DIR}/" << d << "/\"\n"
+          << "        DESTINATION include\n"
+          << "        FILES_MATCHING\n"
+          << "        PATTERN \"*.h\"\n"
+          << "        PATTERN \"*.hh\"\n"
+          << "        PATTERN \"*.hpp\"\n"
+          << "        PATTERN \"*.hxx\"\n"
+          << "        PATTERN \"*.inl\"\n"
+          << "        PATTERN \"*.inc\"\n"
+          << "        PATTERN \"*.ipp\"\n"
+          << "        PATTERN \"*.tpp\")\n";
+    }
+}
+
 }  // namespace
 
 std::string GeneratePatch(const Dependency& dep,
@@ -311,6 +335,7 @@ std::string GeneratePatch(const Dependency& dep,
             o << ")\n";
         }
         EmitInterDepLinks(o, a, "INTERFACE");
+        EmitHeaderInstalls(o, dep, a);
         return o.str();
     }
 
@@ -351,6 +376,15 @@ std::string GeneratePatch(const Dependency& dep,
         o << ")\n";
     }
     EmitInterDepLinks(o, a, "PUBLIC");
+
+    // Generated targets carry their own install rules — without them
+    // `cmake --install` exports nothing and the shared prefix never sees
+    // the archive, breaking prefix-only consumers.
+    o << "\ninstall(TARGETS XER-" << dep.name << "\n"
+      << "        ARCHIVE DESTINATION lib\n"
+      << "        LIBRARY DESTINATION lib\n"
+      << "        RUNTIME DESTINATION bin)\n";
+    EmitHeaderInstalls(o, dep, a);
 
     if (!a.config_templates.empty()) {
         o << "\n# Generated-header templates found — configure step "

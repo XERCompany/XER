@@ -1,11 +1,11 @@
 {
-  "cmake.generator": "Unix Makefiles",
+  "cmake.generator": "Ninja",
   "cmake.buildDirectory": "${workspaceFolder}/build",
-  "clangd.path": "C:/tools/msys64/clang64/bin/clangd.exe",
+  "clangd.path": "${workspaceFolder}/third_party/llvm-mingw/bin/clangd.exe",
   "clangd.arguments": [
-    "--compile-commands-dir=${workspaceFolder}/out/build/windows-clang-msys2",
+    "--compile-commands-dir=${workspaceFolder}/out/build/windows-xersync",
     "--background-index",
-    "--query-driver=C:/tools/msys64/clang64/bin/clang++.exe",
+    "--query-driver=${workspaceFolder}/third_party/llvm-mingw/bin/clang++.exe",
     "--header-insertion=never",
     "-log=error"
   ],

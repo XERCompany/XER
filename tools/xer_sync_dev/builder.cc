@@ -347,6 +347,94 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
         fs::path prefix_early = root / "prefix";
         if (!o.install_dir_deps.empty()) prefix_early = o.install_dir_deps;
         if (o.sandbox) prefix_early = root / d.name / "prefix";
+
+        // --- binary-tarball deps ---------------------------------------
+        // Prebuilt distributions (ffmpeg-builds, onnxruntime, fftw, cef…)
+        // have nothing to compile: install their conventional payload
+        // layout straight into the shared prefix so consumers resolve
+        // headers/libs/.pc files there. Toolchain packages (llvm-mingw,
+        // w64devkit, pkg-config-lite) are NOT project dependencies — they
+        // must never leak CRT headers or compiler runtime archives into
+        // the consumer prefix, so they are skipped here.
+        if (d.kind == DepKind::kBinary) {
+            const fs::path projdir = root / d.name;
+            const fs::path stamp = projdir / ".ok";
+            if (!o.force && fs::is_regular_file(stamp, dec)) {
+                ++stamped;
+                if (o.verbose)
+                    std::printf("%-14s already installed (.ok)\n", d.name.c_str());
+                continue;
+            }
+            static const std::set<std::string> kToolchainDeps = {
+                "llvm-mingw", "w64devkit", "pkg-config-lite",
+            };
+            if (kToolchainDeps.count(d.name)) {
+                ++skipped;
+                if (o.verbose)
+                    std::printf("%-14s skip — toolchain package, not a project dependency\n",
+                                d.name.c_str());
+                continue;
+            }
+            const fs::path depdir = DepDir(m, d);
+            auto has_artifacts = [](const fs::path& dir) {
+                std::error_code e2;
+                for (const char* c : {"include", "lib", "lib64", "bin"}) {
+                    if (fs::is_directory(dir / c, e2)) return true;
+                }
+                return false;
+            };
+            fs::path payload = depdir;
+            if (!has_artifacts(payload)) {
+                std::error_code e2;
+                for (const auto& e : fs::directory_iterator(payload, e2)) {
+                    if (e.is_directory(e2) && has_artifacts(e.path())) {
+                        payload = e.path();
+                        break;
+                    }
+                }
+            }
+            int copied_dirs = 0;
+            std::error_code cec;
+            const std::pair<const char*, const char*> kLayout[] = {
+                {"include", "include"},
+                {"lib", "lib"},
+                {"lib64", "lib"},
+                {"bin", "bin"},
+            };
+            for (const auto& [src_name, dst_name] : kLayout) {
+                const fs::path src = payload / src_name;
+                if (!fs::is_directory(src, cec)) continue;
+                const fs::path dst = prefix_early / dst_name;
+                fs::create_directories(dst, cec);
+                // Copy the CONTENTS of include/lib/bin into the prefix —
+                // fs::copy of the directory itself would nest it as
+                // prefix/include/include.
+                bool ok = true;
+                for (const auto& entry : fs::directory_iterator(src, cec)) {
+                    fs::copy(entry.path(), dst / entry.path().filename(),
+                             fs::copy_options::recursive |
+                                 fs::copy_options::overwrite_existing,
+                             cec);
+                    if (cec) { ok = false; break; }
+                }
+                if (ok && !cec) ++copied_dirs;
+            }
+            fs::create_directories(projdir, cec);
+            if (copied_dirs > 0) {
+                std::ofstream st(stamp);
+                st << "ok\n";
+                ++built;
+                std::printf("%-14s installed (binary, %d dirs -> prefix)\n",
+                            d.name.c_str(), copied_dirs);
+            } else {
+                ++skipped;
+                if (o.verbose)
+                    std::printf("%-14s skip — no conventional include/lib/bin payload\n",
+                                d.name.c_str());
+            }
+            continue;
+        }
+
         bool autotools_dep = false;
         {
             XerRaw xr;
@@ -531,9 +619,9 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
         // are processed in include-graph order, so when re2's upstream
         // CMakeLists runs find_package(absl), abseil-cpp's exported
         // config is already installed there — per-dep isolation no
-        // longer blinds siblings to each other. Deps without install
-        // rules (generated static-lib patches) install nothing; that is
-        // fine, they are leaf libraries consumed by path.
+        // longer blinds siblings to each other. Generated static-lib and
+        // header-only patches carry their own install rules (archive +
+        // headers), so every dep lands in the shared prefix.
         fs::path prefix = root / "prefix";
         if (!o.install_dir_deps.empty())
             prefix = o.install_dir_deps;

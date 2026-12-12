@@ -7,8 +7,27 @@
   },
   "configurePresets": [
     {
+      "name": "xersync-windows",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/mingw-llvm-x64.cmake",
+        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
+        "XER_FETCH_DEPENDENCIES": "OFF",
+        "XER_FETCH_V8": "OFF",
+        "ENABLE_V8": "OFF",
+        "ENABLE_MEDIA": "ON",
+        "ENABLE_CUDA": "OFF",
+        "ENABLE_CUDNN": "OFF",
+        "XER_BUILD_APP": "ON",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
       "name": "xbuild",
-      "inherits": "vcpkg-release",
+      "inherits": "xersync-windows",
       "displayName": "xbuild configuration utility",
       "cacheVariables": {
         "XER_BUILD_APP": "OFF",
@@ -17,50 +36,21 @@
       }
     },
     {
-      "name": "vcpkg-release",
-      "hidden": true,
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "VCPKG_MANIFEST_MODE": "OFF",
-        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreadedDLL",
-        "XER_FETCH_DEPENDENCIES": "OFF",
-        "XER_FETCH_V8": "OFF",
-        "ENABLE_V8": "OFF",
-        "ENABLE_MEDIA": "ON",
-        "XER_BUILD_APP": "ON",
-        "BUILD_TESTING": "ON"
-      }
-    },
-    {
       "name": "default",
-      "inherits": "vcpkg-release",
-      "displayName": "Default configuration with vcpkg",
-      "generator": "Ninja",
+      "inherits": "xersync-windows",
+      "displayName": "Windows x64 (llvm-mingw + xer_sync_dev)",
       "binaryDir": "${sourceDir}/out/build/default",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
       }
     },
     {
       "name": "v8",
-      "inherits": "vcpkg-release",
+      "inherits": "xersync-windows",
       "displayName": "V8 and JavaScript runtime",
-      "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/v8",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "XER_FETCH_DEPENDENCIES": "OFF",
         "XER_FETCH_V8": "ON",
         "ENABLE_V8": "ON",
         "ENABLE_MEDIA": "OFF",
@@ -69,15 +59,10 @@
     },
     {
       "name": "v8-xer",
-      "inherits": "vcpkg-release",
+      "inherits": "xersync-windows",
       "displayName": "Full XER with V8",
-      "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/v8-xer",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "XER_FETCH_DEPENDENCIES": "OFF",
         "XER_FETCH_V8": "ON",
         "ENABLE_V8": "ON",
         "ENABLE_MEDIA": "ON"
@@ -85,40 +70,32 @@
     },
     {
       "name": "opencv",
-      "inherits": "vcpkg-release",
+      "inherits": "xersync-windows",
       "displayName": "OpenCV bridge",
-      "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/opencv",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_OPENCV": "ON"
       }
     },
     {
       "name": "debug",
-      "inherits": "vcpkg-release",
+      "inherits": "xersync-windows",
       "displayName": "Release CRT with debug symbols",
-      "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_TOOLCHAIN_FILE": "C:/vcpkg/scripts/buildsystems/vcpkg.cmake",
-        "VCPKG_TARGET_TRIPLET": "x64-windows-release",
-        "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON"
       }
     },
     {
       "name": "linux-release",
-      "displayName": "Linux x64 (apt + partial vcpkg)",
+      "displayName": "Linux x64 (xer_sync_dev deps)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/linux-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/linux-x64.cmake",
+        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
@@ -126,12 +103,13 @@
     },
     {
       "name": "macos-arm64",
-      "displayName": "macOS arm64 (brew + partial vcpkg)",
+      "displayName": "macOS arm64 (xer_sync_dev deps)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/macos-arm64",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/macos-arm64.cmake",
+        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
@@ -139,51 +117,24 @@
     },
     {
       "name": "macos-x64",
-      "displayName": "macOS x64 (brew + partial vcpkg)",
+      "displayName": "macOS x64 (xer_sync_dev deps)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/macos-x64",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/macos-x64.cmake",
+        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
       }
     },
     {
-      "name": "windows-clang-msys2",
-      "displayName": "Windows x64 (MSYS2 clang64 + system deps)",
-      "generator": "Ninja",
-      "binaryDir": "${sourceDir}/out/build/windows-clang-msys2",
-      "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/windows-msys2-clang64.cmake",
-        "XER_USE_SYSTEM_DEPS": "ON",
-        "XER_FETCH_DEPENDENCIES": "OFF",
-        "ENABLE_MEDIA": "ON",
-        "ENABLE_V8": "OFF",
-        "ENABLE_CUDA": "OFF",
-        "ENABLE_CUDNN": "OFF",
-        "BUILD_TESTING": "ON",
-        "CMAKE_DISABLE_FIND_PACKAGE_OpenBLAS": "ON",
-        "FFTW3f_DIR": "${sourceDir}/cmake/deps/configs/FFTW3f"
-      }
-    },
-    {
       "name": "windows-xersync",
-      "displayName": "Windows x64 (MSVC + xer_sync_dev deps)",
-      "generator": "Ninja",
+      "inherits": "xersync-windows",
+      "displayName": "Windows x64 (llvm-mingw + xer_sync_dev deps)",
       "binaryDir": "${sourceDir}/out/build/windows-xersync",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "CMAKE_PREFIX_PATH": "${sourceDir}/third_party/.xersync-build/prefix",
-        "XER_USE_SYSTEM_DEPS": "OFF",
-        "XER_FETCH_DEPENDENCIES": "OFF",
-        "XER_FETCH_V8": "OFF",
-        "ENABLE_MEDIA": "ON",
-        "ENABLE_V8": "OFF",
-        "ENABLE_CUDA": "OFF",
-        "ENABLE_CUDNN": "OFF",
         "BUILD_TESTING": "OFF"
       }
     }
@@ -244,10 +195,6 @@
     {
       "name": "macos-x64",
       "configurePreset": "macos-x64"
-    },
-    {
-      "name": "windows-clang-msys2",
-      "configurePreset": "windows-clang-msys2"
     },
     {
       "name": "windows-xersync",

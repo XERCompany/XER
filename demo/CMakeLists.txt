@@ -8,7 +8,7 @@ file(GLOB_RECURSE VST3_CEF_HEADERS
 )
  
 add_executable(XER_VST3_CEF ${VST3_CEF_SOURCES} ${VST3_CEF_HEADERS})
-xer_link_msys2_static(XER_VST3_CEF)
+xer_link_xersync_static(XER_VST3_CEF)
 
 target_include_directories(XER_VST3_CEF
     PUBLIC

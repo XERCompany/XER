@@ -9,12 +9,12 @@
 
 - **Язык:** C++23, Win32 API, Direct2D/Direct3D12, Skia (Ganesh), Lua 5.x
 - **Сборка:** CMake 3.21+ + Ninja; основной Windows-пресет
-  `windows-clang-msys2` (тулчейн MSYS2 clang64), альтернатива — vcpkg + MSVC
-- **Выходные бинарники:** `out/build/windows-clang-msys2/bin/Editor.exe`,
+  `windows-xersync` (тулчейн llvm-mingw + зависимости xer_sync_dev)
+- **Выходные бинарники:** `out/build/windows-xersync/bin/Editor.exe`,
   `XER_UI_Tests.exe`, `XER_Media_Smoke.exe`, `lsui.exe`,
   `EngineScanVST3.exe`, `XER_VST3_CEF.exe`
 - **Структура рантайма:** исполняемые файлы + `YA.*.dll` — все зависимости
-  MSYS2 линкуются статически, MinGW-DLL поставлять не нужно
+  XERSyncDev линкуются статически, MinGW-DLL поставлять не нужно
   (ggml/whisper/shaderc/vulkan грузятся через delay-load)
 
 ---
@@ -41,40 +41,46 @@
 
 ## <a id="build-and-run"></a>Сборка и запуск
 
-### Windows (MSYS2 clang — основной пресет)
+### Windows (llvm-mingw + xer_sync_dev — основной пресет)
+
+Все зависимости проекта скачиваются и собираются `xer_sync_dev` в общий
+prefix `third_party/.xersync-build/prefix`; сам тулчейн (llvm-mingw) —
+тоже зависимость манифеста. Никаких MSYS2, vcpkg, pacman/apt для
+библиотек проекта.
 
 ```bat
-:: Требуется тулчейн MSYS2 clang64 в C:\tools\msys64\clang64
-cmake --preset windows-clang-msys2
-cmake --build --preset windows-clang-msys2
+:: 1. Собрать менеджер зависимостей (MSVC — только bootstrap-тулчейн)
+powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
+
+:: 2. Скачать + собрать все зависимости (включая сам llvm-mingw)
+.\xer_sync_dev.exe sync third_party/3RD.xersyunc
+.\xer_sync_dev.exe cmake-gen third_party/3RD.xersyunc
+set XER_SYNC_DEV_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=%CD%/cmake/platforms/mingw-llvm-x64.cmake
+.\xer_sync_dev.exe --cmake-build-all third_party/3RD.xersyunc
+
+:: 3. Сконфигурировать + собрать XER против prefix
+cmake --preset windows-xersync
+cmake --build --preset windows-xersync
 ```
 
-Результат в `out/build/windows-clang-msys2/bin/` — исполняемые файлы
+Результат в `out/build/windows-xersync/bin/` — исполняемые файлы
 импортируют только `YA.*.dll` (модули проекта) и системные DLL Windows.
-Все библиотеки MSYS2 (ICU, OpenSSL, curl, FFmpeg, sqlite, zstd, brotli, …)
-встроены статически через `xer_retarget_imported_to_static` в корневом
-`CMakeLists.txt`; четыре зависимости, существующие только как DLL
-(ggml, whisper, shaderc, vulkan), delay-load'ятся из
-`YA.MediaDecoderUniversal.dll`.
-
-### Windows (MSVC + vcpkg)
-
-```bat
-:: Требуется Visual Studio 2022 + vcpkg (C:\vcpkg)
-cmake -S . -B build2 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
-cmake --build build2 --config Release
-```
+Статические архивы зависимостей приходят из XERSyncDev prefix; несколько
+зависимостей, существующих только как DLL (ggml, whisper, shaderc,
+vulkan), delay-load'ятся из `YA.MediaDecoderUniversal.dll`.
 
 ### Linux / macOS
 
-Зависимости гибридные: системные пакеты (apt / Homebrew) для всего, что есть
-в репозиториях ОС, и частичный vcpkg только для портов без системного аналога
-(skia, ggml, folly, onnxruntime, …). Маппинг имён — в `cmake/deps/`,
-тулчейн-файлы — в `cmake/platforms/`.
+Зависимости собираются `xer_sync_dev` в общий prefix, как и на Windows —
+только сам bootstrap-инструмент xer_sync_dev использует пакеты дистрибутива
+(см. `tools/xer_sync_dev/bootstrap_linux.sh`).
 
 ```bash
-# Linux (Ubuntu 24.04): список пакетов — шаг "Install build tools +
-# system dependencies (apt)" в .github/workflows/build.yml, затем:
+# Linux: bootstrap + сборка всех зависимостей, затем:
+tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
+/tmp/xer_sync_dev sync third_party/3RD.xersyunc
+/tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc
+/tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc
 cmake --preset linux-release
 cmake --build --preset linux-release
 
@@ -83,10 +89,6 @@ cmake --preset macos-arm64   # Apple Silicon
 cmake --preset macos-x64     # Intel
 cmake --build --preset macos-arm64
 ```
-
-Для частичного vcpkg: `-DXER_VCPKG_ROOT=<путь-к-vcpkg> -DXER_VCPKG_TRIPLET=x64-linux`
-(или `arm64-osx`/`x64-osx`). cuDNN на Linux требует CUDA toolkit
-(`cuda-toolkit-12-6` из apt-репозитория NVIDIA) — GPU не нужна, только nvcc.
 
 | Цель | Бинарник | Назначение |
 |---|---|---|

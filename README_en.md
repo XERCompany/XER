@@ -8,9 +8,9 @@ a full media pipeline (`src/media`), a Chromium-browser/VST3 host demo,
 a full network stack, and FFmpeg integration.
 
 - **Language:** C++23, Win32 API, Direct2D/Direct3D12, Skia (Ganesh), Lua 5.x
-- **Build:** CMake 3.21+ + Ninja; Windows preset `windows-clang-msys2`
-  (MSYS2 clang64 toolchain), alternative vcpkg preset for MSVC
-- **Output binaries:** `out/build/windows-clang-msys2/bin/Editor.exe`,
+- **Build:** CMake 3.21+ + Ninja; Windows preset `windows-xersync`
+  (llvm-mingw toolchain + xer_sync_dev dependencies)
+- **Output binaries:** `out/build/windows-xersync/bin/Editor.exe`,
   `XER_UI_Tests.exe`, `XER_Media_Smoke.exe`, `lsui.exe`,
   `EngineScanVST3.exe`, `XER_VST3_CEF.exe`
 - **Runtime layout:** executables + `YA.*.dll` shared modules; all MSYS2
@@ -41,39 +41,46 @@ a full network stack, and FFmpeg integration.
 
 ## Build and run
 
-### Windows (MSYS2 clang — primary preset)
+### Windows (llvm-mingw + xer_sync_dev — primary preset)
+
+All project dependencies are fetched and built by `xer_sync_dev` into the
+shared prefix `third_party/.xersync-build/prefix`; the compiler toolchain
+itself (llvm-mingw) is a manifest dependency too. No MSYS2, no vcpkg,
+no pacman/apt for project libraries.
 
 ```bat
-:: Requires MSYS2 clang64 toolchain at C:\tools\msys64\clang64
-cmake --preset windows-clang-msys2
-cmake --build --preset windows-clang-msys2
+:: 1. Build the dependency manager (MSVC is only a bootstrap toolchain)
+powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
+
+:: 2. Fetch + build every dependency (includes llvm-mingw itself)
+.\xer_sync_dev.exe sync third_party/3RD.xersyunc
+.\xer_sync_dev.exe cmake-gen third_party/3RD.xersyunc
+set XER_SYNC_DEV_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=%CD%/cmake/platforms/mingw-llvm-x64.cmake
+.\xer_sync_dev.exe --cmake-build-all third_party/3RD.xersyunc
+
+:: 3. Configure + build XER against the prefix
+cmake --preset windows-xersync
+cmake --build --preset windows-xersync
 ```
 
-Produces `out/build/windows-clang-msys2/bin/` — executables that import
-only `YA.*.dll` (project modules) plus Windows system DLLs. All MSYS2
-libraries (ICU, OpenSSL, curl, FFmpeg, sqlite, zstd, brotli, …) are
-embedded statically via `xer_retarget_imported_to_static` in the root
-`CMakeLists.txt`; the four DLL-only dependencies (ggml, whisper,
-shaderc, vulkan) are delay-loaded by `YA.MediaDecoderUniversal.dll`.
-
-### Windows (MSVC + vcpkg)
-
-```bat
-:: Requires Visual Studio 2022 + vcpkg (C:\vcpkg)
-cmake -S . -B build2 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
-cmake --build build2 --config Release
-```
+Produces `out/build/windows-xersync/bin/` — executables that import only
+`YA.*.dll` (project modules) plus Windows system DLLs. Static dependency
+archives come from the XERSyncDev prefix; the few DLL-only dependencies
+(ggml, whisper, shaderc, vulkan) are delay-loaded by
+`YA.MediaDecoderUniversal.dll`.
 
 ### Linux / macOS
 
-Dependencies are a hybrid: system packages (apt / Homebrew) for everything
-available in OS repositories, and partial vcpkg only for ports without a
-system equivalent (skia, ggml, folly, onnxruntime, ...). The name mapping
-lives in `cmake/deps/`, toolchain files in `cmake/platforms/`.
+Dependencies are built by `xer_sync_dev` into the shared prefix, same as
+on Windows — only the xer_sync_dev bootstrap tool itself uses distro
+packages (see `tools/xer_sync_dev/bootstrap_linux.sh`).
 
 ```bash
-# Linux (Ubuntu 24.04): build the package list — the "Install build tools +
-# system dependencies (apt)" step in .github/workflows/build.yml, then:
+# Linux: bootstrap + build all dependencies, then:
+tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
+/tmp/xer_sync_dev sync third_party/3RD.xersyunc
+/tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc
+/tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc
 cmake --preset linux-release
 cmake --build --preset linux-release
 
@@ -82,8 +89,6 @@ cmake --preset macos-arm64   # Apple Silicon
 cmake --preset macos-x64     # Intel
 cmake --build --preset macos-arm64
 ```
-
-For partial vcpkg pass `-DXER_VCPKG_ROOT=<path-to-vcpkg> -DXER_VCPKG_TRIPLET=x64-linux` (or `arm64-osx`/`x64-osx`). cuDNN on Linux requires the CUDA toolkit (`cuda-toolkit-12-6` from NVIDIA's apt repository) — no GPU needed, only nvcc.
 
 | Target | Binary | Purpose |
 |---|---|---|

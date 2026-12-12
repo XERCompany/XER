@@ -1,12 +1,12 @@
 # Toolchain file: Windows x86_64 via llvm-mingw (mstorsjo release: clang +
-# libc++ + lld + UCRT) — the standalone replacement for MSYS2 clang64.
+# libc++ + lld + UCRT) — the project's standalone Windows toolchain.
 #
 #   cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/platforms/mingw-llvm-x64.cmake ...
 #
-# Same Itanium ABI / libc++ / UCRT / lld toolchain family as MSYS2 clang64,
-# so all if(MINGW) machinery in the tree keeps working. The toolchain is
-# fetched by xer_sync_dev into third_party/llvm-mingw (dep "llvm-mingw" in
-# third_party/3RD.xersyunc) and needs no MSYS2 on PATH — it even ships its
+# Itanium ABI / libc++ / UCRT / lld toolchain family, so all if(MINGW)
+# machinery in the tree keeps working. The toolchain is fetched by
+# xer_sync_dev into third_party/llvm-mingw (dep "llvm-mingw" in
+# third_party/3RD.xersyunc) and is fully self-contained — it even ships its
 # own busybox (sh/sed/awk/make/...) under busybox/bin and python under
 # python/bin for build-time scripting.
 #
@@ -34,7 +34,7 @@ set(XER_LLVM_MINGW_SYSROOT "${XER_LLVM_MINGW_ROOT}/x86_64-w64-mingw32")
 
 # Toolchain bin first on PATH: clang finds lld and its runtime DLLs
 # (libc++.dll, libunwind.dll, libwinpthread-1.dll) there, and build-time
-# tools resolve inside the toolchain instead of MSYS2.
+# tools resolve inside the toolchain instead of any host distribution.
 set(ENV{PATH} "${XER_LLVM_MINGW_BIN};$ENV{PATH}")
 
 # Target triple — the toolchain's default (bin/x86_64-w64-windows-gnu.cfg
@@ -65,12 +65,11 @@ set(CMAKE_RC_COMPILER "${XER_LLVM_MINGW_BIN}/windres.exe" CACHE FILEPATH "RC com
 # Find-root discipline: llvm-mingw is NOT a classic sysroot (headers at
 # <root>/include, libs at <root>/<triple>/lib) so CMAKE_SYSROOT stays unset —
 # clang resolves headers/libs relative to its own binary. Instead,
-# CMAKE_FIND_ROOT_PATH re-roots every find_*/find_package lookup so nothing
-# under MSYS2 (C:/tools/msys64), vcpkg or other host prefixes can satisfy a
-# search. The repo root is a root too: absolute paths inside a root are
-# searched verbatim (not re-rooted), which keeps in-tree dep locations —
-# third_party/* and the shim configs system_deps.cmake appends to
-# CMAKE_PREFIX_PATH — working while everything outside stays invisible.
+# CMAKE_FIND_ROOT_PATH re-roots every find_*/find_package lookup so no host
+# prefix can satisfy a search. The repo root is a root too: absolute paths
+# inside a root are searched verbatim (not re-rooted), which keeps in-tree
+# dep locations — third_party/* and third_party/.xersync-build/prefix —
+# working while everything outside stays invisible.
 list(APPEND CMAKE_FIND_ROOT_PATH
      "${XER_LLVM_MINGW_ROOT}"
      "${XER_LLVM_MINGW_SYSROOT}"
@@ -90,10 +89,9 @@ set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 list(APPEND CMAKE_PREFIX_PATH
      "${XER_LLVM_MINGW_ROOT}"
      "${XER_LLVM_MINGW_SYSROOT}"
-     "${_xer_repo_root}/third_party")
+     "${_xer_repo_root}/third_party"
+     "${_xer_repo_root}/third_party/.xersync-build/prefix")
 
 # pkg-config: llvm-mingw ships none (the manifest carries a pkg-config-lite
-# dep for .pc strategy A). No .pc directory exists inside the toolchain, so
-# no PKG_CONFIG_* env is wired here — whichever dep file owns pkg-config
-# must set PKG_CONFIG_LIBDIR to the generated .pc sysroot to keep MSYS2's
-# .pc files unreachable.
+# dep for .pc strategy A). cmake/deps/xersync_deps.cmake wires
+# PKG_CONFIG_LIBDIR to the XERSyncDev prefix pkgconfig directory.

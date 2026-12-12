@@ -248,7 +248,7 @@ function(xer_collect_delayload_dlls out_var)
                 endif()
             endif()
             if(NOT _matched AND _stem MATCHES "^lib(.+)$")
-                # MSYS2 convention: the implib keeps the lib prefix but
+                # mingw convention: the implib keeps the lib prefix but
                 # the runtime DLL drops it — libonnxruntime.dll.a is
                 # onnxruntime.dll, libggml.dll.a is ggml-1.dll. Retry
                 # with the de-libbed stem (exact, then a major-version
@@ -283,8 +283,7 @@ function(xer_collect_delayload_dlls out_var)
             set(_found FALSE)
             foreach(_libdir ${CMAKE_PREFIX_PATH}
                             ${CMAKE_LIBRARY_PATH}
-                            "${CMAKE_SYSROOT}/clang64/lib"
-                            "C:/tools/msys64/clang64/lib")
+                            "${XER_XERSYNC_PREFIX}/lib")
                 if(EXISTS "${_libdir}/lib${_n}.dll.a")
                     list(APPEND _dlls "lib${_n}.dll")
                     set(_found TRUE)
@@ -300,8 +299,7 @@ function(xer_collect_delayload_dlls out_var)
             if(NOT _found)
                 foreach(_libdir ${CMAKE_PREFIX_PATH}
                                 ${CMAKE_LIBRARY_PATH}
-                                "${CMAKE_SYSROOT}/clang64/lib"
-                                "C:/tools/msys64/clang64/lib")
+                                "${XER_XERSYNC_PREFIX}/lib")
                     get_filename_component(_bindir
                         "${_libdir}/../bin" ABSOLUTE)
                     file(GLOB _vg "${_bindir}/lib${_n}-*.dll"
@@ -333,7 +331,7 @@ endfunction()
 # but not re-copied. Runs at configure time so every consumer target
 # inherits the staged runtime for free — the delay-load helper only
 # defers a missing DLL to first call, where it still hard-kills the
-# process (exit 127 under MSYS2). Seed mode remains the only option
+# process (exit 127). Seed mode remains the only option
 # for DLLs the BUILD itself needs (ztzmake packs .xexrj during the
 # build — chicken-and-egg) and for LoadLibrary-only runtimes that no
 # import table mentions (ggml-cpu-*.dll, onnxruntime_providers_*).

@@ -9,12 +9,12 @@
       2. Build       cmake --build --preset <preset> --target <targets>
       3. Tests       -Test runs the editor test runner
 
-    All MSYS2 dependencies link statically — no DLL deployment step.
+    All XERSyncDev dependencies link statically — no DLL deployment step.
     Optional heavy components (OpenCV, ggml/whisper, vulkan) are
     delay-loaded and only required when the matching feature runs.
 
-    cmake/ninja are resolved from PATH first, then the MSYS2 clang64
-    toolchain that the windows-clang-msys2 preset targets.
+    cmake/ninja are resolved from PATH first, then the llvm-mingw
+    toolchain bin that the windows-xersync preset targets.
 
 .EXAMPLE
     .\Build.ps1
@@ -26,7 +26,7 @@
 
 .EXAMPLE
     .\Build.ps1 -Preset default -Target XER_VideoEditor_Tests -Clean
-    Reconfigure the vcpkg preset from scratch and build only the tests.
+    Reconfigure the default preset from scratch and build only the tests.
 
 .EXAMPLE
     .\Build.ps1 -KeepRunning
@@ -36,7 +36,7 @@
 [CmdletBinding()]
 param(
     # CMake configure/build preset name.
-    [string]$Preset = 'windows-clang-msys2',
+    [string]$Preset = 'windows-xersync',
 
     # Ninja/CMake targets to build (empty = all).
     [string[]]$Target = @('video_editor'),
@@ -60,15 +60,15 @@ $ErrorActionPreference = 'Stop'
 
 $RepoRoot = $PSScriptRoot
 $BinaryDir = Join-Path $RepoRoot "out\build\$Preset"
-$MsysClangBin = 'C:\tools\msys64\clang64\bin'
+$LlvmMingwBin = Join-Path $RepoRoot 'third_party\llvm-mingw\bin'
 
 function Find-Tool {
     param([string]$Name)
     $onPath = Get-Command "$Name.exe" -ErrorAction SilentlyContinue
     if ($onPath) { return $onPath.Source }
-    $candidate = Join-Path $MsysClangBin "$Name.exe"
+    $candidate = Join-Path $LlvmMingwBin "$Name.exe"
     if (Test-Path $candidate) { return $candidate }
-    throw "'$Name' not found on PATH or in $MsysClangBin"
+    throw "'$Name' not found on PATH or in $LlvmMingwBin"
 }
 
 function Step([string]$Message) {

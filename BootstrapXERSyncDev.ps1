@@ -1,9 +1,9 @@
 # BootstrapXERSyncDev.ps1 — build the xer_sync_dev tool from this repository (Windows).
 #
-# Default path: MSVC + vcpkg toolchain libraries. When XER_SYNC_DEV_MSYS2_ROOT
-# points at an MSYS2 clang64 root (used by CI), the script instead compiles with
-# clang++ and the already-installed MSYS2 jsoncpp/curl/libarchive toolchain
-# packages. Project libraries are still managed only by xer_sync_dev itself.
+# The bootstrap tool itself is compiled with MSVC; jsoncpp/curl/libarchive
+# for the TOOL ONLY are installed through vcpkg — these are toolchain
+# packages for xer_sync_dev, not project dependencies. Every project
+# library is fetched and built exclusively by xer_sync_dev afterwards.
 #
 # Usage:  powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
 $ErrorActionPreference = "Stop"
@@ -13,43 +13,6 @@ Write-Host "[Bootstrap]: xer_sync_dev toolchain"
 
 $out = Join-Path (Get-Location) "xer_sync_dev.exe"
 $sources = @((Get-ChildItem "tools/xer_sync_dev/*.cc").FullName) + "src/content/archive/archive_manager.cc"
-$msysRoot = $env:XER_SYNC_DEV_MSYS2_ROOT
-if ($msysRoot) {
-    $clang = Join-Path $msysRoot "bin/clang++.exe"
-    if (-not (Test-Path $clang)) {
-        Write-Error "[Error]: XER_SYNC_DEV_MSYS2_ROOT is set but clang++ was not found: $clang"
-    }
-    Write-Host "[Build]: compiling xer_sync_dev with MSYS2 clang++"
-    $env:PATH = (Join-Path $msysRoot "bin") + ";" + $env:PATH
-    $clangArgs = @(
-        "-std=c++2b",
-        "-O2",
-        "-o", $out
-    ) + $sources + @(
-        "-Itools/xer_sync_dev",
-        "-Isrc",
-        "-Isrc/content/archive",
-        "-I" + (Join-Path $msysRoot "include"),
-        "-I" + (Join-Path $msysRoot "include/jsoncpp"),
-        "-L" + (Join-Path $msysRoot "lib"),
-        "-ljsoncpp",
-        "-lcurl",
-        "-larchive",
-        "-pthread"
-    )
-    & $clang @clangArgs
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) {
-        Write-Error "[Error]: MSYS2 xer_sync_dev build failed"
-    }
-
-    Write-Host "[Verify]: selftest"
-    & $out selftest
-    if ($LASTEXITCODE -ne 0) {
-        Write-Error "[Error]: selftest failed"
-    }
-    Write-Host "[Installer]: done -> $out"
-    exit 0
-}
 
 $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
 if (-not (Test-Path $vswhere)) {
@@ -64,7 +27,7 @@ if (-not $vcpkgRoot) { $vcpkgRoot = "C:/vcpkg" }
 $triplet = "x64-windows-static"
 $inc = ""; $lib = ""
 if (Test-Path (Join-Path $vcpkgRoot "vcpkg.exe")) {
-    Write-Host "[Toolchain]: vcpkg install jsoncpp curl libarchive"
+    Write-Host "[Toolchain]: vcpkg install jsoncpp curl libarchive (bootstrap tool only)"
     & (Join-Path $vcpkgRoot "vcpkg.exe") install "jsoncpp:$triplet" "curl:$triplet" "libarchive:$triplet" | Out-Null
     $inc = Join-Path $vcpkgRoot "installed/$triplet/include"
     $lib = Join-Path $vcpkgRoot "installed/$triplet/lib"
