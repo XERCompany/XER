@@ -16,11 +16,17 @@ $sources = @((Get-ChildItem "tools/xer_sync_dev/*.cc").FullName) + "src/content/
 
 $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
 if (-not (Test-Path $vswhere)) {
-    Write-Error "[Error]: Visual Studio not found — install VS 2022 with C++ workload"
+    Write-Error "[Error]: Visual Studio not found — install VS 2022+ with C++ workload"
 }
 $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+if (-not $vsPath) {
+    # Newer runner images (VS2026+) may rename component ids — fall back
+    # to any installation that carries vcvars64.bat.
+    $vsPath = & $vswhere -latest -products * -property installationPath
+}
 if (-not $vsPath) { Write-Error "[Error]: MSVC C++ tools not found" }
 $vcvars = Join-Path $vsPath "VC/Auxiliary/Build/vcvars64.bat"
+if (-not (Test-Path $vcvars)) { Write-Error "[Error]: vcvars64.bat not found at $vcvars" }
 
 $vcpkgRoot = $env:VCPKG_ROOT
 if (-not $vcpkgRoot) { $vcpkgRoot = "C:/vcpkg" }
@@ -42,8 +48,18 @@ $libFlags = ""
 if ($lib) { $libFlags = "/LIBPATH:`"$lib`" jsoncpp.lib libcurl.lib archive.lib" }
 $srcArgs = ($sources | ForEach-Object { "`"$_`"" }) -join " "
 
-cmd /c "`"$vcvars`" && cl /std:c++latest /O2 /EHsc /Fe:`"$out`" $incFlags $srcArgs $libFlags"
-if (-not (Test-Path $out)) { Write-Error "[Error]: build failed" }
+# Compile through a generated batch file: embedding vcvars + quoted flags
+# into one cmd /c line breaks whenever the path carries spaces (cmd only
+# strips outer quotes under narrow conditions, so the first token degrades
+# to an empty "" command).
+$bat = Join-Path $env:TEMP "xer_sync_dev_bootstrap_build.bat"
+@(
+    '@echo off',
+    "call `"$vcvars`" >nul || exit /b 1",
+    "cl /std:c++latest /O2 /EHsc /Fe:`"$out`" $incFlags $srcArgs $libFlags"
+) | Set-Content -Path $bat -Encoding ascii
+& $bat
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) { Write-Error "[Error]: build failed" }
 
 Write-Host "[Verify]: selftest"
 & $out selftest
