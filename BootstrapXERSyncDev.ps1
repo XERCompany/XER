@@ -1,4 +1,4 @@
-# BootstrapXERSyncDev.ps1 — build the xer_sync_dev tool from this repository (Windows).
+﻿# BootstrapXERSyncDev.ps1 — build the xer_sync_dev tool from this repository (Windows).
 #
 # The bootstrap tool itself is compiled with MSVC; jsoncpp/curl/libarchive
 # for the TOOL ONLY are installed through vcpkg — these are toolchain

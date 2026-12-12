@@ -1,4 +1,4 @@
-# Build and package the Windows XER SDK using xer_sync_dev for project deps.
+﻿# Build and package the Windows XER SDK using xer_sync_dev for project deps.
 # Usage: powershell -ExecutionPolicy Bypass -File tools/native/scripts/Build-WindowsSdk.ps1 [-Tag native-v0.1]
 param(
     [string]$Tag = "local"

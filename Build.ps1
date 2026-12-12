@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     One-command build for XER / XER Studio (video_editor) on Windows.
 
