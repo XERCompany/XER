@@ -8,6 +8,25 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 Set-Location $repoRoot
 
+# The windows-xersync preset uses Ninja+MSVC. GitHub runners do not put cl.exe
+# or the Windows SDK environment in PATH globally, so import vcvars64 before
+# invoking xer_sync_dev/CMake child builds.
+$vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+if (Test-Path $vswhere) {
+    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($vsPath) {
+        $vcvars = Join-Path $vsPath "VC/Auxiliary/Build/vcvars64.bat"
+        if (Test-Path $vcvars) {
+            cmd /c "`"$vcvars`" && set" | ForEach-Object {
+                $pair = $_ -split '=', 2
+                if ($pair.Count -eq 2) {
+                    [Environment]::SetEnvironmentVariable($pair[0], $pair[1], "Process")
+                }
+            }
+        }
+    }
+}
+
 $manifest = "third_party/3RD.xersyunc"
 $xsd = Join-Path $repoRoot "xer_sync_dev.exe"
 if (-not (Test-Path $xsd)) {
@@ -29,7 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev cmake-gen failed" }
 if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev --cmake-build-all failed" }
 
 cmake --preset windows-xersync
-cmake --build --preset windows-xersync --target xer XER_AudioCore
+cmake --build --preset windows-xersync --target XER_AudioCore audioconvert audioapplyeffect audioprobe
 
 $stage = Join-Path $repoRoot "out\native-release\windows-sdk"
 $zip = Join-Path $repoRoot "out\native-release\xer-windows-sdk-$Tag.zip"
@@ -40,6 +59,7 @@ New-Item -ItemType Directory -Force -Path `
     (Join-Path $stage "include") | Out-Null
 
 $buildRoot = Join-Path $repoRoot "out\build\windows-xersync"
+Copy-Item $xsd (Join-Path $stage "bin") -ErrorAction SilentlyContinue
 foreach ($binary in @(Get-ChildItem (Join-Path $buildRoot "bin") -File -Include *.dll,*.exe -Recurse -ErrorAction SilentlyContinue)) {
     Copy-Item $binary.FullName (Join-Path $stage "bin")
 }
