@@ -686,7 +686,8 @@
 
             {
             "name": "libsystemd",
-            "url": "https://github.com/systemd/systemd"
+            "url": "https://github.com/systemd/systemd",
+            "platforms": ["linux"]
         },
 
             {
