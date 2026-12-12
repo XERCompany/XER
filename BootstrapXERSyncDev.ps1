@@ -45,7 +45,14 @@ Write-Host "[Build]: compiling xer_sync_dev with MSVC"
 $incFlags = '/I"tools/xer_sync_dev" /I"src" /I"src/content/archive"'
 if ($inc) { $incFlags += " /I`"$inc`"" }
 $libFlags = ""
-if ($lib) { $libFlags = "/link /LIBPATH:`"$lib`" jsoncpp.lib libcurl.lib archive.lib" }
+if ($lib) {
+    # Static triplet: transitive deps (lzma/zstd/zlib/bz2/openssl/...) are not
+    # linked automatically, so pass every .lib vcpkg installed plus the Windows
+    # SDK system libs libarchive/libcurl need. Unused objects are never pulled.
+    $allLibs = (Get-ChildItem (Join-Path $lib "*.lib") | ForEach-Object { $_.Name }) -join " "
+    $sysLibs = "xmllite.lib ole32.lib bcrypt.lib ws2_32.lib crypt32.lib normaliz.lib user32.lib advapi32.lib wldap32.lib secur32.lib iphlpapi.lib"
+    $libFlags = "/link /LIBPATH:`"$lib`" $allLibs $sysLibs"
+}
 $srcArgs = ($sources | ForEach-Object { "`"$_`"" }) -join " "
 
 # Compile through a generated batch file: embedding vcvars + quoted flags
