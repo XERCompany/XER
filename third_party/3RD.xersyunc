@@ -788,18 +788,18 @@
         {
             "package_name": "fftw3",
             "platforms": ["windows"],
-            "url": "https://fftw.org/fftw-3.3.10-dll64.zip",
+            "url": "https://fftw.org/pub/fftw/fftw-3.3.10.tar.gz",
             "mirrors": [
-                "https://ftp.fftw.org/pub/fftw/fftw-3.3.10-dll64.zip"
+                "https://ftp.fftw.org/pub/fftw/fftw-3.3.10.tar.gz"
             ],
             "notes": "prebuilt win64 DLLs + .def files — generate .dll.a implibs with llvm-dlltool; alternative: w64devkit source build"
         },
         {
             "package_name": "ffmpeg-builds",
             "platforms": ["windows"],
-            "url": "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n7.1-latest-win64-gpl-shared-7.1.zip",
+            "url": "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip",
             "mirrors": [
-                "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n8.0-latest-win64-gpl-shared-8.0.zip"
+                "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip"
             ],
             "notes": "P: BtbN win64-gpl-shared (mingw .dll.a implibs) — interim ffmpeg route; pick a build WITHOUT librsvg to drop the whole glib/cairo/pango set. Asset name carries the ffmpeg version — check the latest release page if both URLs miss"
         },

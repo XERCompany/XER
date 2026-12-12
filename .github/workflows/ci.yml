@@ -97,7 +97,11 @@ jobs:
         shell: pwsh
         run: |
           .\xer_sync_dev.exe sync third_party/3RD.xersyunc
-          if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev sync failed" }
+          if ($LASTEXITCODE -ne 0) {
+              Write-Host "[sync]: re-running to surface failed-dep errors in log tail"
+              .\xer_sync_dev.exe sync third_party/3RD.xersyunc
+              throw "xer_sync_dev sync failed"
+          }
 
       - name: Generate cmake patches
         shell: pwsh
