@@ -12,7 +12,10 @@ XER is a high-performance C++/V8 runtime builder with multimedia and GPU acceler
 - **CMake Version**: 3.21+
 - **C++ Standard**: C++23
 - **Primary Build Tool**: CMake with presets
-- **Dependency Management**: vcpkg (C:/vcpkg) with x64-windows-release triplet
+- **Dependency Management**: xer_sync_dev exclusively (manifest
+  `third_party/3RD.xersyunc`) into the shared prefix
+  `third_party/.xersync-build/prefix` — no vcpkg/apt/pacman/MSYS2 for
+  project libraries
 - **V8 Fetching**: Separate XER_FETCH_V8 option for V8 source build
 - **Automatic Dependency Fetching**: Disabled by default (XER_FETCH_DEPENDENCIES=OFF)
 
@@ -138,55 +141,41 @@ cmake --build --preset v8-xer
 
 ## Dependency Management
 
-### Dependency providers (hybrid, per-platform)
-- **Windows**: vcpkg toolchain covers ALL dependencies
-  (`C:/vcpkg`, triplet `x64-windows-release`; CI uses `x64-windows-static`).
-- **Linux / macOS**: system packages (apt / Homebrew) for everything the OS
-  provides, plus a *partial* vcpkg install for ports with no system
-  equivalent (skia, ggml, folly, pthreadpool, fxdiv, fp16, date, pffpt,
-  tinyexr, onnx, onnxruntime, cudnn on Linux).
-- The mapping lives in `cmake/deps/system_deps.cmake` +
-  `cmake/deps/configs/<pkg>/<pkg>Config.cmake` shims that translate vcpkg
-  package/target names (`unofficial-*`, `libuv`, `re2`, `FFTW3f`, `MKL`,
-  `lz4`, `opencl`, `libyuv`, `unofficial-xnnpack`, ...) onto system
-  libraries, so existing `find_package()` calls work unchanged.
-- `cmake/FindFFMPEG.cmake` provides pkg-config based FFmpeg discovery
-  (stock CMake has no FindFFMPEG).
-- Toolchain files: `cmake/platforms/linux-x64.cmake`,
-  `cmake/platforms/macos-arm64.cmake`, `cmake/platforms/macos-x64.cmake`.
-- Partial vcpkg is selected via `-DXER_VCPKG_ROOT=<path>` and
-  `-DXER_VCPKG_TRIPLET=<triplet>` (defaults: `$ENV{VCPKG_ROOT}` and
-  `x64-linux` / `arm64-osx` / `x64-osx`).
-- Presets: `linux-release`, `macos-arm64`, `macos-x64`.
-
-### Currently Used vcpkg Libraries
-- libuv - Async I/O
-- absl - Google Abseil (strings, sync, container)
-- fmt - String formatting
-- jsoncpp - JSON handling
-- re2 - Regular expressions
-- sqlite3 - Database
-- zlib, zstd, brotli - Compression
-- OpenSSL, curl - Networking (optional)
-- FFmpeg, SDL2 - Media (optional)
-- OpenCV - Computer vision (optional)
-- pthreadpool, fxdiv - Parallel processing
-- skia, ggml, folly - UI / AI backends (heavy, vcpkg-only on all OS)
+### Provider: xer_sync_dev only (all platforms)
+- Every project library comes from the manifest `third_party/3RD.xersyunc`
+  via `xer_sync_dev` commands ONLY:
+  - `xer_sync_dev sync third_party/3RD.xersyunc` — clone/fetch all deps
+  - `xer_sync_dev --install "<names>" --manifest third_party/3RD.xersyunc` — selective
+  - `xer_sync_dev cmake-gen third_party/3RD.xersyunc` — regenerate per-dep cmake patches
+  - `xer_sync_dev --cmake-build-all third_party/3RD.xersyunc` — build into the shared prefix
+- NEVER use vcpkg/apt/pacman/MSYS2 for project libraries. The only
+  non-manifest packages allowed are bootstrap toolchain pieces for
+  building `xer_sync_dev` itself (see `BootstrapXERSyncDev.ps1` /
+  `tools/xer_sync_dev/bootstrap_linux.sh`).
+- The Windows toolchain is llvm-mingw, itself a manifest dependency;
+  MSYS2 is fully removed. Do not reintroduce msys2/pacman anywhere.
+- CMake-side resolution: `cmake/deps/xersync_deps.cmake` puts the shared
+  prefix on CMAKE_PREFIX_PATH and includes `cmake/deps/xersync_compat.cmake`,
+  which synthesizes find-package targets (`unofficial-*`, `FFTW3f`, ...) from
+  prefix artifacts. There are no per-package shim trees
+  (`cmake/deps/configs/` is gone) and no system_deps.cmake.
+- `cmake/FindFFMPEG.cmake` still provides FFmpeg discovery.
+- Presets: `windows-xersync` (Windows), `linux-xersync` / platform
+  toolchains under `cmake/platforms/`.
+- Successful dep builds write mirror stamps into `prefix/.stamps/<dep>.ok`;
+  CI caches only the prefix, so incremental resume survives across runs.
 
 ### Adding New Dependencies
-1. Windows: `vcpkg install <package>:x64-windows-release`, add to the CI
-   package list in `.github/workflows/build.yml`.
-2. Linux/macOS: prefer the OS package (apt `-dev` / brew formula); only add
-   a vcpkg port to the "heavy" list if no system package exists.
-3. If the package is only consumed via `find_package(<name>)`, add a shim
-   under `cmake/deps/configs/<name>/<name>Config.cmake` mapping it to the
-   system library (see existing shims for the pattern).
-4. Add find_package() to CMakeLists.txt if not already present.
-5. Link target with appropriate library; update documentation; test.
+1. Add the dep to `third_party/3RD.xersyunc` (git url or binary tarball;
+   `platforms` filter when OS-specific).
+2. `xer_sync_dev sync` + `cmake-gen` + `--cmake-build-all` — if the
+   generated patch cannot build it (unusual layout), extend the analyzer
+   or deps-config in `tools/xer_sync_dev/`, not the project CMake.
+3. Add find_package() to CMakeLists.txt if not already present.
+4. Link target with the library; update documentation; test.
 
 ### Version Pinning
-- vcpkg handles versioning via manifest or latest stable
-- Document tested versions in VCPKG_INTEGRATION.md
+- Versions pin through manifest refs/urls in `third_party/3RD.xersyunc`
 - Test updates thoroughly before integration
 
 ## Documentation
@@ -206,25 +195,22 @@ cmake --build --preset v8-xer
 ## Platform-Specific Notes
 
 ### Windows
-- MSVC compiler required
-- Git Bash/MSYS2 for some dependencies
+- llvm-mingw toolchain (clang/lld, libc++, UCRT) — fetched by xer_sync_dev;
+  MSVC only for bootstrapping the xer_sync_dev binary itself
+- No MSYS2 anywhere — do not reintroduce it
 - FFmpeg may need special handling
 - Use proper path separators
 
 ### Linux
 - GCC or Clang supported (preset `linux-release`, toolchain
   `cmake/platforms/linux-x64.cmake`)
-- Dependencies: `apt` packages (see the apt install step in
-  `.github/workflows/build.yml`) + partial vcpkg for heavy ports
-- pkg-config for detection; shims in `cmake/deps/configs/` map vcpkg names
-- cuDNN via vcpkg requires BOTH a CUDA toolkit AND system cuDNN on Linux:
-  `cuda-toolkit-12-6` + `libcudnn9-dev-cuda-12`/`libcudnn9-cuda-12` from the
-  NVIDIA apt repo — GPU not needed, only nvcc + headers/libs to build
-  (the vcpkg `cudnn` port is a system-cuDNN finder on Linux)
+- Dependencies: xer_sync_dev manifest only (build-essential/ninja/nasm
+  etc. are toolchain packages for the host, not project libraries)
+- pkg-config for detection; the shared prefix chain provides .pc files
 
 ### macOS
 - Clang supported (presets `macos-arm64` / `macos-x64`)
-- Dependencies: Homebrew + partial vcpkg (`arm64-osx` / `x64-osx`)
+- Dependencies: xer_sync_dev manifest only
 - No CUDA/cuDNN on macOS — those paths stay disabled
 - Xcode command line tools
 - macOS-specific frameworks
