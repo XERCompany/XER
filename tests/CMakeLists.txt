@@ -56,6 +56,12 @@ target_include_directories(XER_Media_Smoke PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(XER_Media_Smoke PRIVATE cxx_std_23)
 add_test(NAME XER_Media_Smoke COMMAND XER_Media_Smoke)
 
+add_executable(XER_AudioSpatialPcm_Smoke audio_spatial_pcm_smoke.cc)
+target_link_libraries(XER_AudioSpatialPcm_Smoke PRIVATE XER_AudioCore)
+target_include_directories(XER_AudioSpatialPcm_Smoke PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_compile_features(XER_AudioSpatialPcm_Smoke PRIVATE cxx_std_23)
+add_test(NAME XER_AudioSpatialPcm_Smoke COMMAND XER_AudioSpatialPcm_Smoke)
+
 # Dawn's D3D12 backend loads d3dcompiler_47.dll / dxcompiler.dll /
 # dxil.dll through its runtime search paths (module dir, exe dir).
 # Ship the Windows SDK copies next to the exe.

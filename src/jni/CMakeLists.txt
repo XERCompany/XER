@@ -16,6 +16,8 @@ add_library(xer_android_sdk STATIC
     xer_effect_chain.cc
     xer_audio_analyzer.cc
     xer_fx_lab.cc
+    xer_spatial_audio.cc
+    xer_voice_transform.cc
     xer_audio_player.cc
 )
 

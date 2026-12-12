@@ -7,6 +7,8 @@
 #include "xer_audio_file.h"
 #include "xer_audio_player.h"
 #include "xer_fx_lab.h"
+#include "xer_spatial_audio.h"
+#include "xer_voice_transform.h"
 
 namespace {
 
@@ -115,4 +117,38 @@ Java_com_xer_native_sdk_XerAudioNative_playerSetEffectParameter(
         JNIEnv* env, jclass, jstring effect, jstring parameter, jfloat value) {
     return Player().SetEffectParameter(ToStdString(env, effect), ToStdString(env, parameter), value)
         ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_native_sdk_XerAudioNative_spatialRender(
+        JNIEnv* env, jclass, jstring input_path, jstring output_path,
+        jfloat azimuth, jfloat elevation, jfloat distance, jstring mode) {
+    std::string error;
+    if (!XER::AndroidAudio::ApplySpatialPanoramaToFile(
+            ToStdString(env, input_path), ToStdString(env, output_path),
+            azimuth, elevation, distance, ToStdString(env, mode), &error)) {
+        return ToJString(env, error);
+    }
+    return ToJString(env, "");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_native_sdk_XerAudioNative_supportedSpatialModes(JNIEnv* env, jclass) {
+    return ToJString(env, XER::AndroidAudio::SupportedSpatialModes());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_native_sdk_XerAudioNative_voiceTransform(
+        JNIEnv* env, jclass, jstring input_path, jstring output_path, jstring preset) {
+    std::string error;
+    if (!XER::AndroidAudio::ApplyVoiceTransformToFile(
+            ToStdString(env, input_path), ToStdString(env, output_path), ToStdString(env, preset), &error)) {
+        return ToJString(env, error);
+    }
+    return ToJString(env, "");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_native_sdk_XerAudioNative_supportedVoicePresets(JNIEnv* env, jclass) {
+    return ToJString(env, XER::AndroidAudio::SupportedVoicePresets());
 }

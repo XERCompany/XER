@@ -10,6 +10,17 @@ object XerAudioNative {
     external fun convert(inputPath: String, outputPath: String): String
     external fun applyFx(inputPath: String, outputPath: String, chainSpec: String): String
     external fun supportedEffects(): String
+    external fun spatialRender(
+        inputPath: String,
+        outputPath: String,
+        azimuth: Float,
+        elevation: Float,
+        distance: Float,
+        mode: String
+    ): String
+    external fun supportedSpatialModes(): String
+    external fun voiceTransform(inputPath: String, outputPath: String, preset: String): String
+    external fun supportedVoicePresets(): String
 
     external fun playerLoad(path: String): String
     external fun playerStart(): String

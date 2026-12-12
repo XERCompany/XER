@@ -7,12 +7,16 @@
 #include <vector>
 
 #include "audio/effects_rack/fx_dynamics_compressor.h"
+#include "audio/effects_rack/fx_dynamics_expander.h"
+#include "audio/effects_rack/fx_dynamics_gate.h"
+#include "audio/effects_rack/fx_distortion_bitcrush.h"
 #include "audio/effects_rack/fx_distortion_tube.h"
 #include "audio/effects_rack/fx_eq_graphic.h"
 #include "audio/effects_rack/fx_eq_parametric.h"
 #include "audio/effects_rack/fx_mod_chorus.h"
 #include "audio/effects_rack/fx_mod_extra.h"
 #include "audio/effects_rack/fx_mod_flanger.h"
+#include "audio/effects_rack/fx_mod_phaser.h"
 #include "audio/effects_rack/fx_pitch_auto_tune_correct.h"
 #include "audio/effects_rack/fx_reverb_algorithmic.h"
 
@@ -49,6 +53,10 @@ private:
         XER::Audio::FX::ModTremolo tremolo;
         XER::Audio::FX::ReverbAlgorithmic reverb;
         XER::Audio::FX::DistortionTube distortion;
+        XER::Audio::FX::DistortionBitcrush bitcrush;
+        XER::Audio::FX::DynamicsGate gate;
+        XER::Audio::FX::DynamicsExpander expander;
+        XER::Audio::FX::ModPhaser phaser;
         XER::Audio::FX::GraphicEQ graphic_eq;
         XER::Audio::FX::ParametricEQ parametric_eq;
         XER::Audio::FX::AutoTuneCorrectPitch auto_tune;
@@ -60,6 +68,10 @@ private:
         bool tremolo_enabled = false;
         bool reverb_enabled = false;
         bool distortion_enabled = false;
+        bool bitcrush_enabled = false;
+        bool gate_enabled = false;
+        bool expander_enabled = false;
+        bool phaser_enabled = false;
         bool graphic_eq_enabled = false;
         bool parametric_eq_enabled = false;
         bool auto_tune_enabled = false;

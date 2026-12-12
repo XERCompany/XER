@@ -25,15 +25,27 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_pitch_shifter_granular.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_compressor.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_limiter.cc
+    ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_gate.cc
+    ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_expander.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_mod_chorus.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_mod_flanger.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_mod_extra.cc
+    ${XER_ROOT}/src/audio/effects_rack/fx_mod_phaser.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_reverb_algorithmic.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_distortion_tube.cc
+    ${XER_ROOT}/src/audio/effects_rack/fx_distortion_bitcrush.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_eq_graphic.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_eq_parametric.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_pitch_auto_tune_correct.cc
+    ${XER_ROOT}/src/audio/effects_rack/fx_voice_transformer.cc
+    ${XER_ROOT}/src/audio/spatial_panorama/spatial_panorama_types.cc
+    ${XER_ROOT}/src/audio/spatial_panorama/spatial_depth_map.cc
+    ${XER_ROOT}/src/audio/spatial_panorama/spatial_hrtf_model.cc
+    ${XER_ROOT}/src/audio/spatial_panorama/spatial_binaural_panner.cc
+    ${XER_ROOT}/src/audio/spatial_panorama/spatial_panorama_renderer.cc
+    ${XER_ROOT}/src/audio/spatial_panorama/fx_spatial_panorama.cc
     ${XER_ROOT}/src/audio/file_io_codecs/codec_wav_pcm.cc
+    ${XER_ROOT}/src/audio/file_io_codecs/pcm_format.cc
 )
 
 set(XER_ANDROID_HAVE_ABSL OFF)

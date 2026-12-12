@@ -72,6 +72,18 @@ bool XerEffectChain::MonoChain::Prepare(float sample_rate) {
 
     distortion.SetDrive(2.0f);
     distortion.SetOutputGain(0.8f);
+    bitcrush.SetBitDepth(10);
+    bitcrush.SetDownsampleFactor(2);
+    gate.SetThresholdDb(-46.0f);
+    gate.SetHoldSamples(static_cast<size_t>(sample_rate * 0.025f));
+    expander.SetThresholdDb(-42.0f);
+    expander.SetRatio(1.8f);
+    expander.SetRangeDb(18.0f);
+    if (!phaser.Initialize(sample_rate, 4)) return false;
+    phaser.SetRateHz(0.45f);
+    phaser.SetDepth(0.62f);
+    phaser.SetFeedback(0.25f);
+    phaser.SetMix(0.5f);
 
     static const std::vector<float> kGraphicBands = {
         31.0f, 62.0f, 125.0f, 250.0f, 500.0f,
@@ -115,10 +127,14 @@ bool XerEffectChain::MonoChain::Process(const float* input, size_t frames, float
     // pitch/dynamics, modulation, then time-based effects.
     if (graphic_eq_enabled && !run(graphic_eq)) return false;
     if (parametric_eq_enabled && !run(parametric_eq)) return false;
+    if (bitcrush_enabled && !run(bitcrush)) return false;
     if (distortion_enabled && !run(distortion)) return false;
     if (auto_tune_enabled && !run(auto_tune)) return false;
+    if (gate_enabled && !run(gate)) return false;
+    if (expander_enabled && !run(expander)) return false;
     if (compressor_enabled && !run(compressor)) return false;
     if (tremolo_enabled && !run(tremolo)) return false;
+    if (phaser_enabled && !run(phaser)) return false;
     if (chorus_enabled && !run(chorus)) return false;
     if (flanger_enabled && !run(flanger)) return false;
     if (reverb_enabled && !run(reverb)) return false;
@@ -135,7 +151,8 @@ bool XerEffectChain::MonoChain::Process(const float* input, size_t frames, float
 std::vector<std::string> XerEffectChain::SupportedEffects() {
     return {
         "compressor", "chorus", "flanger", "tremolo", "reverb",
-        "distortion", "graphic_eq", "parametric_eq", "autotune"
+        "distortion", "bitcrush", "gate", "expander", "phaser",
+        "graphic_eq", "parametric_eq", "autotune"
     };
 }
 
@@ -147,6 +164,10 @@ std::string XerEffectChain::CanonicalEffectName(std::string name) {
     if (normalized == "modtremolo") return "tremolo";
     if (normalized == "reverbalgorithmic") return "reverb";
     if (normalized == "tube" || normalized == "distortiontube") return "distortion";
+    if (normalized == "bitcrusher" || normalized == "distortionbitcrush") return "bitcrush";
+    if (normalized == "noisegate" || normalized == "dynamicsgate") return "gate";
+    if (normalized == "dynamicsexpander") return "expander";
+    if (normalized == "modphaser") return "phaser";
     if (normalized == "eq" || normalized == "graphiceq" || normalized == "eqgraphic") return "graphic_eq";
     if (normalized == "parametriceq" || normalized == "eqparametric") return "parametric_eq";
     if (normalized == "pitch" || normalized == "autotunecorrectpitch" || normalized == "correctpitch") return "autotune";
@@ -225,6 +246,10 @@ bool XerEffectChain::ApplyToAll(const std::string& effect_name, bool enabled) {
         else if (canonical == "tremolo") chain.tremolo_enabled = enabled;
         else if (canonical == "reverb") chain.reverb_enabled = enabled;
         else if (canonical == "distortion") chain.distortion_enabled = enabled;
+        else if (canonical == "bitcrush") chain.bitcrush_enabled = enabled;
+        else if (canonical == "gate") chain.gate_enabled = enabled;
+        else if (canonical == "expander") chain.expander_enabled = enabled;
+        else if (canonical == "phaser") chain.phaser_enabled = enabled;
         else if (canonical == "graphic_eq") chain.graphic_eq_enabled = enabled;
         else if (canonical == "parametric_eq") chain.parametric_eq_enabled = enabled;
         else if (canonical == "autotune") chain.auto_tune_enabled = enabled;
@@ -252,6 +277,10 @@ bool XerEffectChain::IsEffectEnabled(const std::string& effect_name) const {
     if (canonical == "tremolo") return chain.tremolo_enabled;
     if (canonical == "reverb") return chain.reverb_enabled;
     if (canonical == "distortion") return chain.distortion_enabled;
+    if (canonical == "bitcrush") return chain.bitcrush_enabled;
+    if (canonical == "gate") return chain.gate_enabled;
+    if (canonical == "expander") return chain.expander_enabled;
+    if (canonical == "phaser") return chain.phaser_enabled;
     if (canonical == "graphic_eq") return chain.graphic_eq_enabled;
     if (canonical == "parametric_eq") return chain.parametric_eq_enabled;
     if (canonical == "autotune") return chain.auto_tune_enabled;
@@ -303,6 +332,33 @@ bool XerEffectChain::ApplyParameter(MonoChain& chain, const std::string& effect_
     if (effect == "distortion") {
         if (parameter == "drive") chain.distortion.SetDrive(value);
         else if (parameter == "gain" || parameter == "outputgain") chain.distortion.SetOutputGain(value);
+        else return false;
+        return true;
+    }
+    if (effect == "bitcrush") {
+        if (parameter == "bits" || parameter == "bitdepth") chain.bitcrush.SetBitDepth(static_cast<int>(value));
+        else if (parameter == "downsample" || parameter == "downsamplefactor") chain.bitcrush.SetDownsampleFactor(static_cast<int>(value));
+        else return false;
+        return true;
+    }
+    if (effect == "gate") {
+        if (parameter == "threshold" || parameter == "thresholddb") chain.gate.SetThresholdDb(value);
+        else if (parameter == "hold" || parameter == "holdsamples") chain.gate.SetHoldSamples(static_cast<size_t>(std::max(0.0f, value)));
+        else return false;
+        return true;
+    }
+    if (effect == "expander") {
+        if (parameter == "threshold" || parameter == "thresholddb") chain.expander.SetThresholdDb(value);
+        else if (parameter == "ratio") chain.expander.SetRatio(value);
+        else if (parameter == "range" || parameter == "rangedb") chain.expander.SetRangeDb(value);
+        else return false;
+        return true;
+    }
+    if (effect == "phaser") {
+        if (parameter == "rate" || parameter == "ratehz") chain.phaser.SetRateHz(value);
+        else if (parameter == "depth") chain.phaser.SetDepth(ClampFloat(value, 0.0f, 1.0f));
+        else if (parameter == "feedback") chain.phaser.SetFeedback(ClampFloat(value, 0.0f, 0.95f));
+        else if (parameter == "mix") chain.phaser.SetMix(ClampFloat(value, 0.0f, 1.0f));
         else return false;
         return true;
     }
