@@ -821,13 +821,17 @@ int CmdSync(const Manifest& m, const Options& o) {
     }
 
     int errors = 0;
+    std::vector<std::string> failed_names;
     for (const auto& d : m.deps) {
         if (!DepSelected(o, d)) continue;
         const SyncOutcome r =
             d.kind == DepKind::kGit ? SyncGitDep(m, d, o, &state)
                                     : SyncBinaryDep(m, d, o, &state);
         std::printf("%-14s %s\n", d.name.c_str(), r.status.c_str());
-        if (r.hard_error) ++errors;
+        if (r.hard_error) {
+            ++errors;
+            failed_names.push_back(d.name + " (" + r.status + ")");
+        }
     }
 
     if (!o.check_only) {
@@ -835,6 +839,9 @@ int CmdSync(const Manifest& m, const Options& o) {
         if (!state.Save(&werr)) {
             std::cerr << "warning: " << werr << "\n";
         }
+    }
+    for (const auto& f : failed_names) {
+        std::printf("  sync error: %s\n", f.c_str());
     }
     std::printf("%s sync %s: %d dep(s), %d error(s)\n",
                 o.check_only ? "[check-only]" : "", "done",
