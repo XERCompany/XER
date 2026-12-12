@@ -109,41 +109,10 @@ foreach(config IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
     set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_${config_upper} "${CMAKE_BINARY_DIR}/lib")
 endforeach()
 
-# Dependency provider selection.
-#
-#   * XER_USE_SYSTEM_DEPS=ON → cmake/deps/system_deps.cmake resolves deps
-#     from OS packages: apt/brew on Linux/macOS (default ON there) and the
-#     MSYS2 clang64 .pc/shim configs on Windows (opt-in via the
-#     windows-clang-msys2 preset).
-#   * Otherwise on Windows → the vcpkg toolchain below, unchanged. This
-#     keeps the default/v8/v8-xer presets byte-identical: they never set
-#     XER_USE_SYSTEM_DEPS, so the option stays OFF and the vcpkg branch
-#     runs exactly as before.
-if(WIN32)
-    option(XER_USE_SYSTEM_DEPS
-        "Resolve dependencies from MSYS2/system packages instead of vcpkg" OFF)
-else()
-    option(XER_USE_SYSTEM_DEPS
-        "Resolve dependencies from OS packages (apt/brew) + partial vcpkg" ON)
-endif()
-
-if(XER_USE_SYSTEM_DEPS)
-    include(cmake/deps/system_deps.cmake)
-elseif(WIN32)
-    # vcpkg integration (Windows default — covers every dependency).
-    if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-        set(CMAKE_TOOLCHAIN_FILE "$ENV{VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE STRING "Vcpkg toolchain file")
-    endif()
-
-    if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
-        set(CMAKE_TOOLCHAIN_FILE "C:/vcpkg/scripts/buildsystems/vcpkg.cmake" CACHE STRING "Vcpkg toolchain file")
-    endif()
-
-    # Set vcpkg triplet to x64-windows-release
-    set(VCPKG_TARGET_TRIPLET "x64-windows-release" CACHE STRING "Vcpkg target triplet")
-    set(VCPKG_MANIFEST_MODE OFF CACHE BOOL "Use preinstalled vcpkg packages")
-    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL" CACHE STRING "MSVC runtime")
-endif()
+# Dependency provider: XERSyncDev is the only project-library provider.
+# The selected platform toolchain (compiler/linker) is independent; every
+# library consumed below must come from third_party/.xersync-build/prefix.
+include(cmake/deps/xersync_deps.cmake)
 
 # Feature toggles (previously implicit -D cache vars; declared so they show
 # up in CMake GUIs and presets can override them cleanly).
@@ -178,9 +147,8 @@ include(cmake/YaDll.cmake)
 # (bin/, import libs in lib/) instead of ~170 MB into every exe.
 option(XER_YA_DLLS "Pack static .a deps into shared YA.*.dll" ${MINGW})
 
-# Vendored static assimp (built from source into third_party/assimp —
-# MSYS2 ships only libassimp.dll.a). Prepend so CONFIG-mode
-# find_package(assimp) picks it over the MSYS2 shared build — but only
+# Vendored static assimp (built from source into third_party/assimp).
+# Prepend so CONFIG-mode find_package(assimp) picks it — but only
 # when the vendored archive is actually present: lib/cmake can be
 # committed without lib/libassimp.a, and prepending then makes
 # assimpTargets.cmake fail on the missing file instead of falling
@@ -221,12 +189,9 @@ find_package(libuv CONFIG REQUIRED)
 find_package(absl CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
 find_package(jsoncpp CONFIG REQUIRED)
-# MSYS2/MinGW static linking: prefer the static jsoncpp archive and the
-# static clang runtime so produced executables run without MSYS2 DLLs
-# (libc++.dll, libunwind, libwinpthread, libjsoncpp-*.dll). Other
-# heavy deps (skia, FFmpeg) stay dynamic — no .a is provided for them.
-# XER_JsonCpp picks static when available and falls back to the shared
-# import elsewhere (vcpkg, system packages).
+# Prefer the static jsoncpp archive when the XERSyncDev prefix exports one;
+# the shared upstream target remains the fallback. The static compile define
+# belongs to this consumer target instead of a global toolchain-wide define.
 if(TARGET jsoncpp_static)
     add_library(XER_JsonCpp INTERFACE)
     target_link_libraries(XER_JsonCpp INTERFACE jsoncpp_static)
@@ -236,12 +201,11 @@ else()
     target_link_libraries(XER_JsonCpp INTERFACE jsoncpp_lib)
 endif()
 
-# Static MSYS2 runtime for all executables (libc++/abi/unwind/
-# winpthread + libxml2/iconv/z so statically-retargeted deps resolve).
-# Kept narrow (not global -static) because some msys2 packages ship
-# only .dll.a (skia); everything listed has a .a in clang64/lib.
-# Set globally (before subdirectory targets are created) — a
-# per-target list would keep missing tools like ztzmake.
+# Static llvm-mingw runtime for all executables (libc++/abi/unwind/
+# winpthread). Kept narrow (not global -static) because a small number of
+# binary dependencies intentionally remain shared. Set globally before
+# subdirectory targets are created so tools and application targets use the
+# same runtime policy.
 if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     # -lxml2 static only when libxml2 is NOT served by YA.LibXml2.dll —
     # the early archive would shadow the import lib and keep embedding
@@ -260,16 +224,14 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     # libabsl_symbolize.a calls on Windows.
     string(APPEND _xer_rt_static " -lws2_32 -lcrypt32 -lsecur32 -lncrypt -lwldap32 -ldbghelp")
     string(APPEND CMAKE_EXE_LINKER_FLAGS " ${_xer_rt_static}")
-    # YA.* modules get the same static runtime — an exe only stays
-    # MSYS2-DLL-free when its YA dependencies are too. Third-party .a
-    # archives are repointed per-target by xer_retarget_imported_to_static
-    # (global -l injection would drag unused archives into every module).
+    # YA.* modules get the same static runtime so executables do not depend
+    # on toolchain runtime DLLs through a module boundary.
     string(APPEND CMAKE_SHARED_LINKER_FLAGS " ${_xer_rt_static}")
 endif()
 
 # Kept for call sites that already use it — flags now come from
 # CMAKE_EXE_LINKER_FLAGS, so this is a no-op.
-function(xer_link_msys2_static tgt)
+function(xer_link_xersync_static tgt)
 endfunction()
 
 # Several *_cef_deploy custom targets copy the same CEF Release/
@@ -277,100 +239,6 @@ endfunction()
 # locks ("Error copying directory: Permission denied"). Serialize
 # them through a size-1 job pool.
 set_property(GLOBAL PROPERTY JOB_POOLS xer_cef_deploy=1)
-
-# Retargets msys2 SHARED IMPORTED targets matching a namespace regex
-# onto their static .a archives (libfoo.dll.a -> libfoo.a) so
-# executables do not drag MSYS2 DLLs around. Neither absl nor libxml2
-# uses declspec(dllimport), so the switch is ABI-safe; transitive
-# static deps (-liconv -lz for libxml2) ride in
-# xer_link_msys2_static's -Bstatic list. Call in the same directory
-# scope where the package was found (imported targets are
-# directory-scoped).
-function(xer_retarget_imported_to_static namespace_regex)
-    if(NOT MINGW)
-        return()
-    endif()
-    get_property(_xer_imported DIRECTORY PROPERTY IMPORTED_TARGETS)
-    foreach(_t IN LISTS _xer_imported)
-        if(NOT _t MATCHES "${namespace_regex}")
-            continue()
-        endif()
-        # Repoint INTERFACE_LINK_LIBRARIES first — interface-only
-        # targets (PkgConfig::*, module shims) have no implib at all;
-        # bare names ("curl"), "-lfoo" flags and full .dll.a paths
-        # become absolute .a paths so pkg-config dep chains (curl's
-        # nghttp2/idn2/psl, fftw3f, mupdf) resolve statically.
-        get_property(_iface_libs TARGET ${_t}
-                     PROPERTY INTERFACE_LINK_LIBRARIES)
-        if(_iface_libs)
-            set(_new_libs "")
-            set(_changed OFF)
-            foreach(_lib IN LISTS _iface_libs)
-                set(_cand "")
-                if(_lib MATCHES "\\.dll\\.a$")
-                    string(REGEX REPLACE "\\.dll\\.a$" ".a"
-                           _cand "${_lib}")
-                elseif(_lib MATCHES "^-l(.+)$")
-                    set(_cand
-                        "${_xer_static_lib_dir}/lib${CMAKE_MATCH_1}.a")
-                elseif(_lib MATCHES "^[A-Za-z0-9_.+-]+$" AND
-                       NOT _lib MATCHES "${_xer_static_lib_skip}")
-                    set(_cand "${_xer_static_lib_dir}/lib${_lib}.a")
-                endif()
-                if(_cand AND EXISTS "${_cand}")
-                    list(APPEND _new_libs "${_cand}")
-                    set(_changed ON)
-                else()
-                    list(APPEND _new_libs "${_lib}")
-                endif()
-            endforeach()
-            if(_changed)
-                set_property(TARGET ${_t}
-                    PROPERTY INTERFACE_LINK_LIBRARIES "${_new_libs}")
-            endif()
-        endif()
-
-        get_property(_implib TARGET ${_t}
-                     PROPERTY IMPORTED_IMPLIB_RELEASE)
-        if(NOT _implib)
-            get_property(_implib TARGET ${_t}
-                         PROPERTY IMPORTED_IMPLIB)
-        endif()
-        if(NOT _implib)
-            # Some packages (libxml2) mark the .dll.a as LOCATION only.
-            get_property(_implib TARGET ${_t}
-                         PROPERTY IMPORTED_LOCATION_RELEASE)
-        endif()
-        if(NOT _implib)
-            get_property(_implib TARGET ${_t}
-                         PROPERTY IMPORTED_LOCATION)
-        endif()
-        if(NOT _implib)
-            continue()
-        endif()
-        get_filename_component(_dir "${_implib}" DIRECTORY)
-        get_filename_component(_fname "${_implib}" NAME)
-        string(REGEX REPLACE "\\.dll\\.a$" ".a" _fname "${_fname}")
-        set(_static_lib "${_dir}/${_fname}")
-        if(EXISTS "${_static_lib}")
-            set_property(TARGET ${_t}
-                PROPERTY IMPORTED_LOCATION_RELEASE "${_static_lib}")
-            set_property(TARGET ${_t}
-                PROPERTY IMPORTED_LOCATION "${_static_lib}")
-            set_property(TARGET ${_t}
-                PROPERTY IMPORTED_IMPLIB_RELEASE "${_static_lib}")
-            set_property(TARGET ${_t}
-                PROPERTY IMPORTED_IMPLIB "${_static_lib}")
-        endif()
-    endforeach()
-endfunction()
-
-# Search dir + skip-list used by the interface-rewrite above.
-get_filename_component(_xer_cc_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
-get_filename_component(_xer_static_lib_dir "${_xer_cc_dir}/../lib"
-                       ABSOLUTE)
-set(_xer_static_lib_skip
-    "^(ws2_32|wldap32|advapi32|user32|gdi32|gdiplus|ole32|oleaut32|uuid|shell32|comdlg32|winspool|dbghelp|psapi|userenv|winmm|iphlpapi|dnsapi|synchronization|rpcrt4|crypt32|secur32|bcrypt|ncrypt|kernel32|ntdll|msvcrt|msimg32|avicap32|dwrite|setupapi|version|cfgmgr32|avrt|powrprof|normaliz|comctl32|shlwapi|wlanapi|winhttp|bthprops|onecore|comsuppw|vulkan-1|mf|mfplat|mfreadwrite|mfuuid|dxva2|dxgi|d3d9|d3d11|d3d12|d3dcompiler|strmiids|evr|amstrmid|quartz)$")
 
 # Repoints imported targets matching a namespace regex at the import
 # library of a YA.* wrapper DLL (bin/YA.<name>.dll) so the archive code
@@ -402,33 +270,6 @@ function(xer_retarget_imported_to_ya_dll namespace_regex ya_target)
     endforeach()
 endfunction()
 
-xer_retarget_imported_to_static("^absl::")
-# Catch-all: repoint every imported target whose import lib has a .a
-# sibling (ICU/CURL/OpenSSL/sqlite3/zstd/brotli/FFTW3f/...). Libs that
-# ship only .dll.a (skia, ggml, whisper, shaderc_shared, vulkan-1)
-# keep their import lib automatically — the EXISTS check skips them.
-xer_retarget_imported_to_static("^")
-
-if(MINGW)
-    # Defines required by the static variants' public headers — without
-    # them the headers still mark symbols dllimport and the .a fails to
-    # resolve (__imp_* references).
-    add_compile_definitions(
-        CURL_STATICLIB
-        U_STATIC_IMPLEMENTATION
-        LZMA_API_STATIC
-        ARCHIVE_STATIC
-        JSONCPP_STATIC_DEFINE)
-
-    # find_package results in subdirectories get the same .dll.a -> .a
-    # repointing. The macro executes in the calling directory scope, so
-    # each subdir's DIRECTORY IMPORTED_TARGETS property is the right
-    # one; find_dependency calls inside config files are covered too.
-    macro(find_package)
-        _find_package(${ARGV})
-        xer_retarget_imported_to_static("^")
-    endmacro()
-endif()
 find_package(re2 CONFIG REQUIRED)
 find_package(unofficial-sqlite3 CONFIG REQUIRED) 
 find_package(zstd CONFIG REQUIRED)
@@ -442,16 +283,10 @@ find_package(Eigen3 CONFIG REQUIRED)
 find_package(range-v3 CONFIG REQUIRED)
 find_package(mimalloc CONFIG REQUIRED)
 find_package(ggml CONFIG REQUIRED)
-find_package(folly CONFIG REQUIRED)
-# Intel MKL: required where available (vcpkg on Windows, apt intel-mkl on
-# Linux); absent on macOS where MKL has no arm64 build and on MinGW/MSYS2
-# where no system package exists — all MKL code paths are gated on the
-# ENGINE_HAS_MKL define / MKL::MKL target.
-if(APPLE OR MINGW)
-    find_package(MKL CONFIG QUIET)
-else()
-    find_package(MKL CONFIG REQUIRED)
-endif()
+find_package(folly CONFIG QUIET)
+# Intel MKL is optional and consumed only when XERSyncDev provides it — all
+# MKL code paths are gated on ENGINE_HAS_MKL / MKL::MKL.
+find_package(MKL CONFIG QUIET)
 if(TARGET MKL::MKL)
     # Intel MKL available project-wide (e.g. ENGINE_HAS_MKL gates the DFTI
     # backend in FFTEngine and other MKL-accelerated DSP paths).
@@ -460,28 +295,6 @@ endif()
 find_package(Boost CONFIG REQUIRED)
 find_package(cereal CONFIG REQUIRED)
 find_package(FFTW3f CONFIG REQUIRED)
-
-# Static libcurl.a does not carry its own dep chain — the msys2
-# CURL::libcurl target has no INTERFACE libs. Append the full static
-# stack so consumers link it in one place.
-if(MINGW AND TARGET CURL::libcurl)
-    set(_xer_curl_deps "")
-    foreach(_d IN ITEMS nghttp2 nghttp3 ngtcp2 ngtcp2_crypto_ossl
-             ssl crypto zstd brotlidec brotlienc brotlicommon
-             idn2 psl ssh2 unistring iconv z)
-        set(_c "${_xer_static_lib_dir}/lib${_d}.a")
-        if(EXISTS "${_c}")
-            list(APPEND _xer_curl_deps "${_c}")
-        endif()
-    endforeach()
-    set_property(TARGET CURL::libcurl
-        APPEND PROPERTY INTERFACE_LINK_LIBRARIES ${_xer_curl_deps})
-endif()
-# Static OpenSSL: ssl needs crypto.
-if(MINGW AND TARGET OpenSSL::SSL AND TARGET OpenSSL::Crypto)
-    set_property(TARGET OpenSSL::SSL
-        APPEND PROPERTY INTERFACE_LINK_LIBRARIES OpenSSL::Crypto)
-endif()
 
 # VST3 SDK (vcpkg copy when installed, otherwise fetched + built from source;
 # see cmake/vst3sdk.cmake — portable across Windows/Linux/macOS).
@@ -631,7 +444,7 @@ add_custom_command(TARGET XERVac POST_BUILD
 
 # Delay-load for .dll.a-only heavy deps — every exe/tool defined below
 # starts without them on PATH (they load lazily on first use):
-#   libopencv_* (OpenCV; MSYS2 ships shared-only builds)
+#   libopencv_* (OpenCV shared-only builds)
 # libskia.dll is intentionally NOT here: its implib exports data
 # symbols (dllimport'd vtables) which delay-load cannot handle.
 if(MINGW)
@@ -955,7 +768,7 @@ add_subdirectory(tools/pe_deps)
 
 # xer_sync_dev — .xersync dependency-manifest dev utility
 # (third_party/3RD.xersyunc): status / sync / cmake-gen / verify /
-# auto / selftest. Uses libclang (MSYS2 clang64 llvm+clang packages)
+# auto / selftest. Uses libclang (llvm-mingw LLVM/Clang packages)
 # for the cmake-gen include graph when available, XER_Archive for
 # tarball extraction, CURL::libcurl for streaming downloads and the
 # git CLI for clone/fetch. After tools/pe_deps so
@@ -988,7 +801,7 @@ if(WIN32)
 endif()
 
 # libclang (C API, clang-c/Index.h) powers the cmake-gen include
-# graph. MSYS2 clang64 ships the llvm+clang dev packages; without
+# graph. llvm-mingw ships the llvm+clang dev packages; without
 # them the tool still builds — analysis falls back to the textual
 # #include scan (see tools/xer_sync_dev/analyzer.cc).
 find_package(Clang CONFIG QUIET)
@@ -1117,15 +930,15 @@ if(WIN32)
 endif()
  
 
-# Static MSYS2 runtime for all produced executables (libc++/abi/unwind/
-# winpthread + static jsoncpp) — see xer_link_msys2_static above.
+# Static llvm-mingw runtime for all produced executables (libc++/abi/unwind/
+# winpthread + static jsoncpp) — see xer_link_xersync_static above.
 foreach(_t EngineScanVST3 XERVac xer_engine_ui_render XERVacUI
         SecurityFlashService ControllAccountsWindows ServerAudio
         ArchiveManager sd HubCivitAIBrowser audioconvert
         audioapplyeffect audioprobe audioplayer preview Editor IDEXEJSO
         xer_packager)
     if(TARGET ${_t})
-        xer_link_msys2_static(${_t})
+        xer_link_xersync_static(${_t})
     endif()
 endforeach()
 

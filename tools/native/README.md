@@ -77,7 +77,7 @@ WAV работает полностью внутри XER codec implementation. M
 
 **Библиотеки проекта — только через `xer_sync_dev`.** Для `tools/native` запрещено добавлять `apt`, `vcpkg`, `pacman`, CocoaPods, Maven artifact или скачанный вручную binary dependency как способ получить проектные native libraries. Допустимы только toolchain-пакеты, необходимые чтобы собрать сам `xer_sync_dev` (так же, как в `tools/xer_sync_dev/bootstrap_linux.sh` и `BootstrapXERSyncDev.ps1`).
 
-То же правило применено к legacy Windows MSYS2 CI: `pthreadpool` и `fxdiv` не устанавливаются через pacman/vcpkg, а получаются `xer_sync_dev sync third_party/3RD.xersyunc --dep <name>`; CMake shims затем собирают/подключают эти source checkouts напрямую.
+Весь проект переведён на ту же модель: Windows-тулчейн — llvm-mingw (тоже зависимость манифеста), зависимости собираются в общий prefix `third_party/.xersync-build/prefix`, MSYS2/vcpkg/pacman не используются нигде.
 
 Основная последовательность:
 

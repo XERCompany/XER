@@ -1,4 +1,4 @@
-# Build and package the Windows XER SDK using xer_sync_dev for project deps.
+﻿# Build and package the Windows XER SDK using xer_sync_dev for project deps.
 # Usage: powershell -ExecutionPolicy Bypass -File tools/native/scripts/Build-WindowsSdk.ps1 [-Tag native-v0.1]
 param(
     [string]$Tag = "local"
@@ -8,24 +8,10 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 Set-Location $repoRoot
 
-# The windows-xersync preset uses Ninja+MSVC. GitHub runners do not put cl.exe
-# or the Windows SDK environment in PATH globally, so import vcvars64 before
-# invoking xer_sync_dev/CMake child builds.
-$vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
-if (Test-Path $vswhere) {
-    $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-    if ($vsPath) {
-        $vcvars = Join-Path $vsPath "VC/Auxiliary/Build/vcvars64.bat"
-        if (Test-Path $vcvars) {
-            cmd /c "`"$vcvars`" && set" | ForEach-Object {
-                $pair = $_ -split '=', 2
-                if ($pair.Count -eq 2) {
-                    [Environment]::SetEnvironmentVariable($pair[0], $pair[1], "Process")
-                }
-            }
-        }
-    }
-}
+# Dependency builds use the same llvm-mingw toolchain as the main project,
+# so every archive in the shared prefix is ABI-compatible with the
+# windows-xersync preset (libc++, Itanium ABI, UCRT).
+$env:XER_SYNC_DEV_CMAKE_ARGS = "-DCMAKE_TOOLCHAIN_FILE=$repoRoot/cmake/platforms/mingw-llvm-x64.cmake"
 
 $manifest = "third_party/3RD.xersyunc"
 $xsd = Join-Path $repoRoot "xer_sync_dev.exe"
@@ -42,7 +28,7 @@ if (-not (Test-Path $xsd)) {
 if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev sync failed" }
 & $xsd --install "abseil-cpp;ffmpeg;lame;ogg;vorbis" --manifest $manifest
 if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev --install failed" }
-& $xsd cmake-gen $manifest --platform windows
+& $xsd cmake-gen $manifest
 if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev cmake-gen failed" }
 & $xsd --cmake-build-all $manifest
 if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev --cmake-build-all failed" }
