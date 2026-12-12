@@ -56,7 +56,7 @@ $bat = Join-Path $env:TEMP "xer_sync_dev_bootstrap_build.bat"
 @(
     '@echo off',
     "call `"$vcvars`" >nul || exit /b 1",
-    "cl /std:c++latest /O2 /EHsc /Fe:`"$out`" $incFlags $srcArgs $libFlags"
+    "cl /std:c++latest /O2 /EHsc /DNOMINMAX /Fe:`"$out`" $incFlags $srcArgs $libFlags"
 ) | Set-Content -Path $bat -Encoding ascii
 & $bat
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) { Write-Error "[Error]: build failed" }

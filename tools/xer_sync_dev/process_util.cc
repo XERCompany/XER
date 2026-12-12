@@ -186,7 +186,7 @@ bool HttpDownload(const std::string& url, const std::string& dest_path,
         cainfo = ResolveCaBundle({}, opt.ca_candidates);
     }
 
-    const int max_attempts = std::max(1, opt.max_retries);
+    const int max_attempts = (std::max)(1, opt.max_retries);
     std::string last_err;
 
     for (int attempt = 1; attempt <= max_attempts; ++attempt) {
