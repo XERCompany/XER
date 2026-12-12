@@ -45,7 +45,7 @@ Write-Host "[Build]: compiling xer_sync_dev with MSVC"
 $incFlags = '/I"tools/xer_sync_dev" /I"src" /I"src/content/archive"'
 if ($inc) { $incFlags += " /I`"$inc`"" }
 $libFlags = ""
-if ($lib) { $libFlags = "/LIBPATH:`"$lib`" jsoncpp.lib libcurl.lib archive.lib" }
+if ($lib) { $libFlags = "/link /LIBPATH:`"$lib`" jsoncpp.lib libcurl.lib archive.lib" }
 $srcArgs = ($sources | ForEach-Object { "`"$_`"" }) -join " "
 
 # Compile through a generated batch file: embedding vcvars + quoted flags
