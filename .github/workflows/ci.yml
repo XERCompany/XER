@@ -89,6 +89,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Cache vcpkg bootstrap libs
+        uses: actions/cache@v4
+        with:
+          path: |
+            C:/vcpkg/installed/x64-windows-static
+            C:/vcpkg/archives
+          key: vcpkg-xer-sync-dev-bootstrap-v1
+
       - name: Bootstrap xer_sync_dev
         shell: pwsh
         run: powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
