@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(xer_android_sdk LANGUAGES CXX)
+
+# Reusable Android JNI SDK for XER audio. This library intentionally exposes a
+# small stable surface to apps while implementation delegates to XER::Audio::FX
+# and XER::Audio::CodecIO through xer_native_audio.
+
+get_filename_component(XER_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+if(NOT TARGET xer_native_audio)
+    add_subdirectory(${XER_ROOT}/tools/native/xer_android xer_native_audio)
+endif()
+
+add_library(xer_android_sdk STATIC
+    xer_audio_file.cc
+    xer_effect_chain.cc
+    xer_audio_analyzer.cc
+    xer_fx_lab.cc
+    xer_audio_player.cc
+)
+
+target_compile_features(xer_android_sdk PUBLIC cxx_std_23)
+target_include_directories(xer_android_sdk
+    PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${XER_ROOT}/src
+        ${XER_ROOT}/src/audio
+)
+target_link_libraries(xer_android_sdk PUBLIC xer_native_audio)
+target_compile_options(xer_android_sdk PRIVATE -Wall -Wextra -Wpedantic -O2)
+set_target_properties(xer_android_sdk PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Apps add xer_jni_api.cc directly to their shared library target. JNI symbols
+# are discovered dynamically by Android and must not be garbage-collected as an
+# unreferenced object inside this static SDK archive.

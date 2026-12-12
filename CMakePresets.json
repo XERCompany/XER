@@ -168,6 +168,24 @@
         "CMAKE_DISABLE_FIND_PACKAGE_OpenBLAS": "ON",
         "FFTW3f_DIR": "${sourceDir}/cmake/deps/configs/FFTW3f"
       }
+    },
+    {
+      "name": "windows-xersync",
+      "displayName": "Windows x64 (MSVC + xer_sync_dev deps)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/windows-xersync",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_PREFIX_PATH": "${sourceDir}/third_party/.xersync-build/prefix",
+        "XER_USE_SYSTEM_DEPS": "OFF",
+        "XER_FETCH_DEPENDENCIES": "OFF",
+        "XER_FETCH_V8": "OFF",
+        "ENABLE_MEDIA": "ON",
+        "ENABLE_V8": "OFF",
+        "ENABLE_CUDA": "OFF",
+        "ENABLE_CUDNN": "OFF",
+        "BUILD_TESTING": "OFF"
+      }
     }
   ],
   "buildPresets": [
@@ -230,6 +248,10 @@
     {
       "name": "windows-clang-msys2",
       "configurePreset": "windows-clang-msys2"
+    },
+    {
+      "name": "windows-xersync",
+      "configurePreset": "windows-xersync"
     }
   ],
   "testPresets": [

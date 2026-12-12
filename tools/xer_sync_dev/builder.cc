@@ -1,6 +1,7 @@
 #include "builder.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <map>
 #include <set>
@@ -644,6 +645,16 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                  p = x.find("{TP}"))
                 x.replace(p, 4, tp);
             cfg += " " + x;
+        }
+        // Cross-compile and other caller-controlled configure arguments are
+        // appended last so they can override generated defaults (notably the
+        // Android NDK toolchain/ABI for tools/native CI). This keeps the
+        // dependency acquisition and build orchestration inside xer_sync_dev
+        // instead of introducing a second package/build system.
+        if (const char* extra_args = std::getenv("XER_SYNC_DEV_CMAKE_ARGS");
+            extra_args != nullptr && *extra_args != '\0') {
+            cfg += " ";
+            cfg += extra_args;
         }
         const ProcResult cr = RunProcess(cfg, true);
         if (!cr.ran || cr.exit_code != 0) {
