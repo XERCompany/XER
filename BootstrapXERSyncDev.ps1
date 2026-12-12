@@ -49,7 +49,7 @@ cmd /c "`"$vcvars`" && cl /std:c++latest /O2 /EHsc /Fe:`"$out`" $incFlags $srcAr
 if (-not (Test-Path $out)) { Write-Error "[Error]: build failed" }
 
 Write-Host "[Verify]: selftest"
-& $out --selftest
+& $out selftest
 if ($LASTEXITCODE -eq 0) {
     Write-Host "[Installer]: done -> $out"
     Write-Host ""
