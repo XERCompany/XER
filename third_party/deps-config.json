@@ -38,6 +38,19 @@
             "layoutex/",
             "as_is/"
         ],
+        "lmdb": [
+            "mplay.c",
+            "mtest",
+            "mstat",
+            "mcopy",
+            "mdump"
+        ],
+        "rtmpdump": [
+            "rtmpdump.c",
+            "rtmpgw.c",
+            "rtmpsrv.c",
+            "rtmpsuck.c"
+        ],
         "mupdf": [
             "wrappers/",
             "platform/",

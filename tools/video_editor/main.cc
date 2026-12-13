@@ -42,7 +42,6 @@
 #include <shellapi.h>
 #include <windows.h>
 #include <dbghelp.h>
-#pragma comment(lib, "dbghelp.lib")
 
 #include "ui/core/application.h"
 #include "ui/core/window.h"
@@ -1516,9 +1515,9 @@ static LONG WINAPI VeCrashTrace(EXCEPTION_POINTERS* e) {
                            reinterpret_cast<LPCSTR>(addr), &mod)) {
         char name[MAX_PATH]{};
         GetModuleFileNameA(mod, name, MAX_PATH);
-        std::fprintf(stderr, "[CRASH] module=%s rva=%p\n", name,
-                     reinterpret_cast<char*>(addr) -
-                         reinterpret_cast<char*>(mod));
+        std::fprintf(stderr, "[CRASH] module=%s rva=0x%llx\n", name,
+                     (unsigned long long)(reinterpret_cast<char*>(addr) -
+                                          reinterpret_cast<char*>(mod)));
     }
     HANDLE proc = GetCurrentProcess();
     SymInitialize(proc, nullptr, TRUE);

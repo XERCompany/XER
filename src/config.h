@@ -33,21 +33,7 @@
     #define XER_PLATFORM_OPENBSD 0
 #endif
 
-// HypeAI OS: proprietary kernel/userspace contract — freestanding
-// execution on the HypeAI service-gate channel ABI instead of POSIX
-// syscalls. Compilers targetting HypeAI OS predefine __hypeai__
-// (x86_64-unknown-hypeai triple); XER_HYPEAICORE marks every code path
-// that must go through the proprietary HypeAI core services rather
-// than a host OS API.
-#if defined(__hypeai__)
-    #define XER_HYPEAICORE 1
-    #define XER_PLATFORM_HYPEAI 1
-#else
-    #define XER_HYPEAICORE 0
-    #define XER_PLATFORM_HYPEAI 0
-#endif
-
-#if defined(_WIN32) || defined(_WIN64) || XER_PLATFORM_HYPEAI
+#if defined(_WIN32) || defined(_WIN64)
     #define XER_PLATFORM_POSIX 0
 #else
     #define XER_PLATFORM_POSIX 1
@@ -101,7 +87,7 @@
 #define XER_HAVE_SCHED_H 1
 #define XER_HAVE_SYS_EPOLL_H 0
 #define XER_HAVE_SYS_INOTIFY_H 0
-#define XER_HAVE_X11_XLIB_H 1
+#define XER_HAVE_X11_XLIB_H 0
 
 // --- macOS frameworks -----------------------------------------------------
 #define XER_HAVE_COREFOUNDATION_COREFOUNDATION_H 0
