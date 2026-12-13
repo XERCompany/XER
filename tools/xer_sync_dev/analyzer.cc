@@ -696,7 +696,11 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
                             leaf == "bootstrap")) {
                 out->has_autotools = true;
             }
-            if (leaf == "meson.build") out->has_meson = true;
+            // meson.build only counts at the dep root: several deps
+            // bundle third-party libraries that carry their own
+            // meson.build (mupdf/thirdparty/*), which must not flip the
+            // whole dep to the meson/autotools path.
+            if (at_root && leaf == "meson.build") out->has_meson = true;
             const std::string lname = leaf;
             if (EndsWith(lname, ".in") || EndsWith(lname, ".cmake") ||
                 EndsWith(lname, ".am")) {
