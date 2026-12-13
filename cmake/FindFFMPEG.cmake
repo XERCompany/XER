@@ -58,6 +58,15 @@ list(REMOVE_DUPLICATES FFMPEG_LIBRARY_DIRS)
 # Set XER_FFMPEG_STATIC=OFF to keep DLL linking.
 option(XER_FFMPEG_STATIC
        "Link FFmpeg static archives instead of av*.dll import libs" ${MINGW})
+# The xersync ffmpeg-builds distribution is shared-only: no static
+# libav*.a exist in the prefix. The static closure logic below would
+# then classify zero api archives yet still route consumers at the
+# never-built YA.MediaDecoderUniversal — force DLL linking in that case.
+if(XER_FFMPEG_STATIC AND XER_XERSYNC_PREFIX AND
+   NOT EXISTS "${XER_XERSYNC_PREFIX}/lib/libavcodec.a")
+    message(STATUS "FFMPEG: no static libavcodec.a in prefix — using DLL import libs")
+    set(XER_FFMPEG_STATIC OFF)
+endif()
 if(XER_FFMPEG_STATIC)
     set(_FFMPEG_STATIC_LIBS)
     set(_FFMPEG_STATIC_OK TRUE)
