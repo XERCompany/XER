@@ -812,8 +812,16 @@ target_link_libraries(xer_sync_dev PRIVATE
     CURL::libcurl
 )
 if(WIN32)
-    # static libcurl.a references if_nametoindex
+    # static libcurl.a references if_nametoindex; its brotli/zstd/zlib
+    # compressors are separate archives in the prefix — static archives
+    # carry no transitive metadata, so list them here.
     target_link_libraries(xer_sync_dev PRIVATE iphlpapi)
+    foreach(_curl_dep brotlidec brotlienc brotlicommon zstd z)
+        find_library(_XSD_DEP_${_curl_dep} NAMES lib${_curl_dep}.a)
+        if(_XSD_DEP_${_curl_dep})
+            target_link_libraries(xer_sync_dev PRIVATE "${_XSD_DEP_${_curl_dep}}")
+        endif()
+    endforeach()
 endif()
 
 # libclang (C API, clang-c/Index.h) powers the cmake-gen include
