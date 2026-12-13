@@ -221,6 +221,8 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 # toolchain-file INIT flags which only seed fresh build dirs.
 if(MINGW OR WIN32)
     add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A00000A WINVER=0x0A00)
+    # xersync prefix libs are static-only archives.
+    add_compile_definitions(CURL_STATICLIB LIBARCHIVE_STATIC)
 endif()
 
 set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-lz,-lbz2,-llzma,-lbcrypt")
@@ -793,6 +795,10 @@ add_executable(xer_sync_dev
     tools/xer_sync_dev/git_ops.cc
     tools/xer_sync_dev/analyzer.cc
     tools/xer_sync_dev/cmake_gen.cc
+    tools/xer_sync_dev/builder.cc
+    tools/xer_sync_dev/deps_config.cc
+    tools/xer_sync_dev/deps_scan.cc
+    tools/xer_sync_dev/xer_raw_registry.cc
 )
 target_include_directories(xer_sync_dev PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/tools/xer_sync_dev
