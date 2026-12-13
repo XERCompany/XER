@@ -1,6 +1,19 @@
 # analysis_source_file — clang C++ API (libtooling/AST) source analyzer.
-# Emits JSON (jsoncpp): includes, class/struct methods, #define values per
-# input file. Windows MSVC clang+LLVM dev install or Linux llvm-14+.
+# Requires clang dev headers/libs (clang-cpp + LLVM). In the xer_sync_dev
+# world these come from the manifest llvm-project build; llvm-mingw
+# itself ships no clang dev headers. When the dev package is absent
+# the tool is skipped entirely instead of breaking the build.
+find_package(Clang CONFIG QUIET)
+set(_asf_have_clang FALSE)
+if(Clang_FOUND)
+    get_filename_component(_asf_probe "${Clang_DIR}/../../.." REALPATH)
+    if(EXISTS "${_asf_probe}/include/clang/AST/AST.h")
+        set(_asf_have_clang TRUE)
+    endif()
+endif()
+if(NOT _asf_have_clang)
+    message(STATUS "analysis_source_file: clang dev package not available — skipping tool")
+else()
 add_executable(analysis_source_file
     analysis_source_file.cc
     options.cc
@@ -57,3 +70,4 @@ endif()
 
 set_target_properties(analysis_source_file PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
