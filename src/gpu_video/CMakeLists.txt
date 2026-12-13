@@ -17,6 +17,18 @@ set(_gpv_sources
     ${CMAKE_CURRENT_SOURCE_DIR}/cuda_encode.cc)
 
 set(_gpv_deps XER_FFmpeg XER_Helper)
+# The FFmpeg symbols cuda_decode/encode.cc use must resolve at link time
+# (a Windows dll may not carry undefined symbols). With the shared
+# ffmpeg-builds distribution the import libs reference the same
+# avcodec-62.dll/avutil-60.dll the rest of the runtime loads — linking
+# them here adds no duplication and does not depend on the
+# MediaDecoderUniversal re-export machinery.
+foreach(_ffav avcodec avformat avutil avfilter swscale swresample)
+    find_library(_GPV_FF_${_ffav} NAMES lib${_ffav}.dll.a ${_ffav})
+    if(_GPV_FF_${_ffav})
+        list(APPEND _gpv_deps "${_GPV_FF_${_ffav}}")
+    endif()
+endforeach()
 if(TARGET yuv)
     list(APPEND _gpv_deps yuv)
 endif()
