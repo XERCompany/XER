@@ -18,7 +18,9 @@
         "jsoncpp": "-DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_CMAKE_PACKAGE=ON",
         "libxml2": "-DLIBXML2_WITH_ICONV=OFF -DLIBXML2_WITH_LZMA=OFF -DLIBXML2_WITH_TESTS=OFF -DLIBXML2_WITH_PROGRAMS=OFF -DLIBXML2_WITH_PYTHON=OFF",
         "libarchive": "-DENABLE_TEST=OFF -DENABLE_WERROR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_ACL=OFF",
-        "fp16": "-DPSIMD_SOURCE_DIR={TP}/psimd -DFP16_BUILD_TESTS=OFF -DFP16_BUILD_BENCHMARKS=OFF"
+        "fp16": "-DPSIMD_SOURCE_DIR={TP}/psimd -DFP16_BUILD_TESTS=OFF -DFP16_BUILD_BENCHMARKS=OFF",
+        "spirv-tools": "-DSPIRV-Headers_SOURCE_DIR={TP}/spirv-headers -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF",
+        "glslang": "-DENABLE_GLSLANG_BINARIES=OFF -DENABLE_SPVREMAPPER=OFF -DBUILD_TESTING=OFF -DALLOW_EXTERNAL_SPIRV_TOOLS=ON -DSPIRV-Tools_DIR={TP}/.xersync-build/prefix/lib/cmake/SPIRV-Tools"
     },
     "autotools_args": {
         "openssl": "--libdir=lib mingw64 no-asm no-tests"
@@ -39,7 +41,8 @@
             "/wrappers/",
             "/platform/",
             "/docs/",
-            "/scripts/"
+            "/scripts/",
+            "/thirdparty/zxing-cpp/"
         ]
     }
 }
