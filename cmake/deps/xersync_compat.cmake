@@ -320,6 +320,15 @@ macro(find_package)
                 "XER_XERSYNC_PREFIX=${XER_XERSYNC_PREFIX}. Build it with "
                 "xer_sync_dev --cmake-build-all.")
         endif()
+    elseif(("${_xer_fp_name}" STREQUAL "Vulkan-Headers" OR
+            "${_xer_fp_name}" STREQUAL "VulkanHeaders") AND
+           TARGET Vulkan::Headers)
+        # CMake's own FindVulkan already created Vulkan::Headers as an
+        # interface target. Re-including the upstream export set would then
+        # define Vulkan::HppModule while Vulkan::Headers exists, tripping
+        # the export file's all-or-nothing consistency check. The headers
+        # target is what consumers need; HppModule (C++20 modules) is unused.
+        set(${_xer_fp_name}_FOUND TRUE)
     else()
         _find_package(${ARGV})
     endif()
