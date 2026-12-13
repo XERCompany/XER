@@ -536,6 +536,66 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             }
         }
 
+        // Script driver: xer-shims/<dep>/build.py next to the manifest
+        // overrides both the cmake and autotools paths. Needed by deps
+        // whose native build system is not cmake at all (skia/gn): the
+        // script receives argv <prefix> <depdir> <builddir> <manifestdir>
+        // and exits nonzero on failure. Output/stamp handling mirrors the
+        // other drivers.
+        {
+            const fs::path scriptdrv =
+                fs::path(m.manifest_path).parent_path() / "xer-shims" /
+                d.name / "build.py";
+            std::error_code scdec;
+            if (!m.manifest_path.empty() &&
+                fs::is_regular_file(scriptdrv, scdec)) {
+                const fs::path projdir = root / d.name;
+                const fs::path stamp = projdir / ".ok";
+                if (HasOkStamp(stamp, prefix_early, d.name, o.force)) {
+                    ++stamped;
+                    if (o.verbose)
+                        std::printf("%-14s already built (.ok)\n",
+                                    d.name.c_str());
+                    continue;
+                }
+                fs::create_directories(projdir, scdec);
+                std::string py = "python";
+                const char* pyenv = std::getenv("XER_SYNC_DEV_PYTHON");
+                if (pyenv && *pyenv) py = pyenv;
+                const std::string cmdline =
+                    py + " " + ShellQuote(GenericPath(scriptdrv)) + " " +
+                    ShellQuote(GenericPath(prefix_early)) + " " +
+                    ShellQuote(GenericPath(DepDir(m, d))) + " " +
+                    ShellQuote(GenericPath(projdir)) + " " +
+                    ShellQuote(GenericPath(
+                        fs::path(m.manifest_path).parent_path()));
+                ProcResult pr = RunProcess(cmdline, true, 5400000);
+                if (pr.exit_code != 0) {
+                    ++failed;
+                    failed_names.push_back(d.name + " (script driver)");
+                    std::printf("%-14s SCRIPT DRIVER FAILED\n", d.name.c_str());
+                    if (!pr.output.empty()) {
+                        std::istringstream iss(pr.output);
+                        std::string line;
+                        std::vector<std::string> lines;
+                        while (std::getline(iss, line)) lines.push_back(line);
+                        const size_t tailn = 12;
+                        const size_t start =
+                            lines.size() > tailn ? lines.size() - tailn : 0;
+                        std::printf("---- %s driver tail ----\n", d.name.c_str());
+                        for (size_t i = start; i < lines.size(); ++i)
+                            std::printf("%s\n", lines[i].c_str());
+                    }
+                    continue;
+                }
+                fs::create_directories(projdir, scdec);
+                WriteOkStamp(stamp, prefix_early, d.name);
+                ++built;
+                std::printf("%-14s built (script driver)\n", d.name.c_str());
+                continue;
+            }
+        }
+
         bool autotools_dep = false;
         {
             XerRaw xr;
