@@ -523,8 +523,7 @@ int main(int argc, char** argv) {
             // stays usable, just without the native acceleration.
             std::fprintf(stderr,
                          "ztzmake: warning: skipping native source %s "
-                         "(built without Clang — no mobjective emitted)
-",
+                         "(built without Clang — no mobjective emitted)\n",
                          path.string().c_str());
             (void)member;
             continue;
