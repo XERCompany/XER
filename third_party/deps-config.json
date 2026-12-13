@@ -27,7 +27,8 @@
     },
     "compile_flags": {
         "pthreadpool": "-DPTHREADPOOL_USE_PTHREADS=1 -I{TP}/xer-shims/alloca",
-        "icu": "-I{TP}/icu/icu4c/source/i18n -I{TP}/icu/icu4c/source/io -DU_STATIC_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_IO_IMPLEMENTATION"
+        "icu": "-I{TP}/icu/icu4c/source/i18n -I{TP}/icu/icu4c/source/io -DU_STATIC_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_IO_IMPLEMENTATION",
+        "mupdf": "-msse4.1 -I{TP}/mupdf/thirdparty/openjpeg/src/lib/openjp2 -I{TP}/mupdf/thirdparty/jbig2dec -I{TP}/mupdf/thirdparty/gumbo-parser/src -I{TP}/mupdf/thirdparty/mujs"
     },
     "header_copy": {
         "boost": "boost"
