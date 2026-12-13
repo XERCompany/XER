@@ -69,8 +69,25 @@ float CircularDelayLine::ProcessFractional(float sample, float delay_samples) {
 		i0 = buffer_.size() - 1;
 	}
 	const float frac = pos - static_cast<float>(i0);
-	const std::size_t i1 = (i0 + 1) % buffer_.size();
-	const float delayed = buffer_[i0] * (1.0f - frac) + buffer_[i1] * frac;
+
+	// Cubic Hermite interpolation through the four surrounding taps.
+	// Linear interpolation is a position-dependent low-pass — audible as
+	// dullness on every repeat of a feedback echo and as pitch wobble in
+	// chorus/flanger — while the 4-point cubic stays flat to well past
+	// 10 kHz at 48 kHz for the same cost class.
+	const std::size_t size = buffer_.size();
+	const std::size_t im1 = (i0 + size - 1) % size;
+	const std::size_t i1 = (i0 + 1) % size;
+	const std::size_t i2 = (i0 + 2) % size;
+	const float ym1 = buffer_[im1];
+	const float y0 = buffer_[i0];
+	const float y1 = buffer_[i1];
+	const float y2 = buffer_[i2];
+	const float c0 = y0;
+	const float c1 = 0.5f * (y1 - ym1);
+	const float c2 = ym1 - 2.5f * y0 + 2.0f * y1 - 0.5f * y2;
+	const float c3 = 0.5f * (y2 - ym1) + 1.5f * (y0 - y1);
+	const float delayed = ((c3 * frac + c2) * frac + c1) * frac + c0;
 
 	buffer_[write_index_] = sample;
 	write_index_ = (write_index_ + 1) % buffer_.size();

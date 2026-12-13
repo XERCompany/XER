@@ -54,17 +54,8 @@ void FxDynamicsDeesser::SetMix(float wet) {
 	mix_ = std::clamp(wet, 0.0f, 1.0f);
 }
 
-// RBJ band-pass with constant skirt gain — a reasonable sibilant probe:
-// narrow enough to ignore vowels, wide enough not to ring.
 void FxDynamicsDeesser::UpdateBandpass() {
-	const float w0 = 2.0f * kPi * center_hz_ / sample_rate_;
-	const float alpha = std::sin(w0) / (2.0f * 1.2f);  // Q = 1.2
-	const float cosw0 = std::cos(w0);
-	const float a0 = 1.0f + alpha;
-	bp_b0_ = alpha / a0;
-	bp_b2_ = -alpha / a0;
-	bp_a1_ = -2.0f * cosw0 / a0;
-	bp_a2_ = (1.0f - alpha) / a0;
+	bandpass_.Configure(DSP::BiquadType::BandPass, sample_rate_, center_hz_, 1.2f);
 }
 
 bool FxDynamicsDeesser::ProcessBlock(const float* input, size_t frame_count, float* output) {
@@ -83,12 +74,7 @@ bool FxDynamicsDeesser::ProcessBlock(const float* input, size_t frame_count, flo
 		const float sample = input[i];
 
 		// Sibilant band extraction.
-		const float band = bp_b0_ * sample + bp_b2_ * bp_x2_ -
-			bp_a1_ * bp_y1_ - bp_a2_ * bp_y2_;
-		bp_x2_ = bp_x1_;
-		bp_x1_ = sample;
-		bp_y2_ = bp_y1_;
-		bp_y1_ = band;
+		const float band = bandpass_.ProcessSample(sample);
 
 		const float abs_band = std::abs(band);
 		const float abs_full = std::abs(sample);
@@ -122,7 +108,7 @@ bool FxDynamicsDeesser::ProcessBlock(const float* input, size_t frame_count, flo
 }
 
 void FxDynamicsDeesser::Reset() {
-	bp_x1_ = bp_x2_ = bp_y1_ = bp_y2_ = 0.0f;
+	bandpass_.Reset();
 	env_band_ = env_full_ = 0.0f;
 	gain_db_ = 0.0f;
 }

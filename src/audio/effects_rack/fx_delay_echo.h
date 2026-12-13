@@ -2,7 +2,9 @@
 
 #include <cstddef>
 #include <string>
-#include <vector>
+
+#include "audio/dsp_algorithms/dsp_biquad_processor.h"
+#include "audio/dsp_algorithms/dsp_delay_line_circular.h"
 
 namespace XER::Audio::FX {
 
@@ -13,9 +15,9 @@ namespace XER::Audio::FX {
 //
 // The damping filters matter more than the delay line itself for the
 // musical character: every classic echo unit colors the repeats because
-// the feedback path is never linear. Here the loop carries a one-pole
-// low-pass plus a one-pole high-pass, matching how tape and bucket-
-// brigade echoes darken and thin out over repeats.
+// the feedback path is never linear. Here the loop carries a low-pass
+// plus a high-pass biquad (project DSP primitives), matching how tape
+// and bucket-brigade echoes darken and thin out over repeats.
 class FxDelayEcho {
 public:
 	FxDelayEcho();
@@ -38,30 +40,25 @@ public:
 	std::string GetReport() const;
 
 private:
-	struct ChannelState {
-		std::vector<float> buffer;
-		size_t write_pos = 0;
-		float lp_state = 0.0f;
-		float hp_state = 0.0f;  // previous low-pass output of the HP stage
-		float hp_input = 0.0f;  // previous input of the HP stage
-		float delay_samples = 0.0f;
-	};
-
-	float ReadInterpolated(const ChannelState& ch, float delay_samples) const;
 	void UpdateFilterCoeffs();
 
 	float sample_rate_ = 48000.0f;
-	size_t capacity_ = 0;
-	ChannelState left_;
-	ChannelState right_;
+	DSP::CircularDelayLine line_l_;
+	DSP::CircularDelayLine line_r_;
+	DSP::BiquadProcessor lp_l_;
+	DSP::BiquadProcessor lp_r_;
+	DSP::BiquadProcessor hp_l_;
+	DSP::BiquadProcessor hp_r_;
+	float delay_samples_l_ = 0.0f;
+	float delay_samples_r_ = 0.0f;
+	float last_read_l_ = 0.0f;
+	float last_read_r_ = 0.0f;
 	float feedback_ = 0.35f;
 	float mix_ = 0.3f;
 	float spread_ = 1.0f;
 	bool ping_pong_ = false;
 	float lp_hz_ = 6000.0f;
 	float hp_hz_ = 120.0f;
-	float lp_coeff_ = 0.0f;
-	float hp_coeff_ = 0.0f;
 };
 
 }  // namespace XER::Audio::FX

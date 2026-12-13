@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <string>
 
+#include "audio/dsp_algorithms/dsp_biquad_processor.h"
+
 namespace XER::Audio::FX {
 
 // De-esser in the class of FabFilter Pro-DS / Waves Renaissance DeEsser:
@@ -47,9 +49,8 @@ private:
 	Mode mode_ = Mode::SPLIT_BAND;
 	float mix_ = 1.0f;
 
-	// Band-pass state (biquad bandpass tuned to center_hz_).
-	float bp_b0_ = 0.0f, bp_b2_ = 0.0f, bp_a1_ = 0.0f, bp_a2_ = 0.0f;
-	float bp_x1_ = 0.0f, bp_x2_ = 0.0f, bp_y1_ = 0.0f, bp_y2_ = 0.0f;
+	// Sibilant band extraction via the project biquad primitive.
+	DSP::BiquadProcessor bandpass_;
 
 	float env_band_ = 0.0f;
 	float env_full_ = 0.0f;

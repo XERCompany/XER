@@ -39,7 +39,7 @@ void FxExciterHarmonic::SetMix(float wet) {
 }
 
 void FxExciterHarmonic::UpdateFilter() {
-	hp_coeff_ = std::exp(-2.0f * kPi * hp_hz_ / sample_rate_);
+	highpass_.Configure(DSP::BiquadType::HighPass, sample_rate_, hp_hz_, 0.7071f);
 }
 
 bool FxExciterHarmonic::ProcessBlock(const float* input, size_t frame_count, float* output) {
@@ -49,10 +49,7 @@ bool FxExciterHarmonic::ProcessBlock(const float* input, size_t frame_count, flo
 	for (size_t i = 0; i < frame_count; ++i) {
 		const float sample = input[i];
 
-		// One-pole high-pass, RC form.
-		const float hp = hp_coeff_ * (hp_y1_ + sample - hp_x1_);
-		hp_x1_ = sample;
-		hp_y1_ = hp;
+		const float hp = highpass_.ProcessSample(sample);
 
 		// Odd harmonics come from symmetric clipping (tanh). Even
 		// harmonics need asymmetry — half-wave-ish rectification folded
@@ -74,8 +71,7 @@ bool FxExciterHarmonic::ProcessBlock(const float* input, size_t frame_count, flo
 }
 
 void FxExciterHarmonic::Reset() {
-	hp_x1_ = 0.0f;
-	hp_y1_ = 0.0f;
+	highpass_.Reset();
 }
 
 std::string FxExciterHarmonic::GetReport() const {

@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <string>
 
+#include "audio/dsp_algorithms/dsp_biquad_processor.h"
+
 namespace XER::Audio::FX {
 
 // Harmonic exciter in the class of the Aphex Aural Exciter / Ozone
@@ -40,10 +42,7 @@ private:
 	float even_blend_ = 0.3f;
 	float mix_ = 0.5f;
 
-	// One-pole high-pass state (input memory + output memory).
-	float hp_x1_ = 0.0f;
-	float hp_y1_ = 0.0f;
-	float hp_coeff_ = 0.0f;
+	DSP::BiquadProcessor highpass_;
 
 	void UpdateFilter();
 };
