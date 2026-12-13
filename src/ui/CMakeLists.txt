@@ -93,36 +93,6 @@ if(XER_YA_DLLS)
         DEPS ${_ui_public_deps} YA_UICore)
     xer_ya_module(YA_UIDesgin EXPORT_NAME YA.UIDesgin
         DEPS ${_ui_public_deps} YA_UICore)
-    # NOTE: libskia.dll can NOT be delay-loaded — its implib exports
-    # data symbols (__declspec(dllimport) vtables) and GNU delay-load
-    # only handles function imports. It stays an eager dependency, so
-    # stage the single required runtime next to YA.UICore — every UI
-    # exe then runs without clang64/bin on PATH.
-    if(MINGW AND TARGET unofficial::skia::skia)
-        get_filename_component(_toolchain_bin "${CMAKE_CXX_COMPILER}"
-                               DIRECTORY)
-        # libskia + its full MSYS2 transitive closure — the only
-        # runtime files a UI exe can't get from the static link (skia
-        # ships shared-only). Stage them once next to YA.UICore so
-        # every UI exe runs without clang64/bin on PATH.
-        set(_skia_rt libskia.dll
-            libpng16-16.dll libjpeg-8.dll zlib1.dll
-            libharfbuzz-0.dll libharfbuzz-subset-0.dll
-            libwebp-7.dll libwebpdemux-2.dll libwebpmux-3.dll
-            libsharpyuv-0.dll libexpat-1.dll libc++.dll
-            libfreetype-6.dll libbz2-1.dll libbrotlicommon.dll
-            libbrotlidec.dll libglib-2.0-0.dll libgraphite2.dll
-            libiconv-2.dll libintl-8.dll libpcre2-8-0.dll)
-        foreach(_dll IN LISTS _skia_rt)
-            if(EXISTS "${_toolchain_bin}/${_dll}")
-                add_custom_command(TARGET YA_UICore POST_BUILD
-                    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                        "${_toolchain_bin}/${_dll}"
-                        "${CMAKE_BINARY_DIR}/bin/${_dll}"
-                    VERBATIM)
-            endif()
-        endforeach()
-    endif()
     if(WIN32)
         target_link_libraries(YA_UICore PRIVATE
             user32 gdi32 d2d1 d3d11 d3d12 dxgi dwrite comdlg32
@@ -178,8 +148,6 @@ endif()
 # (src/ui/debug/debug_map_ui.cc). Optional — without it the debug module
 # is compiled out and DumpXml returns an empty string.
 find_package(libxml2 CONFIG QUIET)
-xer_retarget_imported_to_static("^LibXml2::")
-xer_retarget_imported_to_ya_dll("^LibXml2::" YA_LibXml2)
 if(TARGET LibXml2::LibXml2)
     target_link_libraries(XER_UI_Core ${_xer_ui_scope} LibXml2::LibXml2)
     target_compile_definitions(XER_UI_Core ${_xer_ui_scope} XER_UI_HAS_LIBXML2=1)
