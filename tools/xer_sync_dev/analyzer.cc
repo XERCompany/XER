@@ -36,7 +36,7 @@ const std::set<std::string>& SkipDirs() {
         // lz4 ossfuzz/standaloneengine.c (xxhash.h), expat xmlwf/*.c.
         "ossfuzz", "xmlwf", "xmlwfchk", "testscripts", "testtools",
         "node_modules", "__pycache__", "build", "out", "dist",
-        "pkgconfig", "pkg-config", "data",
+        "pkgconfig", "pkg-config", "data", "deprecated",
     };
     return k;
 }
@@ -195,11 +195,24 @@ bool StemHasSkipToken(const fs::path& p) {
 }
 
 // dir is relative to dep root. True when some component is a skip dir.
+// Components are additionally token-split on "_-." against the noise
+// vocabulary — upstream loves compound dirs like stb_image_resize_test
+// or perf_benchmarks that exact matching misses. Deliberately limited
+// to unambiguous noise words: splitting broader tokens (tools, data)
+// would false-positive legitimate library dirs.
 bool UnderSkipDir(const fs::path& rel) {
+    static const std::set<std::string> kCompoundNoise = {
+        "test", "tests", "testing", "benchmark", "benchmarks", "bench",
+        "example", "examples", "sample", "samples", "demo", "demos",
+        "fuzz", "fuzzer", "fuzzing",
+    };
     for (const auto& comp : rel) {
         const std::string c = ToLower(comp.string());
         if (SkipDirs().count(c)) return true;
         if (!c.empty() && c[0] == '.') return true;  // hidden dirs
+        for (const auto& tok : SplitTokens(c, "_-.")) {
+            if (kCompoundNoise.count(tok)) return true;
+        }
     }
     return false;
 }

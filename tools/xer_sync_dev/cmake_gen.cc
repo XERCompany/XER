@@ -274,12 +274,30 @@ std::string GeneratePatch(const Dependency& dep,
               << " CACHE BOOL \"forced via xer-" << dep.name
               << " wrapper (build_mode=" << bmode << ")\" FORCE)\n";
         }
-        // EXCLUDE_FROM_ALL keeps upstream noise out of a consuming
-        // superbuild's default target — but it also strips the
-        // upstream install rules, which breaks `cmake --install` when
-        // the patch is configured standalone (cmake-build-all chains
-        // deps through a shared prefix). Standalone mini-projects set
-        // XER_DEP_STANDALONE and get the full subdirectory.
+        // Beyond BUILD_TESTING: upstream projects gate their noise
+        // behind dep-specific options (FXDIV_BUILD_BENCHMARKS,
+        // CATCH_BUILD_TESTING, ...). Pre-seed the cache with OFF for
+        // the common spellings — option() honors an existing cache
+        // entry, so the upstream default never fires. fxdiv otherwise
+        // FetchContented googlebenchmark+googletest and died on their
+        // -Werror; dirent built its strictness tests; etc.
+        const std::string up = UpperIdent(dep.name);
+        o << "# Dep-specific test/bench/example/doc options forced OFF "
+             "(cache pre-seed, option() no-ops):\n";
+        static const char* kNoiseSwitches[] = {
+            "BUILD_TESTS",    "BUILD_TEST",   "BUILD_BENCHMARKS",
+            "BUILD_BENCHMARK", "BUILD_EXAMPLES", "BUILD_EXAMPLE",
+            "BUILD_DOCS",     "BUILD_DOC",    "BUILD_TESTING",
+        };
+        for (const char* sw : kNoiseSwitches) {
+            o << "set(" << sw << " OFF CACHE BOOL \"xer noise-off\" FORCE)\n"
+              << "set(" << up << "_" << sw
+              << " OFF CACHE BOOL \"xer noise-off\" FORCE)\n";
+        }
+        // After add_subdirectory: strip -Werror//WX from every target
+        // the upstream defines. Dep builds are compatibility probes,
+        // not upstream CI — a new-toolchain warning must never sink a
+        // library that compiled fine otherwise.
         const std::string sub = a.upstream_cmake_subdir.empty()
                                     ? ""
                                     : "/" + a.upstream_cmake_subdir;
@@ -293,6 +311,25 @@ std::string GeneratePatch(const Dependency& dep,
           << "\"\n"
           << "                 EXCLUDE_FROM_ALL)\n"
           << "endif()\n"
+          << R"cmake(function(_xer_strip_werror _dir)
+  get_property(_tgts DIRECTORY "${_dir}" PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(_t IN LISTS _tgts)
+    foreach(_prop COMPILE_OPTIONS INTERFACE_COMPILE_OPTIONS)
+      get_target_property(_opts "${_t}" ${_prop})
+      if(_opts)
+        list(FILTER _opts EXCLUDE REGEX "^(-Werror|/WX)")
+        set_target_properties("${_t}" PROPERTIES ${_prop} "${_opts}")
+      endif()
+    endforeach()
+  endforeach()
+  get_property(_subs DIRECTORY "${_dir}" PROPERTY SUBDIRECTORIES)
+  foreach(_s IN LISTS _subs)
+    _xer_strip_werror("${_s}")
+  endforeach()
+endfunction()
+)cmake"
+          << "_xer_strip_werror(\"${CMAKE_CURRENT_LIST_DIR}" << sub
+          << "\")\n"
           << "set(BUILD_TESTING \"${_xer_saved_BUILD_TESTING}\")\n";
         if (force_shared) {
             o << "set(BUILD_SHARED_LIBS "
