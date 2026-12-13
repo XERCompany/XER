@@ -158,8 +158,16 @@ float AudioSampleRateConverter::InterpolateWindowedSinc(const float* buffer, siz
         }
         const double distance = pos - static_cast<double>(sample_index);
         const double sinc_weight = cutoff * Sinc(cutoff * distance);
-        const float window = filter_kernel_[static_cast<size_t>(tap + radius)];
-        const double weight = sinc_weight * static_cast<double>(window);
+        // The window must be evaluated at the continuous fractional
+        // distance, like the sinc — indexing the precomputed table by the
+        // integer tap centers the window on a different point than the
+        // sinc whenever pos is fractional, and the asymmetric product
+        // degrades the stopband exactly where aliasing lands.
+        double window = 0.0;
+        if (std::abs(distance) <= static_cast<double>(radius)) {
+            window = 0.54 + 0.46 * std::cos(kPi * distance / static_cast<double>(radius));
+        }
+        const double weight = sinc_weight * window;
         weighted_sum += static_cast<double>(buffer[sample_index]) * weight;
         weight_total += weight;
     }
