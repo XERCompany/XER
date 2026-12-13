@@ -28,7 +28,7 @@
     "compile_flags": {
         "pthreadpool": "-DPTHREADPOOL_USE_PTHREADS=1 -I{TP}/xer-shims/alloca",
         "icu": "-I{TP}/icu/icu4c/source/i18n -I{TP}/icu/icu4c/source/io -DU_STATIC_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_IO_IMPLEMENTATION",
-        "mupdf": "-msse4.1 -I{TP}/mupdf/thirdparty/openjpeg/src/lib/openjp2 -I{TP}/mupdf/thirdparty/jbig2dec -I{TP}/mupdf/thirdparty/gumbo-parser/src -I{TP}/mupdf/thirdparty/mujs -I{TP}/mupdf/thirdparty/libjpeg -I{TP}/mupdf/thirdparty/zint -I{TP}/mupdf/thirdparty/zint/backend -I{TP}/mupdf/thirdparty/zint/backend_qt -I{TP}/mupdf/thirdparty/extract -I{TP}/mupdf/thirdparty/cmark-gfm/src -I{TP}/mupdf/thirdparty/lcms2/include -I{TP}/mupdf/thirdparty/freetype/include -I{TP}/mupdf/thirdparty/harfbuzz/src -I{TP}/mupdf/thirdparty/brotli/c/include -I{TP}/mupdf/thirdparty/zlib"
+        "mupdf": "-include stdbool.h -msse4.1 -I{TP}/mupdf/thirdparty/openjpeg/src/lib/openjp2 -I{TP}/mupdf/thirdparty/jbig2dec -I{TP}/mupdf/thirdparty/gumbo-parser/src -I{TP}/mupdf/thirdparty/mujs -I{TP}/mupdf/thirdparty/libjpeg -I{TP}/mupdf/thirdparty/zint -I{TP}/mupdf/thirdparty/zint/backend -I{TP}/mupdf/thirdparty/zint/backend_qt -I{TP}/mupdf/thirdparty/extract -I{TP}/mupdf/thirdparty/cmark-gfm/src -I{TP}/mupdf/thirdparty/lcms2/include -I{TP}/mupdf/thirdparty/freetype/include -I{TP}/mupdf/thirdparty/harfbuzz/src -I{TP}/mupdf/thirdparty/brotli/c/include -I{TP}/mupdf/thirdparty/zlib"
     },
     "header_copy": {
         "boost": "boost"
@@ -54,7 +54,22 @@
             "thirdparty/leptonica",
             "thirdparty/tesseract",
             "thirdparty/freeglut",
-            "thirdparty/libjpeg"
+            "thirdparty/libjpeg",
+            "source/html",
+            "thirdparty/extract",
+            "extract-exe",
+            "thirdparty/jbig2dec/jbig2dec.c",
+            "pbm2png",
+            "cidx_manager",
+            "phix_manager",
+            "thix_manager",
+            "indexbox",
+            "/opj_",
+            "_manager.c",
+            "frontend",
+            "zint/extras",
+            "backend_tcl",
+            "backend_qt"
         ]
     }
 }
