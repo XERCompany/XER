@@ -16,6 +16,17 @@ enum class AudioBitDepth {
     FLOAT_64
 };
 
+// Bit-reduction without dither quantizes the signal coherently — the
+// error is correlated with the input and audible as distortion, not
+// noise. TPDF (triangular probability density, peak amplitude 1 LSB at
+// the target depth) decorrelates the error per the standard references
+// (Lipshitz/Vanderkooy; Prism Sound and Audio Precision application
+// notes) and is the correct default for any reduction to integer PCM.
+enum class DitherMode {
+    NONE,
+    TPDF
+};
+
 class AudioBitDepthConverter {
 public:
     AudioBitDepthConverter();
@@ -49,8 +60,23 @@ public:
     bool NormalizeSamples(float* samples, size_t count, float gain = 1.0f);
     bool DenormalizeSamples(const float* samples, void* output, AudioBitDepth depth, size_t count);
 
+    // Dither control — applies to reductions into integer PCM
+    // (float->16/8, 16->8). TPDF is the default; pass NONE when the
+    // signal is already dithered or for bit-exact diagnostic transfers.
+    void SetDitherMode(DitherMode mode) { dither_mode_ = mode; }
+    DitherMode GetDitherMode() const { return dither_mode_; }
+
 private:
     std::vector<uint8_t> temp_buffer_;
+    DitherMode dither_mode_ = DitherMode::TPDF;
+    uint32_t rng_state_ = 0x9E3779B9u;
+
+    // xorshift32 — cheap, deterministic enough for dither, no <random>
+    // allocation or locking. Dither noise must be white and independent
+    // of the signal, both of which this satisfies.
+    uint32_t NextRandom();
+    // Triangular PDF in [-1, +1) LSB — sum of two independent uniforms.
+    float NextTPDF();
 
     bool Convert8To16(const uint8_t* in, int16_t* out, size_t count);
     bool Convert16To8(const int16_t* in, uint8_t* out, size_t count);

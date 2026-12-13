@@ -28,7 +28,9 @@ DynamicsCompressor::DynamicsCompressor()
 	  attack_ms_(10.0f),
 	  release_ms_(120.0f),
 	  envelope_(0.0f),
-	  gain_db_(0.0f) {}
+	  gain_db_(0.0f),
+	  knee_db_(6.0f),
+	  makeup_db_(0.0f) {}
 
 DynamicsCompressor::~DynamicsCompressor() = default;
 
@@ -59,6 +61,14 @@ void DynamicsCompressor::SetReleaseMs(float release_ms) {
 	release_ms_ = std::max(1.0f, release_ms);
 }
 
+void DynamicsCompressor::SetKneeWidthDb(float knee_db) {
+	knee_db_ = std::max(0.0f, knee_db);
+}
+
+void DynamicsCompressor::SetMakeupGainDb(float gain_db) {
+	makeup_db_ = gain_db;
+}
+
 bool DynamicsCompressor::ProcessBlock(const float* input, size_t frame_count, float* output) {
 	if (input == nullptr || output == nullptr) {
 		return false;
@@ -80,16 +90,26 @@ bool DynamicsCompressor::ProcessBlock(const float* input, size_t frame_count, fl
 
 		const float env_db = LinearToDb(envelope_);
 		float target_gain_db = 0.0f;
-		if (env_db > threshold_db_) {
-			const float over_db = env_db - threshold_db_;
+		const float half_knee = knee_db_ * 0.5f;
+		const float over_db = env_db - threshold_db_;
+		if (knee_db_ > 0.0f && over_db > -half_knee && over_db < half_knee) {
+			// Inside the knee: quadratic interpolation of the ratio.
+			const float x = over_db + half_knee;
+			target_gain_db = -(1.0f - 1.0f / ratio_) * x * x / (2.0f * knee_db_);
+		} else if (over_db >= half_knee) {
 			target_gain_db = -(over_db - over_db / ratio_);
+			if (knee_db_ > 0.0f) {
+				// Re-reference the full-ratio line to the knee center so
+				// the curve stays continuous across the boundary.
+				target_gain_db += (1.0f - 1.0f / ratio_) * half_knee * 0.5f;
+			}
 		}
 
 		// Attack coefficient when gain is being reduced, release otherwise.
 		const float coeff = target_gain_db < gain_db_ ? gain_attack : gain_release;
 		gain_db_ += (target_gain_db - gain_db_) * (1.0f - coeff);
 
-		output[i] = sample * DbToLinear(gain_db_);
+		output[i] = sample * DbToLinear(gain_db_ + makeup_db_);
 	}
 	return true;
 }

@@ -139,9 +139,19 @@ bool AudioBitDepthConverter::Convert8To16(const uint8_t* in, int16_t* out, size_
 }
 
 bool AudioBitDepthConverter::Convert16To8(const int16_t* in, uint8_t* out, size_t count) {
+    const bool dither = (dither_mode_ == DitherMode::TPDF);
     for (size_t i = 0; i < count; ++i) {
-        // Convert signed 16-bit to unsigned 8-bit
-        out[i] = static_cast<uint8_t>((in[i] >> 8) + 128);
+        // Signed 16-bit to unsigned 8-bit. Arithmetic shift truncates
+        // negative halves incoherently — scale in float, round to
+        // nearest, and apply TPDF dither at the 8-bit LSB (256 steps of
+        // the 16-bit input) so the quantization error stays white.
+        float scaled = static_cast<float>(in[i]) * (128.0f / 32768.0f);
+        if (dither) {
+            scaled += NextTPDF() * 0.5f * (128.0f / 32768.0f) * 2.0f;
+        }
+        int32_t q = static_cast<int32_t>(std::lrintf(scaled)) + 128;
+        q = std::clamp(q, 0, 255);
+        out[i] = static_cast<uint8_t>(q);
     }
     return true;
 }
@@ -179,11 +189,35 @@ bool AudioBitDepthConverter::ConvertDoubleToFloat(const double* in, float* out, 
 }
 
 bool AudioBitDepthConverter::ConvertFloatTo16(const float* in, int16_t* out, size_t count) {
+    const bool dither = (dither_mode_ == DitherMode::TPDF);
     for (size_t i = 0; i < count; ++i) {
         float clamped = std::clamp(in[i], -1.0f, 1.0f);
-        out[i] = static_cast<int16_t>(clamped * 32767.0f);
+        float scaled = clamped * 32767.0f;
+        if (dither) {
+            // 1 LSB peak-to-peak triangular dither before rounding.
+            scaled += NextTPDF() * 1.0f;
+        }
+        // Round-to-nearest (the plain cast truncates toward zero, which
+        // both distorts and biases the noise floor).
+        int32_t q = static_cast<int32_t>(std::lrintf(scaled));
+        q = std::clamp(q, -32768, 32767);
+        out[i] = static_cast<int16_t>(q);
     }
     return true;
+}
+
+uint32_t AudioBitDepthConverter::NextRandom() {
+    rng_state_ ^= rng_state_ << 13;
+    rng_state_ ^= rng_state_ >> 17;
+    rng_state_ ^= rng_state_ << 5;
+    return rng_state_;
+}
+
+float AudioBitDepthConverter::NextTPDF() {
+    const float scale = 1.0f / 4294967296.0f;  // 2^-32, uniform [0,1)
+    const float u1 = static_cast<float>(NextRandom()) * scale;
+    const float u2 = static_cast<float>(NextRandom()) * scale;
+    return (u1 - u2) * 2.0f;  // triangular over [-1, +1)
 }
 
 }  // namespace XER::Audio::Core
