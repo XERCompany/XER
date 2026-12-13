@@ -155,7 +155,13 @@ std::string GeneratePatch(const Dependency& dep,
     }
 
     // --- binary tarball dep: imported shim --------------------------
-    if (dep.kind == DepKind::kBinary) {
+    // Only when the payload really is prebuilt: a tarball that extracts
+    // to a buildable source tree (upstream cmake/autotools or compilable
+    // sources — fftw3, sqlite3 amalgamation, boost) must go through the
+    // normal source analysis, not the imported-artifact shim.
+    const bool binary_is_source_tree =
+        a.has_upstream_cmake || a.has_autotools || !a.sources.empty();
+    if (dep.kind == DepKind::kBinary && !binary_is_source_tree) {
         // Look for conventional lib/include dirs to wire up hints.
         std::error_code ec;
         fs::path root = a.root;

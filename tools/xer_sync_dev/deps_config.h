@@ -37,6 +37,11 @@ public:
     // per-dep source exclusion substrings (matched against the
     // dep-relative forward-slash path during cmake-gen scanning)
     std::map<std::string, std::vector<std::string>> exclude_sources;
+    // header-only tarball deps: dep -> name of the include tree
+    // inside the extracted payload (e.g. boost -> "boost"); the
+    // tree is copied verbatim into <prefix>/include and no
+    // compilation is attempted
+    std::map<std::string, std::string> header_copy;
     bool loaded = false;
 
     // Resolution order: explicit --deps-config flag, then

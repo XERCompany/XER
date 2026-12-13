@@ -477,6 +477,65 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             // build path instead of skipping.
         }
 
+        // Header-only tarball deps (boost): no compilation at all —
+        // copy the configured include tree into the prefix verbatim.
+        {
+            const DepsConfig hcfg = LoadDepsConfig(
+                m.manifest_path.empty() ? fs::path("3RD.xersyunc")
+                                        : fs::path(m.manifest_path),
+                o.deps_config);
+            const auto hc = hcfg.header_copy.find(d.name);
+            if (hc != hcfg.header_copy.end()) {
+                const fs::path projdir2 = root / d.name;
+                const fs::path stamp2 = projdir2 / ".ok";
+                if (HasOkStamp(stamp2, prefix_early, d.name, o.force)) {
+                    ++stamped;
+                    continue;
+                }
+                const fs::path depdir = DepDir(m, d);
+                fs::path tree;
+                std::error_code hec;
+                for (const fs::path& base : {depdir, depdir / fs::path()}) {
+                    if (fs::is_directory(base / hc->second, hec)) {
+                        tree = base / hc->second;
+                        break;
+                    }
+                }
+                if (tree.empty()) {
+                    // one level deep (boost_1_88_0/boost style)
+                    for (const auto& e : fs::directory_iterator(depdir, hec)) {
+                        if (e.is_directory(hec) &&
+                            fs::is_directory(e.path() / hc->second, hec)) {
+                            tree = e.path() / hc->second;
+                            break;
+                        }
+                    }
+                }
+                if (tree.empty()) {
+                    ++failed;
+                    failed_names.push_back(d.name + " (header_copy missing)");
+                    std::printf("%-14s HEADER_COPY FAILED\n", d.name.c_str());
+                    continue;
+                }
+                fs::create_directories(prefix_early / "include", hec);
+                fs::copy(tree, prefix_early / "include" / hc->second,
+                         fs::copy_options::recursive |
+                             fs::copy_options::overwrite_existing,
+                         hec);
+                if (hec) {
+                    ++failed;
+                    failed_names.push_back(d.name + " (header_copy)");
+                    std::printf("%-14s HEADER_COPY FAILED\n", d.name.c_str());
+                    continue;
+                }
+                fs::create_directories(projdir2, hec);
+                WriteOkStamp(stamp2, prefix_early, d.name);
+                ++built;
+                std::printf("%-14s installed (header-only)\n", d.name.c_str());
+                continue;
+            }
+        }
+
         bool autotools_dep = false;
         {
             XerRaw xr;
@@ -560,9 +619,9 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             const std::string sp_manifest = GenericPath(
                 m.output_dir / "strawberry-perl" / "perl" / "bin");
             const char* gcands[] = {
-                sp_manifest.c_str(), "C:/Strawberry/perl/bin",
                 "C:/Program Files/Git/usr/bin",
-                "C:/Program Files (x86)/Git/usr/bin"};
+                "C:/Program Files (x86)/Git/usr/bin",
+                sp_manifest.c_str(), "C:/Strawberry/perl/bin"};
             for (const char* gcand : gcands) {
                 std::error_code gec;
                 if (fs::is_regular_file(fs::path(gcand) / "perl.exe", gec)) {
@@ -575,6 +634,23 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 GenericPath(m.output_dir / "llvm-mingw" / "busybox" / "bin") + ";" +
                 GenericPath(m.output_dir / "llvm-mingw" / "bin") +
                 gitbin + ";$PATH");
+            {
+                std::error_code plec;
+                const fs::path perloverlay =
+                    fs::path(m.manifest_path).parent_path() /
+                    "xer-shims" / "perl-core";
+                if (fs::is_directory(perloverlay, plec)) {
+                    std::string plstr = GenericPath(perloverlay);
+                    // msys perl reads C:/x as relative — export
+                    // the overlay in /c/x drive-less form.
+                    if (plstr.size() > 2 && plstr[1] == ':' &&
+                        plstr[2] == '/')
+                        plstr = "/" +
+                                std::string(1, (char)tolower(plstr[0])) +
+                                plstr.substr(2);
+                    env += " PERL5LIB=" + ShellQuote(plstr);
+                }
+            }
             env += " CC=clang CXX=clang++ AR=llvm-ar RANLIB=llvm-ranlib"
                    " NM=llvm-nm STRIP=llvm-strip DLLTOOL=llvm-dlltool"
                    " WINDRES=windres RC=windres"
@@ -617,8 +693,36 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             std::string args;
             std::string cfgprog;
             if (perl_configure) {
+#ifdef _WIN32
+                // msys perl (git-for-windows) reads C:/x as a
+                // RELATIVE path — Configure then misresolves its
+                // own module lib and rejects --prefix as not
+                // absolute. Feed it /x/... drive-less paths.
+                auto msys = [](std::string s) {
+                    if (s.size() > 2 && s[1] == ':' && s[2] == '/' &&
+                        ((s[0] >= 'A' && s[0] <= 'Z') ||
+                         (s[0] >= 'a' && s[0] <= 'z')))
+                        s = "/" + std::string(1, (char)tolower(s[0])) +
+                            s.substr(2);
+                    return s;
+                };
+                args = "--prefix=" + msys(GenericPath(prefix_early)) +
+                       " no-shared";
+                // Invoke Configure by its RELATIVE path from the
+                // build dir: every path openssl records in the
+                // generated Makefile then stays drive-less and
+                // relative, so neither msys perl nor busybox-w32
+                // make ever trips over C:/ vs /c/ semantics.
+                std::error_code relec;
+                fs::path relcfg = fs::relative(srcdir / "Configure",
+                                               bdir, relec);
+                if (relec) relcfg = srcdir / "Configure";
+                cfgprog = "perl " +
+                          ShellQuote(msys(GenericPath(relcfg)));
+#else
                 args = "--prefix=" + GenericPath(prefix_early) + " no-shared";
                 cfgprog = "perl " + ShellQuote(GenericPath(srcdir / "Configure"));
+#endif
             } else {
                 args = "--prefix=" + ShellQuote(GenericPath(prefix_early)) +
                        " --disable-shared --enable-static";

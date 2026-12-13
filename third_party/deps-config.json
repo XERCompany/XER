@@ -11,6 +11,7 @@
         "snappy": "-DSNAPPY_BUILD_TESTS=OFF -DSNAPPY_BUILD_BENCHMARKS=OFF",
         "mimalloc": "-DMI_BUILD_SHARED=OFF -DMI_BUILD_OBJECT=OFF -DMI_BUILD_TESTS=OFF",
         "ggml": "-DGGML_BUILD_TESTS=OFF -DGGML_BUILD_EXAMPLES=OFF",
+        "fftw3": "-DENABLE_FLOAT=ON -DDISABLE_FORTRAN=ON",
         "jsoncpp": "-DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_CMAKE_PACKAGE=ON"
     },
     "autotools_args": {
@@ -19,6 +20,9 @@
     "compile_flags": {
         "pthreadpool": "-DPTHREADPOOL_USE_PTHREADS=1 -I{TP}/xer-shims/alloca",
         "icu": "-I{TP}/icu/icu4c/source/i18n -I{TP}/icu/icu4c/source/io -DU_STATIC_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_IO_IMPLEMENTATION"
+    },
+    "header_copy": {
+        "boost": "boost"
     },
     "exclude_sources": {
         "icu": ["layoutex/", "as_is/"]

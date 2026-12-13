@@ -47,6 +47,9 @@ DepsConfig DepsConfig::Load(const fs::path& manifest_path,
         for (const auto& k : root["exclude_sources"].getMemberNames())
             for (const auto& v : root["exclude_sources"][k])
                 cfg.exclude_sources[k].push_back(v.asString());
+    if (root.isMember("header_copy"))
+        for (const auto& k : root["header_copy"].getMemberNames())
+            cfg.header_copy[k] = root["header_copy"][k].asString();
     if (root.isMember("merge_static_libs"))
         for (const auto& k : root["merge_static_libs"].getMemberNames())
             for (const auto& v : root["merge_static_libs"][k])
