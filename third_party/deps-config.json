@@ -20,7 +20,7 @@
         "libarchive": "-DENABLE_TEST=OFF -DENABLE_WERROR=OFF -DENABLE_CPIO=OFF -DENABLE_CAT=OFF -DENABLE_UNZIP=OFF -DENABLE_ACL=OFF",
         "fp16": "-DPSIMD_SOURCE_DIR={TP}/psimd -DFP16_BUILD_TESTS=OFF -DFP16_BUILD_BENCHMARKS=OFF",
         "spirv-tools": "-DSPIRV-Headers_SOURCE_DIR={TP}/spirv-headers -DSPIRV_SKIP_TESTS=ON -DSPIRV_WERROR=OFF",
-        "glslang": "-DENABLE_GLSLANG_BINARIES=OFF -DENABLE_SPVREMAPPER=OFF -DBUILD_TESTING=OFF -DALLOW_EXTERNAL_SPIRV_TOOLS=ON -DSPIRV-Tools_DIR={TP}/.xersync-build/prefix/lib/cmake/SPIRV-Tools"
+        "glslang": "-DENABLE_GLSLANG_BINARIES=OFF -DENABLE_SPVREMAPPER=OFF -DBUILD_TESTING=OFF -DENABLE_OPT=0"
     },
     "autotools_args": {
         "openssl": "--libdir=lib mingw64 no-asm no-tests"
@@ -38,11 +38,11 @@
             "as_is/"
         ],
         "mupdf": [
-            "/wrappers/",
-            "/platform/",
-            "/docs/",
-            "/scripts/",
-            "/thirdparty/zxing-cpp/"
+            "wrappers/",
+            "platform/",
+            "docs/",
+            "scripts/",
+            "zxing-cpp/"
         ]
     }
 }
