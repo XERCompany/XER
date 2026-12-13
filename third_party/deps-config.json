@@ -42,7 +42,7 @@
             "platform/",
             "docs/",
             "scripts/",
-            "zxing-cpp/"
+            "zxing"
         ]
     }
 }
