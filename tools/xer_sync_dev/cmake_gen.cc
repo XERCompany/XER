@@ -396,6 +396,13 @@ endfunction()
       << (slmode == "shared" ? "SHARED" : "STATIC") << "\n";
     for (const auto& s : a.sources) o << "  " << Q(s) << "\n";
     o << ")\n"
+      // The XER-<name> target keeps its versioned identity inside the
+      // build graph, but the emitted archive must carry the upstream
+      // library name: downstream consumers (libarchive's transitive
+      // lz4/zstd/bzip2, XER's own find_library calls, pkg-config-style
+      // discovery) all look for lib<name>.a, not libXER-<name>.a.
+      << "set_target_properties(XER-" << dep.name
+      << " PROPERTIES OUTPUT_NAME " << dep.name << ")\n"
       << "target_include_directories(XER-" << dep.name << "\n"
       << "  PUBLIC\n";
     for (const auto& d : a.include_dirs) o << "    " << Q(d) << "\n";

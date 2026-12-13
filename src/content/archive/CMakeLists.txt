@@ -8,14 +8,19 @@
 find_package(LibArchive REQUIRED)
 
 # Static libarchive.a carries no transitive dep info: declare the
-# archives it actually needs so every .exe that links it stays fully
-# static (no MSYS2 DLLs). xmllite is a Windows import lib (CreateXml*
-# for XAR TOC support) — still a system DLL, not an MSYS2 runtime dep.
+# archives it may have been built against so every .exe that links it
+# stays fully static. Which of these exist depends on the xer_sync_dev
+# build configuration of libarchive (there is no libb2/blake2 in the
+# manifest, so b2 is intentionally absent) — link each one only when
+# found. xmllite is a Windows import lib (CreateXml* for XAR TOC
+# support).
 if(MINGW)
-    foreach(_dep lz4 b2 zstd)
-        find_library(_ARCHIVE_DEP_${_dep} NAMES lib${_dep}.a REQUIRED)
-        target_link_libraries(LibArchive::LibArchive
-            INTERFACE "${_ARCHIVE_DEP_${_dep}}")
+    foreach(_dep lz4 zstd bz2 lzma z xml2 expat)
+        find_library(_ARCHIVE_DEP_${_dep} NAMES lib${_dep}.a)
+        if(_ARCHIVE_DEP_${_dep})
+            target_link_libraries(LibArchive::LibArchive
+                INTERFACE "${_ARCHIVE_DEP_${_dep}}")
+        endif()
     endforeach()
     target_link_libraries(LibArchive::LibArchive INTERFACE xmllite)
 endif()
