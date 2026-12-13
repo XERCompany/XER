@@ -15,7 +15,7 @@
         "jsoncpp": "-DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_CMAKE_PACKAGE=ON"
     },
     "autotools_args": {
-        "openssl": "mingw64 no-asm no-tests"
+        "openssl": "--libdir=lib mingw64 no-asm no-tests"
     },
     "compile_flags": {
         "pthreadpool": "-DPTHREADPOOL_USE_PTHREADS=1 -I{TP}/xer-shims/alloca",

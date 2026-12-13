@@ -156,6 +156,40 @@ function(xer_resolve_compat_package package_name)
             HEADER_ONLY
             HEADERS tinyexr.h)
 
+    elseif(package_name STREQUAL "ICU")
+        # The xersync ICU build merges all modules into one archive
+        # (libXER-icu.a); every requested component maps onto it.
+        unset(_xer_compat_icu CACHE)
+        unset(_xer_compat_icu)
+        find_library(_xer_compat_icu
+            NAMES XER-icu icuuc libicuuc
+            PATHS "${XER_XERSYNC_PREFIX}/lib"
+            NO_DEFAULT_PATH)
+        if(_xer_compat_icu)
+            foreach(_comp uc i18n io data)
+                if(NOT TARGET ICU::${_comp})
+                    add_library(ICU::${_comp} UNKNOWN IMPORTED GLOBAL)
+                    set_target_properties(ICU::${_comp} PROPERTIES
+                        IMPORTED_LOCATION "${_xer_compat_icu}"
+                        INTERFACE_INCLUDE_DIRECTORIES "${XER_XERSYNC_PREFIX}/include"
+                        INTERFACE_COMPILE_DEFINITIONS "U_STATIC_IMPLEMENTATION")
+                endif()
+            endforeach()
+            set(ICU_INCLUDE_DIR "${XER_XERSYNC_PREFIX}/include"
+                CACHE PATH "xersync icu")
+            set(ICU_LIBRARY "${_xer_compat_icu}" CACHE FILEPATH "xersync icu")
+        endif()
+
+    elseif(package_name STREQUAL "Boost")
+        # boost is header-only in the xersync prefix (header_copy
+        # install); Boost::boost is the interface target consumers use.
+        if(EXISTS "${XER_XERSYNC_PREFIX}/include/boost/version.hpp" AND
+           NOT TARGET Boost::boost)
+            add_library(Boost::boost INTERFACE IMPORTED GLOBAL)
+            set_target_properties(Boost::boost PROPERTIES
+                INTERFACE_INCLUDE_DIRECTORIES "${XER_XERSYNC_PREFIX}/include")
+        endif()
+
     elseif(package_name STREQUAL "FFTW3f")
         xer_import_library(FFTW3::fftw3f
             NAMES fftw3f fftw3f-3 libfftw3f libfftw3f-3 XER-fftw3
@@ -198,6 +232,10 @@ function(xer_resolve_compat_package package_name)
             set(_compat_target unofficial::tinyexr::tinyexr)
         elseif(package_name STREQUAL "FFTW3f")
             set(_compat_target FFTW3::fftw3f)
+        elseif(package_name STREQUAL "ICU")
+            set(_compat_target ICU::uc)
+        elseif(package_name STREQUAL "Boost")
+            set(_compat_target Boost::boost)
         endif()
         if(_compat_target AND TARGET ${_compat_target})
             set(XER_COMPAT_PACKAGE_FOUND TRUE PARENT_SCOPE)
@@ -257,6 +295,8 @@ set(XER_COMPAT_PACKAGES
     unofficial-skia
     unofficial-libmupdf
     unofficial-tinyexr
+    ICU
+    Boost
     FFTW3f)
 
 # find_package is wrapped once, centrally. Native upstream package configs in

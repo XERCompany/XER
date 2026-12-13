@@ -770,9 +770,26 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 }
                 continue;
             }
-            if (!o.no_install_targetdeps)
-                run_posix("cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
-                           " make install" + nomaint, 900000);
+            if (!o.no_install_targetdeps) {
+                const ProcResult ir = run_posix(
+                    "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
+                    " make install" + nomaint, 900000);
+                if (!ir.ran || ir.exit_code != 0) {
+                    ++failed;
+                    failed_names.push_back(d.name + " (install)");
+                    std::printf("%-14s INSTALL FAILED
+", d.name.c_str());
+                    if (o.verbose) {
+                        const std::string& t = ir.output;
+                        const size_t tl = t.size() > 1200 ? t.size() - 1200 : 0;
+                        std::printf("---- %s install tail ----
+%s
+",
+                                    d.name.c_str(), t.substr(tl).c_str());
+                    }
+                    continue;
+                }
+            }
             WriteOkStamp(stamp, prefix_early, d.name);
             ++built;
             std::printf("%-14s built\n", d.name.c_str());
