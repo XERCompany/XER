@@ -32,8 +32,23 @@ int main(int argc, char** argv) {
     if (!slash) slash = strrchr(selfdir, '/');
     if (slash) *slash = 0;
 
+    /* C sources must go to the C driver, not clang++ — otherwise zlib-style
+       K&R C (register keyword etc.) breaks as C++20. Detect a .c source file
+       in the arguments (but not .cc/.cpp/.cxx). */
+    int is_c_source = 0;
+    for (int i = 1; i < argc; i++) {
+        size_t n = strlen(argv[i]);
+        if (n > 2 && argv[i][n - 2] == '.' && (argv[i][n - 1] == 'c' || argv[i][n - 1] == 'C') &&
+            argv[i][n - 1] == 'c') {
+            const char* dot = strrchr(argv[i], '.');
+            if (dot && _stricmp(dot, ".c") == 0) is_c_source = 1;
+        }
+    }
+
     char target[MAX_PATH];
-    snprintf(target, MAX_PATH, "%s\\x86_64-w64-mingw32-clang++.exe", selfdir);
+    snprintf(target, MAX_PATH, is_c_source ? "%s\\x86_64-w64-mingw32-clang.exe"
+                                           : "%s\\x86_64-w64-mingw32-clang++.exe",
+             selfdir);
 
     size_t cap = 65536;
     char* cmd = (char*)malloc(cap);
@@ -46,7 +61,7 @@ int main(int argc, char** argv) {
         if (!_strnicmp(a, "/clang:", 7)) { out(cmd, cap, &pos, a + 7); continue; }
         if (!_stricmp(a, "/c")) { out(cmd, cap, &pos, "-c"); continue; }
         if (!_stricmp(a, "/arch:AVX")) { out(cmd, cap, &pos, "-mavx"); continue; }
-        if (!_stricmp(a, "/arch:AVX2")) { out(cmd, cap, &pos, "-mavx2"); continue; }
+        if (!_stricmp(a, "/arch:AVX2")) { out(cmd, cap, &pos, "-mavx2 -mfma -mf16c"); continue; }
         if (!_stricmp(a, "/arch:AVX512")) { out(cmd, cap, &pos, "-mavx512f"); continue; }
         if (!_strnicmp(a, "/arch:", 6)) continue;
         if (!_stricmp(a, "/GR-")) { out(cmd, cap, &pos, "-fno-rtti"); continue; }
@@ -76,6 +91,7 @@ int main(int argc, char** argv) {
         if (!_stricmp(a, "/fp:fast")) { out(cmd, cap, &pos, "-ffp-model=fast"); continue; }
         if (!_stricmp(a, "/fp:strict")) { out(cmd, cap, &pos, "-ffp-model=strict"); continue; }
         if (!_strnicmp(a, "/std:c++", 8)) {
+            if (is_c_source) continue; /* c++ standard flags are invalid for C */
             char* s = (char*)malloc(strlen(a) + 3);
             sprintf(s, "-std=%s", a + 5);               /* c++20 -> -std=c++20 */
             out(cmd, cap, &pos, s); free(s); continue;
