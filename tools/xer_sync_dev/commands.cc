@@ -2,6 +2,7 @@
  * This file is part of XER, Tools open source project.
  * Copyright (C) 2026 Yoshi A.
  */
+#include <future>
 #include "commands.h"
 #include "builder.h"
 #include "deps_config.h"
@@ -822,15 +823,56 @@ int CmdSync(const Manifest& m, const Options& o) {
 
     int errors = 0;
     std::vector<std::string> failed_names;
-    for (const auto& d : m.deps) {
-        if (!DepSelected(o, d)) continue;
-        const SyncOutcome r =
-            d.kind == DepKind::kGit ? SyncGitDep(m, d, o, &state)
-                                    : SyncBinaryDep(m, d, o, &state);
-        std::printf("%-14s %s\n", d.name.c_str(), r.status.c_str());
-        if (r.hard_error) {
-            ++errors;
-            failed_names.push_back(d.name + " (" + r.status + ")");
+    // Parallel sync: clones/downloads dominate wall time and are
+    // fully independent per dep — run them in a small worker pool.
+    // SyncState mutations are internally mutexed; the printout order
+    // scrambles, which is cosmetic next to the walltime win on a
+    // cold cache.
+    const bool parallel = o.dep_filter.empty() && m.deps.size() > 4;
+    if (parallel) {
+        std::vector<std::pair<std::string, std::future<SyncOutcome>>>
+            inflight;
+        auto harvest = [&](bool all) {
+            while (!inflight.empty() &&
+                   (all || inflight.size() >= 8)) {
+                auto& front = inflight.front();
+                const SyncOutcome r = front.second.get();
+                std::printf("%-14s %s\n", front.first.c_str(),
+                            r.status.c_str());
+                if (r.hard_error) {
+                    ++errors;
+                    failed_names.push_back(front.first + " (" +
+                                           r.status + ")");
+                }
+                inflight.erase(inflight.begin());
+                if (!all) break;
+            }
+        };
+        for (const auto& d : m.deps) {
+            if (!DepSelected(o, d)) continue;
+            inflight.emplace_back(
+                d.name,
+                std::async(std::launch::async, [&m, &d, &o, &state]() {
+                    return d.kind == DepKind::kGit
+                               ? SyncGitDep(m, d, o, &state)
+                               : SyncBinaryDep(m, d, o, &state);
+                }));
+            harvest(false);
+        }
+        harvest(true);
+    } else {
+        for (const auto& d : m.deps) {
+            if (!DepSelected(o, d)) continue;
+            const SyncOutcome r =
+                d.kind == DepKind::kGit
+                    ? SyncGitDep(m, d, o, &state)
+                    : SyncBinaryDep(m, d, o, &state);
+            std::printf("%-14s %s\n", d.name.c_str(),
+                        r.status.c_str());
+            if (r.hard_error) {
+                ++errors;
+                failed_names.push_back(d.name + " (" + r.status + ")");
+            }
         }
     }
 

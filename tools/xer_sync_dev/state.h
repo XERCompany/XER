@@ -12,6 +12,7 @@
 #pragma once
 
 #include <filesystem>
+#include <mutex>
 #include <string>
 
 #include <json/json.h>
@@ -43,6 +44,10 @@ public:
     void set_last_auto_run(const std::string& iso);
 
 private:
+    // Parallel sync: workers mutate per-dep records concurrently; the
+    // json tree is not thread-safe, so every mutation serializes here.
+    // The mutex dominates nanoseconds next to network I/O.
+    mutable std::mutex mu_;
     std::filesystem::path path_;
     Json::Value root_{Json::objectValue};
 };
