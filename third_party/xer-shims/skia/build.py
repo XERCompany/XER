@@ -263,7 +263,7 @@ n = 0
 for root, dirs, files in os.walk(src_inc):
     rel = os.path.relpath(root, src_inc)
     for f in files:
-        if f.endswith(".h"):
+        if f.endswith(".h") and not rel.replace("\\", "/").startswith("gpu"):
             for base in (dst_flat, dst_nested):
                 d = os.path.join(base, rel) if rel != "." else base
                 os.makedirs(d, exist_ok=True)
