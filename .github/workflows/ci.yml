@@ -115,8 +115,9 @@ jobs:
         with:
           path: |
             C:/vcpkg/installed/x64-windows-static
+            C:/vcpkg/installed/vcpkg
             C:/vcpkg/archives
-          key: vcpkg-xer-sync-dev-bootstrap-v1
+          key: vcpkg-xer-sync-dev-bootstrap-v2
 
       - name: Bootstrap xer_sync_dev
         shell: pwsh

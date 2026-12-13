@@ -34,9 +34,22 @@ $triplet = "x64-windows-static"
 $inc = ""; $lib = ""
 if (Test-Path (Join-Path $vcpkgRoot "vcpkg.exe")) {
     Write-Host "[Toolchain]: vcpkg install jsoncpp curl libarchive (bootstrap tool only)"
-    & (Join-Path $vcpkgRoot "vcpkg.exe") install "jsoncpp:$triplet" "curl:$triplet" "libarchive:$triplet" | Out-Null
+    & (Join-Path $vcpkgRoot "vcpkg.exe") install "jsoncpp:$triplet" "curl:$triplet" "libarchive:$triplet"
     $inc = Join-Path $vcpkgRoot "installed/$triplet/include"
     $lib = Join-Path $vcpkgRoot "installed/$triplet/lib"
+    # A restored cache can carry a partial install (the status database
+    # is not cached) — validate the headers the build actually needs and
+    # force a clean reinstall when any is missing.
+    $needHeaders = @("json/json.h", "curl/curl.h", "archive.h")
+    $missing = @($needHeaders | Where-Object { -not (Test-Path (Join-Path $inc $_)) })
+    if ($missing.Count -gt 0) {
+        Write-Host "[Toolchain]: incomplete vcpkg tree ($($missing -join ', ')) — reinstalling clean"
+        Remove-Item -Recurse -Force (Join-Path $vcpkgRoot "installed/$triplet") -ErrorAction SilentlyContinue
+        & (Join-Path $vcpkgRoot "vcpkg.exe") install "jsoncpp:$triplet" "curl:$triplet" "libarchive:$triplet"
+    }
+    foreach ($h in $needHeaders) {
+        if (-not (Test-Path (Join-Path $inc $h))) { Write-Error "[Error]: vcpkg header still missing: $h" }
+    }
 } else {
     Write-Host "[Toolchain]: vcpkg not found at $vcpkgRoot — build may fail"
 }
