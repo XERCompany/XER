@@ -213,7 +213,17 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     # -licudt: static ICU's data archive — self-contained (no external
     # refs), so it is safe to list for every target; it is pulled only
     # when icuuc objects actually reference icudt78_dat.
-    set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-lz,-lbz2,-llzma,-lbcrypt,-licudt")
+    # Target Windows 10 21H2+ for ALL translation units. mingw-w64 gates many
+# sdk declarations (GetDpiForWindow is fine but wlan DOT11_AUTH_ALGO_WPA3_ENT/
+# OWE, plus misc winuser/processthreadsapi entries) behind NTDDI_VERSION, and
+# the llvm-mingw default target version predates them — undeclared identifiers
+# then cascade into nonsense type errors. Cache-independent, unlike the
+# toolchain-file INIT flags which only seed fresh build dirs.
+if(MINGW OR WIN32)
+    add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A00000A WINVER=0x0A00)
+endif()
+
+set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-lz,-lbz2,-llzma,-lbcrypt")
     if(NOT TARGET YA_LibXml2)
         string(APPEND _xer_rt_static ",-lxml2")
     endif()

@@ -32,6 +32,13 @@ list(PREPEND CMAKE_PREFIX_PATH "${XER_XERSYNC_PREFIX}")
 if(IS_DIRECTORY "${XER_XERSYNC_PREFIX}/lib")
     link_directories("${XER_XERSYNC_PREFIX}/lib")
 endif()
+
+# Same rationale for headers: several modules include dep headers bare
+# (json/json.h, include/core/SkCanvas.h) without linking the matching
+# imported target. The prefix include dir is the system include root.
+if(IS_DIRECTORY "${XER_XERSYNC_PREFIX}/include")
+    include_directories("${XER_XERSYNC_PREFIX}/include")
+endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 # pkg-config remains only a consumer of artifacts inside the XERSyncDev prefix
