@@ -254,15 +254,20 @@ print("merged libskia.a:",
       len(sats), "satellites")
 
 src_inc = os.path.join(SKIA, "include")
-dst_inc = os.path.join(PREFIX, "include")
+dst_flat = os.path.join(PREFIX, "include")
+# Consumers include skia headers both bare ("core/SkCanvas.h") and in the
+# upstream repo-relative style ("include/core/SkCanvas.h") — export both
+# layouts; the nested one lives under include/include/.
+dst_nested = os.path.join(PREFIX, "include", "include")
 n = 0
 for root, dirs, files in os.walk(src_inc):
     rel = os.path.relpath(root, src_inc)
     for f in files:
         if f.endswith(".h"):
-            d = os.path.join(dst_inc, rel) if rel != "." else dst_inc
-            os.makedirs(d, exist_ok=True)
-            shutil.copy2(os.path.join(root, f), os.path.join(d, f))
+            for base in (dst_flat, dst_nested):
+                d = os.path.join(base, rel) if rel != "." else base
+                os.makedirs(d, exist_ok=True)
+                shutil.copy2(os.path.join(root, f), os.path.join(d, f))
             n += 1
 print("headers exported:", n)
 
