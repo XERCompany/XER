@@ -23,6 +23,15 @@ if(NOT IS_DIRECTORY "${XER_XERSYNC_PREFIX}")
 endif()
 
 list(PREPEND CMAKE_PREFIX_PATH "${XER_XERSYNC_PREFIX}")
+
+# Static archives in the prefix carry no transitive dependency metadata, so
+# compat targets and hand-written module CMakeLists reference sibling
+# libraries by bare name (-lz, -lbz2, -llzma, -liconv, ...). Make the prefix
+# lib dir a global link search path once, here, instead of repeating it in
+# every consumer.
+if(IS_DIRECTORY "${XER_XERSYNC_PREFIX}/lib")
+    link_directories("${XER_XERSYNC_PREFIX}/lib")
+endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 # pkg-config remains only a consumer of artifacts inside the XERSyncDev prefix
