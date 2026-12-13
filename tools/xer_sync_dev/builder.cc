@@ -1030,6 +1030,62 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 std::printf("%-14s note: install step failed/absent — "
                             "no prefix export\n", d.name.c_str());
         }
+        // Upstreams increasingly guard their install rules behind
+        // PROJECT_IS_TOP_LEVEL logic — as a subdirectory build (the
+        // mini-project flow) nothing reaches the prefix even though the
+        // libraries compiled fine (curl 8.x). Fall back to a heuristic
+        // export: every static archive in the build tree -> prefix/lib,
+        // the upstream include/ tree -> prefix/include.
+        {
+            std::error_code imfec;
+            const fs::path manifest = bdir / "install_manifest.txt";
+            bool installed_any = false;
+            if (fs::is_regular_file(manifest, imfec)) {
+                std::ifstream mf(manifest);
+                installed_any =
+                    !mf.peek() || mf.peek() != std::ifstream::traits_type::eof();
+                std::string first;
+                if (std::getline(mf, first)) installed_any = true;
+            }
+            if (!installed_any) {
+                std::error_code fbec;
+                int copied_libs = 0;
+                for (const auto& le :
+                     fs::recursive_directory_iterator(bdir, fbec)) {
+                    const std::string ext =
+                        ToLower(le.path().extension().string());
+                    if (ext != ".a" && ext != ".lib") continue;
+                    fs::create_directories(prefix / "lib", fbec);
+                    fs::copy_file(le.path(),
+                                  prefix / "lib" / le.path().filename(),
+                                  fs::copy_options::overwrite_existing,
+                                  fbec);
+                    ++copied_libs;
+                }
+                int copied_hdrs = 0;
+                const fs::path upinc =
+                    fs::path(DepDir(m, d)) / "include";
+                if (fs::is_directory(upinc, fbec)) {
+                    for (const auto& he :
+                         fs::recursive_directory_iterator(upinc, fbec)) {
+                        if (!fs::is_regular_file(he.path(), fbec)) continue;
+                        const fs::path rel =
+                            fs::relative(he.path(), upinc, fbec);
+                        const fs::path dst =
+                            prefix / "include" / rel;
+                        fs::create_directories(dst.parent_path(), fbec);
+                        fs::copy_file(he.path(), dst,
+                                      fs::copy_options::overwrite_existing,
+                                      fbec);
+                        ++copied_hdrs;
+                    }
+                }
+                if (o.verbose)
+                    std::printf(
+                        "%-14s fallback export: %d libs, %d headers\n",
+                        d.name.c_str(), copied_libs, copied_hdrs);
+            }
+        }
         RewriteExportTargetRefs(prefix);
         {
             // upstreams sometimes generate but don't install pkg-config
