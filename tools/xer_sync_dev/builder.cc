@@ -469,13 +469,12 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 ++built;
                 std::printf("%-14s installed (binary, %d dirs -> prefix)\n",
                             d.name.c_str(), copied_dirs);
-            } else {
-                ++skipped;
-                if (o.verbose)
-                    std::printf("%-14s skip — no conventional include/lib/bin payload\n",
-                                d.name.c_str());
+                continue;
             }
-            continue;
+            // No include/lib/bin payload: this is a SOURCE tarball
+            // (sqlite amalgamation, boost/fftw3 source zip), not a
+            // prebuilt binary — fall through to the cmake/autotools
+            // build path instead of skipping.
         }
 
         bool autotools_dep = false;
@@ -519,8 +518,20 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                     std::ofstream sf(script, std::ios::binary);
                     sf << cmdline << "\n";
                 }
-                return RunProcess(ShellQuote(GenericPath(bash)) + " " +
-                                      ShellQuote(GenericPath(script)),
+                // cmd.exe /c mangles command lines that chain several
+                // quoted tokens (its quote-stripping rules) — observed
+                // as "The filename, directory name, or volume label
+                // syntax is incorrect" before bash even starts. A .bat
+                // wrapper carries the exact invocation; cmd executes
+                // batch files verbatim.
+                const fs::path wrapper = bdir / "xsd-posix-driver.bat";
+                {
+                    std::ofstream bf(wrapper, std::ios::binary);
+                    bf << "@echo off\r\n"
+                       << ShellQuote(GenericPath(bash)) << " "
+                       << ShellQuote(GenericPath(script)) << "\r\n";
+                }
+                return RunProcess(ShellQuote(GenericPath(wrapper)),
                                   true, timeout_ms);
 #else
                 return RunProcess(cmdline, true, timeout_ms);
@@ -541,9 +552,18 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             // every CI runner and most dev machines). It goes LAST on
             // PATH: a fallback for perl.exe only, never shadowing the
             // busybox userland or the toolchain.
+            // Probe order: the manifest strawberry-perl dep first
+            // (self-contained, synced by xer_sync_dev itself), then a
+            // machine-wide Strawberry install, then git-for-windows perl
+            // as last resort.
             std::string gitbin;
-            for (const char* gcand :
-                 {"C:/Program Files/Git/usr/bin", "C:/Program Files (x86)/Git/usr/bin"}) {
+            const std::string sp_manifest = GenericPath(
+                m.output_dir / "strawberry-perl" / "perl" / "bin");
+            const char* gcands[] = {
+                sp_manifest.c_str(), "C:/Strawberry/perl/bin",
+                "C:/Program Files/Git/usr/bin",
+                "C:/Program Files (x86)/Git/usr/bin"};
+            for (const char* gcand : gcands) {
                 std::error_code gec;
                 if (fs::is_regular_file(fs::path(gcand) / "perl.exe", gec)) {
                     gitbin = std::string(";") + gcand;
@@ -562,8 +582,17 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
 #else
             env += " PATH=" + ShellQuote(GenericPath(prefix_early / "bin")) + ":$PATH";
 #endif
+            // Case-sensitive probe: on Windows is_regular_file()
+            // matches "Configure" for a "configure" query, which would
+            // misroute openssl into the autoconf branch.
+            bool has_configure = false, has_Configure = false;
+            for (const auto& de : fs::directory_iterator(srcdir, dec)) {
+                const std::string fn = de.path().filename().string();
+                if (fn == "configure") has_configure = true;
+                if (fn == "Configure") has_Configure = true;
+            }
             // no configure yet but autogen/bootstrap present → generate it
-            if (!fs::is_regular_file(srcdir / "configure", dec)) {
+            if (!has_configure && !has_Configure) {
                 for (const char* gen : {"autogen.sh", "bootstrap", "bootstrap.sh"}) {
                     if (fs::is_regular_file(srcdir / gen, dec)) {
                         run_posix("cd " + ShellQuote(GenericPath(srcdir)) +
@@ -576,12 +605,10 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             // autoconf configure — same prefix semantics, no autoconf
             // flags though (--disable-shared is spelled "no-shared").
             bool perl_configure = false;
-            if (!fs::is_regular_file(srcdir / "configure", dec) &&
-                fs::is_regular_file(srcdir / "Configure", dec)) {
+            if (!has_configure && has_Configure) {
                 perl_configure = true;
             }
-            if (!fs::is_regular_file(srcdir / "configure", dec) &&
-                !perl_configure) {
+            if (!has_configure && !perl_configure) {
                 if (o.verbose)
                     std::printf("%-14s skip — no configure script\n", d.name.c_str());
                 ++skipped;
@@ -723,22 +750,14 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             prefix = o.install_dir_deps;
         if (o.sandbox)
             prefix = root / d.name / "prefix";
+        // The mini-project is ALWAYS the configure source: only there
+        // does the wrapper patch run (noise-off cache pre-seed, werror
+        // strip, XER-<dep> aliasing). Configuring the upstream dep dir
+        // directly bypasses all of it — upstream then enables its
+        // tests/benchmarks (PROJECT_IS_TOP_LEVEL logic), FetchContents
+        // googletest/benchmark and drowns in -Werror. Subdirectory
+        // install rules still install into the shared prefix.
         fs::path srcdir = projdir;
-        if (pbody.find("Upstream CMakeLists.txt detected") !=
-            std::string::npos) {
-            srcdir = m.output_dir / d.name;
-            // nested upstream layout (expat/expat, x265/source): the
-            // wrapper records it in the add_subdirectory path.
-            const std::string sub_marker =
-                "add_subdirectory(\"${CMAKE_CURRENT_LIST_DIR}/";
-            size_t sp = pbody.find(sub_marker);
-            if (sp != std::string::npos) {
-                size_t ep = pbody.find('\"', sp + sub_marker.size());
-                if (ep != std::string::npos)
-                    srcdir /= pbody.substr(sp + sub_marker.size(),
-                                           ep - sp - sub_marker.size());
-            }
-        }
         std::string cfg =
             cmake_bin + " -S " + ShellQuote(GenericPath(srcdir)) +
             " -B " + ShellQuote(GenericPath(bdir)) +
@@ -772,10 +791,9 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 }
             }
         }
-        if (srcdir != projdir)
-            cfg += " -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF"
-                   " -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
-                   " -DCMAKE_CXX_STANDARD=23";
+        cfg += " -DBUILD_SHARED_LIBS=OFF -DBUILD_TESTING=OFF"
+           " -DCMAKE_POSITION_INDEPENDENT_CODE=ON"
+           " -DCMAKE_CXX_STANDARD=23";
         // Expose the shared prefix headers to the compiler: deps built
         // from generated static-lib patches (no upstream cmake package
         // config) still need sibling headers — including nested layouts

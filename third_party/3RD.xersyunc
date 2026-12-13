@@ -765,6 +765,12 @@
             "notes": "native pkg-config for pkg-config strategy A (generated .pc set in the sysroot)"
         },
         {
+            "package_name": "strawberry-perl",
+            "platforms": ["windows"],
+            "url": "https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-portable.zip",
+            "notes": "toolchain-only: complete win32 perl for perl-driven Configure scripts (openssl); never enters the prefix - the autotools driver probes third_party/strawberry-perl/perl/bin"
+        },
+        {
             "package_name": "w64devkit",
             "platforms": ["windows"],
             "url": "https://github.com/skeeto/w64devkit/releases/download/v2.11.0/w64devkit-x64-2.11.0.7z.exe",
