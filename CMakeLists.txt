@@ -235,6 +235,15 @@ set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-l
     # target is safe. dbghelp provides DbgHelp Sym* APIs that
     # libabsl_symbolize.a calls on Windows.
     string(APPEND _xer_rt_static " -lws2_32 -lcrypt32 -lsecur32 -lncrypt -lwldap32 -ldbghelp")
+    # Shared ffmpeg import libs: import archives pull only when a symbol
+    # is actually referenced, so listing them for every target is safe
+    # and frees individual modules from repeating the transitive set.
+    # They are dynamic imports, hence after the -Bdynamic switch.
+    foreach(_ffav avcodec avformat avutil avfilter swscale swresample avdevice)
+        if(EXISTS "${XER_XERSYNC_PREFIX}/lib/lib${_ffav}.dll.a")
+            string(APPEND _xer_rt_static " -l${_ffav}")
+        endif()
+    endforeach()
     string(APPEND CMAKE_EXE_LINKER_FLAGS " ${_xer_rt_static}")
     # YA.* modules get the same static runtime so executables do not depend
     # on toolchain runtime DLLs through a module boundary.
