@@ -225,7 +225,7 @@ if(MINGW OR WIN32)
     add_compile_definitions(CURL_STATICLIB LIBARCHIVE_STATIC)
 endif()
 
-set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-lz,-lbz2,-llzma,-lbcrypt")
+set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-lz,-lbz2,-llzma,-lbrotlidec,-lbrotlienc,-lbrotlicommon,-lzstd,-lyuv,-lbcrypt")
     if(NOT TARGET YA_LibXml2)
         string(APPEND _xer_rt_static ",-lxml2")
     endif()

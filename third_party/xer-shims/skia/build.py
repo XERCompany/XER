@@ -271,6 +271,21 @@ for root, dirs, files in os.walk(src_inc):
             n += 1
 print("headers exported:", n)
 
+# modules/ headers (skcms et al.) get the same dual-layout treatment —
+# consumers spell them "modules/skcms/skcms.h".
+for sub in ("modules",):
+    src_m = os.path.join(SKIA, sub)
+    if not os.path.isdir(src_m):
+        continue
+    for root, dirs, files in os.walk(src_m):
+        rel = os.path.relpath(root, SKIA)
+        for f in files:
+            if f.endswith(".h"):
+                for base in (dst_flat, dst_nested):
+                    d = os.path.join(base, rel)
+                    os.makedirs(d, exist_ok=True)
+                    shutil.copy2(os.path.join(root, f), os.path.join(d, f))
+
 os.makedirs(os.path.join(PREFIX, ".stamps"), exist_ok=True)
 io.open(os.path.join(PREFIX, ".stamps", "skia.ok"), "w").write("script-driver\n")
 print("skia driver done")
