@@ -1179,7 +1179,7 @@ int RunDiag() {
                 LOAD_LIBRARY_AS_DATAFILE |
                     LOAD_LIBRARY_AS_IMAGE_RESOURCE)) {
             if (HRSRC res = FindResourceW(img, MAKEINTRESOURCEW(1),
-                                          RT_VERSION)) {
+                                          MAKEINTRESOURCEW(16))) {
                 if (HGLOBAL mem = LoadResource(img, res)) {
                     const auto* words = static_cast<const DWORD*>(
                         LockResource(mem));
