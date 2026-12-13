@@ -69,8 +69,12 @@ set(CMAKE_RC_COMPILER "${XER_LLVM_MINGW_BIN}/windres.exe" CACHE FILEPATH "RC com
 # is a safe floor for everything built through this toolchain — including
 # the deps prefix. XER_SYNC_DEV_CMAKE_ARGS appends after, so per-dep
 # overrides can still raise it.
-set(CMAKE_C_FLAGS_INIT   "-msse4.1")
-set(CMAKE_CXX_FLAGS_INIT "-msse4.1")
+# Target Windows 10 21H2+ APIs: mingw-w64 gates wlan/ntddk enum members
+# (DOT11_AUTH_ALGO_WPA3_ENT, DOT11_AUTH_ALGO_OWE, ...) behind NTDDI_VERSION
+# checks, and the default target windows version predates them.
+set(_xer_winver "-D_WIN32_WINNT=0x0A00 -DNTDDI_VERSION=0x0A00000A")
+set(CMAKE_C_FLAGS_INIT   "-msse4.1 ${_xer_winver}")
+set(CMAKE_CXX_FLAGS_INIT "-msse4.1 ${_xer_winver}")
 
 # Find-root discipline: llvm-mingw is NOT a classic sysroot (headers at
 # <root>/include, libs at <root>/<triple>/lib) so CMAKE_SYSROOT stays unset —
