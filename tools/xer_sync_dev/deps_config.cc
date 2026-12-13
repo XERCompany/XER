@@ -43,6 +43,10 @@ DepsConfig DepsConfig::Load(const fs::path& manifest_path,
     if (root.isMember("include_subdirs"))
         for (const auto& v : root["include_subdirs"])
             cfg.include_subdirs.push_back(v.asString());
+    if (root.isMember("exclude_sources"))
+        for (const auto& k : root["exclude_sources"].getMemberNames())
+            for (const auto& v : root["exclude_sources"][k])
+                cfg.exclude_sources[k].push_back(v.asString());
     if (root.isMember("merge_static_libs"))
         for (const auto& k : root["merge_static_libs"].getMemberNames())
             for (const auto& v : root["merge_static_libs"][k])

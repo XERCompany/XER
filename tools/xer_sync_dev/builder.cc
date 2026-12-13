@@ -193,6 +193,21 @@ void WriteOkStamp(const fs::path& projstamp, const fs::path& prefix,
     std::ofstream st(PrefixStampPath(prefix, name));
     st << "ok\n";
 }
+#ifdef _WIN32
+// Windows posix driver: autotools configure/make need a posix shell and
+// unix userland. The supported provider is the busybox layer shipped
+// inside the llvm-mingw dep itself (win32-native bash, GNU make, sed,
+// awk, grep - no MSYS2 anywhere). Posix command lines are written to a
+// .sh script and executed with that bash, which sidesteps the cmd.exe
+// quoting layer entirely (RunProcess uses _popen -> cmd /c).
+fs::path BusyboxBash(const fs::path& output_dir) {
+    std::error_code ec;
+    const fs::path bb =
+        output_dir / "llvm-mingw" / "busybox" / "bin" / "bash.exe";
+    if (fs::is_regular_file(bb, ec)) return bb;
+    return {};
+}
+#endif
 }  // namespace
 
 int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
@@ -489,17 +504,70 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             }
             const fs::path srcdir = DepDir(m, d);
             fs::create_directories(bdir, dec);
+            // run_posix: execute a posix shell command line. Linux/macOS
+            // popen already runs under /bin/sh; on Windows the line is
+            // written to a script and run with the llvm-mingw busybox
+            // bash (see BusyboxBash). A missing busybox layer fails the
+            // command - surfaced as a configure failure below.
+            auto run_posix = [&](const std::string& cmdline,
+                                 long timeout_ms) -> ProcResult {
+#ifdef _WIN32
+                const fs::path bash = BusyboxBash(m.output_dir);
+                if (bash.empty()) return ProcResult{};
+                const fs::path script = bdir / "xsd-posix-driver.sh";
+                {
+                    std::ofstream sf(script, std::ios::binary);
+                    sf << cmdline << "\n";
+                }
+                return RunProcess(ShellQuote(GenericPath(bash)) + " " +
+                                      ShellQuote(GenericPath(script)),
+                                  true, timeout_ms);
+#else
+                return RunProcess(cmdline, true, timeout_ms);
+#endif
+            };
             std::string env =
                 "PKG_CONFIG_PATH=" + ShellQuote(GenericPath(prefix_early / "lib" / "pkgconfig")) +
                 " CPPFLAGS=-I" + ShellQuote(GenericPath(prefix_early / "include")) +
-                " LDFLAGS=-L" + ShellQuote(GenericPath(prefix_early / "lib")) +
-                " PATH=" + ShellQuote(GenericPath(prefix_early / "bin")) + ":$PATH";
+                " LDFLAGS=-L" + ShellQuote(GenericPath(prefix_early / "lib"));
+#ifdef _WIN32
+            // busybox-w32 uses ';' as PATH separator; the busybox posix
+            // layer and the llvm-mingw compiler binaries go first so
+            // configure probes clang (never a host gcc/MSVC) and finds
+            // GNU make plus the unix userland.
+            // perl-driven Configure scripts (openssl) need a perl the
+            // busybox layer does not ship; the only supported provider
+            // is the perl of a git-for-windows install (preinstalled on
+            // every CI runner and most dev machines). It goes LAST on
+            // PATH: a fallback for perl.exe only, never shadowing the
+            // busybox userland or the toolchain.
+            std::string gitbin;
+            for (const char* gcand :
+                 {"C:/Program Files/Git/usr/bin", "C:/Program Files (x86)/Git/usr/bin"}) {
+                std::error_code gec;
+                if (fs::is_regular_file(fs::path(gcand) / "perl.exe", gec)) {
+                    gitbin = std::string(";") + gcand;
+                    break;
+                }
+            }
+            env += " PATH=" + ShellQuote(
+                GenericPath(prefix_early / "bin") + ";" +
+                GenericPath(m.output_dir / "llvm-mingw" / "busybox" / "bin") + ";" +
+                GenericPath(m.output_dir / "llvm-mingw" / "bin") +
+                gitbin + ";$PATH");
+            env += " CC=clang CXX=clang++ AR=llvm-ar RANLIB=llvm-ranlib"
+                   " NM=llvm-nm STRIP=llvm-strip DLLTOOL=llvm-dlltool"
+                   " WINDRES=windres RC=windres"
+                   " CFLAGS=-O2 CXXFLAGS=-O2";
+#else
+            env += " PATH=" + ShellQuote(GenericPath(prefix_early / "bin")) + ":$PATH";
+#endif
             // no configure yet but autogen/bootstrap present → generate it
             if (!fs::is_regular_file(srcdir / "configure", dec)) {
                 for (const char* gen : {"autogen.sh", "bootstrap", "bootstrap.sh"}) {
                     if (fs::is_regular_file(srcdir / gen, dec)) {
-                        RunProcess("cd " + ShellQuote(GenericPath(srcdir)) +
-                                   " && " + env + " sh ./" + gen, true, 600000);
+                        run_posix("cd " + ShellQuote(GenericPath(srcdir)) +
+                                   " && " + env + " sh ./" + gen, 600000);
                         break;
                     }
                 }
@@ -534,7 +602,7 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             const std::string cfr =
                 "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
                 " " + cfgprog + " " + args;
-            const ProcResult cfgr = RunProcess(cfr, true, 1800000);
+            const ProcResult cfgr = run_posix(cfr, 1800000);
             if (!cfgr.ran || cfgr.exit_code != 0) {
                 ++failed;
                 failed_names.push_back(d.name + " (configure)");
@@ -554,11 +622,11 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             const std::string nomaint =
                 " AUTOCONF=true AUTOMAKE=true ACLOCAL=true AUTOHEADER=true"
                 " M4=m4 MAKEINFO=true";
-            const ProcResult mr = RunProcess(
+            const ProcResult mr = run_posix(
                 "cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
                 " make -j" + std::to_string(std::max(2u, std::thread::hardware_concurrency() / 2)) +
                 nomaint,
-                true, 3600000);
+                3600000);
             if (!mr.ran || mr.exit_code != 0) {
                 ++failed;
                 failed_names.push_back(d.name + " (build)");
@@ -572,8 +640,8 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 continue;
             }
             if (!o.no_install_targetdeps)
-                RunProcess("cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
-                           " make install" + nomaint, true, 900000);
+                run_posix("cd " + ShellQuote(GenericPath(bdir)) + " && " + env +
+                           " make install" + nomaint, 900000);
             WriteOkStamp(stamp, prefix_early, d.name);
             ++built;
             std::printf("%-14s built\n", d.name.c_str());
@@ -725,7 +793,13 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
             }
             const auto cf = extcfg.compile_flags.find(d.name);
             std::string extra;
-            if (cf != extcfg.compile_flags.end()) extra = " " + cf->second;
+            if (cf != extcfg.compile_flags.end()) {
+                extra = " " + cf->second;
+                const std::string tp = GenericPath(m.output_dir);
+                for (size_t p = extra.find("{TP}"); p != std::string::npos;
+                     p = extra.find("{TP}"))
+                    extra.replace(p, 4, tp);
+            }
             // link_flags go into *_STANDARD_LIBRARIES: they must land at
             // the END of the link line (after the dep's own objects) —
             // *_{EXE,SHARED}_LINKER_FLAGS appear too early for static

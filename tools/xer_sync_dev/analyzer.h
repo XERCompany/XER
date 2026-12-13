@@ -79,6 +79,11 @@ struct AnalyzeOptions {
     // "linux", "macos". Files whose path carries a token of any *other*
     // platform family are excluded.
     std::string target_platform = "windows";
+    // deps-config exclude_sources: substrings matched against the
+    // dep-relative forward-slash path; a hit force-excludes the source
+    // (dead upstream modules like icu layoutex that reference removed
+    // sibling trees).
+    std::vector<std::string> exclude_source_patterns;
 };
 
 // Scans `dep_root` and fills `*out`. Never fails hard — individual

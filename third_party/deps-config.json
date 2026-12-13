@@ -1,11 +1,22 @@
 // xer_sync_dev per-dep build configuration (loaded automatically when
 // next to the manifest). configure_overrides are appended to the cmake
-// configure line of the dep's standalone mini-project; {TP} expands to
-// the manifest output dir. Keep entries alphabetical.
+// configure line of the dep's standalone mini-project; compile_flags go
+// into CMAKE_C_FLAGS/CXX_FLAGS (both support {TP} expansion to the
+// manifest output dir). exclude_sources lists substrings matched against
+// dep-relative source paths during cmake-gen scanning. Alphabetical.
 {
     "configure_overrides": {
         "curl": "-DCURL_USE_SCHANNEL=ON -DCURL_USE_LIBPSL=OFF -DUSE_NGHTTP2=OFF -DUSE_LIBIDN2=OFF -DCURL_USE_LIBSSH2=OFF -DCURL_DISABLE_LDAP=ON -DBUILD_CURL_EXE=OFF -DCURL_USE_LIBSSH=OFF",
-        "icu": "-DCMAKE_C_FLAGS=-I{TP}/icu/icu4c/source -DCMAKE_CXX_FLAGS=-I{TP}/icu/icu4c/source",
+        "mimalloc": "-DMI_BUILD_SHARED=OFF -DMI_BUILD_OBJECT=OFF -DMI_BUILD_TESTS=OFF",
         "jsoncpp": "-DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_CMAKE_PACKAGE=ON"
+    },
+    "autotools_args": {
+        "openssl": "mingw64 no-asm no-tests"
+    },
+    "compile_flags": {
+        "icu": "-I{TP}/icu/icu4c/source/i18n -I{TP}/icu/icu4c/source/io -DU_STATIC_IMPLEMENTATION -DU_COMMON_IMPLEMENTATION -DU_I18N_IMPLEMENTATION -DU_IO_IMPLEMENTATION"
+    },
+    "exclude_sources": {
+        "icu": ["layoutex/", "as_is/"]
     }
 }

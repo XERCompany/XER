@@ -803,6 +803,17 @@ bool AnalyzeDep(const Dependency& dep, const fs::path& dep_root,
     const RegistryPlatformRules rules =
         FetchPlatformRules(dep.name, opts.target_platform);
     for (const auto& s : all_sources) {
+        bool user_excluded = false;
+        for (const auto& pat : opts.exclude_source_patterns) {
+            if (!pat.empty() && s.find(pat) != std::string::npos) {
+                user_excluded = true;
+                break;
+            }
+        }
+        if (user_excluded) {
+            out->excluded_sources.push_back(s);
+            continue;
+        }
         if (rules.present) {
             if (rules.other_files.count(s)) {
                 out->excluded_sources.push_back(s);

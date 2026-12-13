@@ -34,6 +34,9 @@ public:
     std::map<std::string, std::string> link_flags;
     // per-dep extra ./configure args for the autotools driver
     std::map<std::string, std::string> autotools_args;
+    // per-dep source exclusion substrings (matched against the
+    // dep-relative forward-slash path during cmake-gen scanning)
+    std::map<std::string, std::vector<std::string>> exclude_sources;
     bool loaded = false;
 
     // Resolution order: explicit --deps-config flag, then

@@ -862,6 +862,15 @@ int RunCmakeGenForDep(const Manifest& m, const Dependency& d,
     }
 
     AnalyzeOptions ao;
+    {
+        const DepsConfig dcfg = LoadDepsConfig(
+            m.manifest_path.empty() ? fs::path("3RD.xersyunc")
+                                    : fs::path(m.manifest_path),
+            o.deps_config);
+        const auto excl = dcfg.exclude_sources.find(d.name);
+        if (excl != dcfg.exclude_sources.end())
+            ao.exclude_source_patterns = excl->second;
+    }
     ao.include_dirs_of_deps = BuildIncludeDirsOfDeps(m);
     ao.extra_include_dirs = o.extra_includes;
     ao.target_platform =
