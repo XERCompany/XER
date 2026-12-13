@@ -698,12 +698,16 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 // RELATIVE path — Configure then misresolves its
                 // own module lib and rejects --prefix as not
                 // absolute. Feed it /x/... drive-less paths.
+                // Path form negotiation: cygwin/git perl accepts
+                // BOTH c:/x and /c/x as absolute, but the busybox-w32
+                // posix tools (cp/install in install recipes) only
+                // understand the drive-letter form. c:/x is the only
+                // spelling both sides accept — /c/x makes busybox cp
+                // fail to create install targets.
                 auto msys = [](std::string s) {
                     if (s.size() > 2 && s[1] == ':' && s[2] == '/' &&
-                        ((s[0] >= 'A' && s[0] <= 'Z') ||
-                         (s[0] >= 'a' && s[0] <= 'z')))
-                        s = "/" + std::string(1, (char)tolower(s[0])) +
-                            s.substr(2);
+                        s[0] >= 'A' && s[0] <= 'Z')
+                        s[0] = (char)tolower(s[0]);
                     return s;
                 };
                 args = "--prefix=" + msys(GenericPath(prefix_early)) +
