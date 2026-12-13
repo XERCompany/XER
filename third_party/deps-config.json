@@ -43,7 +43,18 @@
             "platform/",
             "docs/",
             "scripts/",
-            "zxing"
+            "zxing",
+            "cmark-gfm",
+            "/brotli/",
+            "thirdparty/freetype",
+            "thirdparty/harfbuzz",
+            "thirdparty/zlib",
+            "thirdparty/lcms2",
+            "thirdparty/curl",
+            "thirdparty/leptonica",
+            "thirdparty/tesseract",
+            "thirdparty/freeglut",
+            "thirdparty/libjpeg"
         ]
     }
 }
