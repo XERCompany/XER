@@ -514,6 +514,21 @@ int main(int argc, char** argv) {
             copts.include_dirs.push_back(d);
         }
         for (const auto& [member, path] : to_compile) {
+#if !defined(XER_ZTZ_HAS_CLANG)
+            // No in-process Clang in this build: native sources cannot
+            // become mobjective/*.xsjo. Skip them with a warning rather
+            // than failing the whole package — extension authors guard
+            // native usage with __has_include/runtime probes and ship a
+            // JS fallback path (see the demo extension), so the package
+            // stays usable, just without the native acceleration.
+            std::fprintf(stderr,
+                         "ztzmake: warning: skipping native source %s "
+                         "(built without Clang — no mobjective emitted)
+",
+                         path.string().c_str());
+            (void)member;
+            continue;
+#endif
             XER::Xsjo::CompileOptions src_opts = copts;
             src_opts.include_dirs.insert(src_opts.include_dirs.begin(),
                                          root.generic_string());
