@@ -62,6 +62,16 @@ set(CMAKE_DLLTOOL "${XER_LLVM_MINGW_BIN}/llvm-dlltool.exe" CACHE FILEPATH "dllto
 # also shipped if an rc.exe-style frontend is ever needed.
 set(CMAKE_RC_COMPILER "${XER_LLVM_MINGW_BIN}/windres.exe" CACHE FILEPATH "RC compiler" FORCE)
 
+# Baseline x86-64 microarchitecture: SSE4.1. Several deps (mupdf's
+# deskew_sse.h, imaging/simd paths) compile SSE4.1 intrinsics whenever
+# their MSVC-era detection macros fire, and x86-64-v1 (SSE2) cannot
+# assemble them. SSE4.1 is universal on any machine since 2008, so this
+# is a safe floor for everything built through this toolchain — including
+# the deps prefix. XER_SYNC_DEV_CMAKE_ARGS appends after, so per-dep
+# overrides can still raise it.
+set(CMAKE_C_FLAGS_INIT   "-msse4.1")
+set(CMAKE_CXX_FLAGS_INIT "-msse4.1")
+
 # Find-root discipline: llvm-mingw is NOT a classic sysroot (headers at
 # <root>/include, libs at <root>/<triple>/lib) so CMAKE_SYSROOT stays unset —
 # clang resolves headers/libs relative to its own binary. Instead,

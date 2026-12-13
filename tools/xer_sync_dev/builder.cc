@@ -910,8 +910,26 @@ int DepBuilder::BuildAll(const Manifest& m, const Options& o) {
                 << "set(CMAKE_CXX_STANDARD 23)\n"
                 << "set(CMAKE_C_STANDARD 11)\n"
                 << "set(CMAKE_POSITION_INDEPENDENT_CODE ON)\n"
-                << "set(XER_DEP_STANDALONE ON)\n"
-                << "include(\"" << patch.generic_string() << "\")\n"
+                << "set(XER_DEP_STANDALONE ON)\n";
+            // compile_flags go INTO the generated mini-project rather
+            // than the configure command line: cmd.exe strips the quotes
+            // around -DCMAKE_C_FLAGS="..." values, so multi-token flags
+            // silently fell off the configure line (observed: -msse4.1
+            // never reached mupdf's cache). Inside CMakeLists they are
+            // quoting-proof.
+            {
+                const auto cf0 = extcfg.compile_flags.find(d.name);
+                if (cf0 != extcfg.compile_flags.end()) {
+                    std::string fl = cf0->second;
+                    const std::string tp = GenericPath(m.output_dir);
+                    for (size_t p = fl.find("{TP}"); p != std::string::npos;
+                         p = fl.find("{TP}"))
+                        fl.replace(p, 4, tp);
+                    out << "string(APPEND CMAKE_C_FLAGS \" " << fl << "\")\n"
+                        << "string(APPEND CMAKE_CXX_FLAGS \" " << fl << "\")\n";
+                }
+            }
+            out << "include(\"" << patch.generic_string() << "\")\n"
                 << "add_custom_target(xerdep_all ALL)\n"
                 << "if(TARGET XER-" << d.name << ")\n"
                 << "  add_dependencies(xerdep_all XER-" << d.name << ")\n"
