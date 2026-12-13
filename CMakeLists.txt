@@ -248,6 +248,12 @@ set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-l
     # YA.* modules get the same static runtime so executables do not depend
     # on toolchain runtime DLLs through a module boundary.
     string(APPEND CMAKE_SHARED_LINKER_FLAGS " ${_xer_rt_static}")
+    # The skia chromium-zlib objects exist in both C and C++ linkage
+    # variants inside libskia.a (gn compiles parts of zlib through each
+    # driver); identical implementations of the x86_cpu_enable_* helpers
+    # then collide at link. The duplicates are literally the same code.
+    string(APPEND CMAKE_SHARED_LINKER_FLAGS " -Wl,--allow-multiple-definition")
+    string(APPEND CMAKE_EXE_LINKER_FLAGS " -Wl,--allow-multiple-definition")
 endif()
 
 # Kept for call sites that already use it — flags now come from
