@@ -15,7 +15,8 @@
         "zlib": "-DZLIB_BUILD_SHARED=OFF",
         "zstd": "-DZSTD_BUILD_SHARED=OFF",
         "libuv": "-DLIBUV_BUILD_SHARED=OFF",
-        "jsoncpp": "-DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_CMAKE_PACKAGE=ON"
+        "jsoncpp": "-DJSONCPP_WITH_TESTS=OFF -DJSONCPP_WITH_POST_BUILD_UNITTEST=OFF -DJSONCPP_WITH_EXAMPLE=OFF -DJSONCPP_WITH_CMAKE_PACKAGE=ON",
+        "libxml2": "-DLIBXML2_WITH_ICONV=OFF -DLIBXML2_WITH_LZMA=OFF -DLIBXML2_WITH_TESTS=OFF -DLIBXML2_WITH_PROGRAMS=OFF -DLIBXML2_WITH_PYTHON=OFF"
     },
     "autotools_args": {
         "openssl": "--libdir=lib mingw64 no-asm no-tests"
@@ -28,6 +29,9 @@
         "boost": "boost"
     },
     "exclude_sources": {
-        "icu": ["layoutex/", "as_is/"]
+        "icu": [
+            "layoutex/",
+            "as_is/"
+        ]
     }
 }
