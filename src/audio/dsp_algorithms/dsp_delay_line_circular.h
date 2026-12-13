@@ -18,9 +18,19 @@ public:
 	void Reset();
 
 	float Process(float sample);
-	// Fractional-delay read with linear interpolation — eliminates the
-	// zipper/aliasing artifacts of integer-sample modulation delays.
+	// Fractional-delay read with cubic Hermite interpolation — eliminates
+	// the zipper/aliasing artifacts of integer-sample modulation delays.
 	float ProcessFractional(float sample, float delay_samples);
+
+	// Split read/write access for structures whose write value depends on
+	// the read result of the same sample — allpass cells, feedback loops
+	// with frequency-dependent damping, waveguide elements. The coupled
+	// Process() cannot express those (write and read are one call), so
+	// feedback around the element silently acquires an extra sample of
+	// delay. Read never advances state; Write stores and advances.
+	float ReadFractional(float delay_samples) const;
+	void Write(float sample);
+
 	size_t GetMaxDelaySamples() const { return max_delay_samples_; }
 	std::string GetReport() const;
 
