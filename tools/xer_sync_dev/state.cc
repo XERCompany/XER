@@ -66,24 +66,24 @@ bool SyncState::Save(std::string* error) const {
 }
 
 Json::Value& SyncState::Dep(const std::string& name) {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     return root_["deps"][name];
 }
 
 const Json::Value* SyncState::FindDep(const std::string& name) const {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     if (!root_["deps"].isMember(name)) return nullptr;
     return &root_["deps"][name];
 }
 
 void SyncState::RemoveDep(const std::string& name) {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     root_["deps"].removeMember(name);
 }
 
 std::string SyncState::GetString(const std::string& dep,
                                  const std::string& key) const {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     const Json::Value* rec = FindDep(dep);
     if (!rec || !(*rec).isMember(key) || !(*rec)[key].isString()) {
         return {};
@@ -93,13 +93,13 @@ std::string SyncState::GetString(const std::string& dep,
 
 void SyncState::SetString(const std::string& dep, const std::string& key,
                           const std::string& value) {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     Dep(dep)[key] = value;
 }
 
 int SyncState::GetInt(const std::string& dep, const std::string& key,
                       int fallback) const {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     const Json::Value* rec = FindDep(dep);
     if (!rec || !(*rec).isMember(key) || !(*rec)[key].isInt()) {
         return fallback;
@@ -109,7 +109,7 @@ int SyncState::GetInt(const std::string& dep, const std::string& key,
 
 void SyncState::SetInt(const std::string& dep, const std::string& key,
                        int v) {
-    std::lock_guard<std::mutex> lk(mu_);
+    std::lock_guard<std::recursive_mutex> lk(mu_);
     Dep(dep)[key] = v;
 }
 

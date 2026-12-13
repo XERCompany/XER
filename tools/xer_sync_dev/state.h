@@ -47,7 +47,7 @@ private:
     // Parallel sync: workers mutate per-dep records concurrently; the
     // json tree is not thread-safe, so every mutation serializes here.
     // The mutex dominates nanoseconds next to network I/O.
-    mutable std::mutex mu_;
+    mutable std::recursive_mutex mu_;
     std::filesystem::path path_;
     Json::Value root_{Json::objectValue};
 };
