@@ -17,6 +17,7 @@ constexpr float kGap = 4.0f;
 Pagination::Pagination(int page_count, int current_page)
     : page_count_(std::max(1, page_count))
     , current_page_(std::clamp(current_page, 0, page_count_ - 1)) {
+    SetFocusable(true);
 }
 
 void Pagination::SetPageCount(int count) {
@@ -147,6 +148,23 @@ bool Pagination::HandleEvent(const Event& event) {
                 GoTo(current_page_ + 1);
             } else if (page >= 0) {
                 GoTo(page);
+            }
+            return true;
+        }
+        case Event::Type::KeyDown: {
+            // Arrow keys step pages, Home/End jump to the extremes —
+            // the natural reading of a pagination as a slider over
+            // the page range.
+            if (event.key == KeyCode::ArrowLeft) {
+                GoTo(current_page_ - 1);
+            } else if (event.key == KeyCode::ArrowRight) {
+                GoTo(current_page_ + 1);
+            } else if (event.key == KeyCode::Home) {
+                GoTo(0);
+            } else if (event.key == KeyCode::End) {
+                GoTo(page_count_ - 1);
+            } else {
+                return false;
             }
             return true;
         }
