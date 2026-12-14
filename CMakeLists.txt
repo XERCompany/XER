@@ -511,6 +511,20 @@ target_include_directories(XERVacUI PRIVATE
 target_compile_features(XERVacUI PRIVATE cxx_std_23)
 target_link_libraries(XERVacUI PRIVATE
     XER_UI_Core XER_ContentVAC XER_Cache XER_Helper XER_JsonCpp)
+
+# css_showcase — visual proof of the content/css <-> src/ui bridge:
+# every visual aspect driven by Window::SetStyleSheet, zero C++ styling.
+add_executable(css_showcase tools/css_showcase/main.cc)
+set_target_properties(css_showcase PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+target_include_directories(css_showcase PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
+)
+target_compile_features(css_showcase PRIVATE cxx_std_23)
+target_link_libraries(css_showcase PRIVATE
+    XER_UI_Core XER_Cache XER_Helper)
 endif()
 
 if(WIN32)

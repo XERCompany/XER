@@ -1,0 +1,143 @@
+// CSS showcase — visual proof of the src/content/css <-> src/ui bridge.
+// Everything styled below is driven exclusively by the stylesheet;
+// the C++ only builds the widget tree.
+#include "ui/core/application.h"
+#include "ui/core/window.h"
+#include "ui/widgets/button.h"
+#include "ui/widgets/label.h"
+#include "ui/widgets/widget.h"
+
+#include <memory>
+
+using namespace XER::UI;
+
+namespace {
+
+// Minimal vertical stack container — positions children top-down in
+// Layout, honoring their CSS-driven margins and fixed extents.
+class VStack final : public Widgets::Widget {
+public:
+    void Render(Rendering::Renderer&, const Theme::Tokens&) override {}
+
+    void Layout(const Layout::Rect& bounds) override {
+        SetBounds(bounds);
+        float y = bounds.y;
+        for (const auto& child : GetChildren()) {
+            const auto& m = child->margin();
+            float h = child->HasFixedHeight() ? child->FixedHeight() : 36.0f;
+            float w = child->HasFixedWidth() ? child->FixedWidth()
+                                             : bounds.width - m.left - m.right;
+            child->Layout({bounds.x + m.left, y + m.top, w, h});
+            y += m.top + h + m.bottom;
+        }
+    }
+
+    bool HandleEvent(const Widgets::Event&) override { return false; }
+
+    Layout::Size GetMinSize() const override { return {100.0f, 100.0f}; }
+    Layout::Size GetPreferredSize() const override {
+        return {400.0f, 500.0f};
+    }
+    Layout::Size GetMaxSize() const override {
+        return {10000.0f, 10000.0f};
+    }
+};
+
+}  // namespace
+
+int main() {
+    auto& app = Core::Application::Instance();
+    if (!app.Initialize()) return 1;
+
+    auto window = std::make_shared<Core::Window>();
+    if (!window->Create("XER CSS Showcase", 520, 640)) return 1;
+
+    auto root = std::make_shared<VStack>();
+
+    auto title = std::make_shared<Widgets::Label>();
+    title->SetText("CSS-driven widgets — zero C++ styling");
+    title->AddStyleClass("title");
+    root->AddChild(title);
+
+    auto primary = std::make_shared<Widgets::Button>("Primary — hover me");
+    primary->AddStyleClass("primary");
+    root->AddChild(primary);
+
+    auto danger = std::make_shared<Widgets::Button>("Danger — class + vars");
+    danger->AddStyleClass("danger");
+    root->AddChild(danger);
+
+    auto hero = std::make_shared<Widgets::Button>("Hero — #id wins normally");
+    hero->SetStyleId("hero");
+    root->AddChild(hero);
+
+    auto important = std::make_shared<Widgets::Button>(
+        "Important beats #id");
+    important->SetStyleId("hero");
+    important->AddStyleClass("important-demo");
+    root->AddChild(important);
+
+    auto disabled = std::make_shared<Widgets::Button>("Disabled — :disabled");
+    disabled->SetEnabled(false);
+    root->AddChild(disabled);
+
+    auto bordered = std::make_shared<Widgets::Label>();
+    bordered->SetText("border shorthand + border-radius on a label");
+    bordered->AddStyleClass("card-ish");
+    root->AddChild(bordered);
+
+    window->SetContent(root);
+
+    window->SetStyleSheet(R"css(
+        :root {
+            --brand: #7c3aed;
+            --danger-bg: #dc2626;
+            accent-color: var(--brand);
+        }
+        vstack { padding: 16px; }
+        .title {
+            color: #333333;
+            font-size: 20px;
+            margin: 8px 8px 16px 8px;
+        }
+        button {
+            margin: 6px 12px;
+            height: 40px;
+            border-radius: 8px;
+        }
+        button:hover { opacity: 0.85; }
+        button:active { opacity: 0.7; }
+        .primary {
+            background-color: var(--brand);
+            color: #ffffff;
+        }
+        .danger {
+            background-color: var(--danger-bg);
+            color: #ffffff;
+            width: 260px;
+        }
+        #hero {
+            background-color: #0ea5e9;
+            color: #ffffff;
+            width: 300px;
+        }
+        .important-demo {
+            background-color: #16a34a !important;
+        }
+        button:disabled {
+            background-color: #d4d4d4;
+            color: #737373;
+        }
+        .card-ish {
+            margin: 14px 12px;
+            border: 2px solid #7c3aed;
+            border-radius: 12px;
+            background-color: #faf5ff;
+            color: #581c87;
+            font-size: 13px;
+        }
+    )css");
+
+    window->Show();
+    return app.Run();
+}
