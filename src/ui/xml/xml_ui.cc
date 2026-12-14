@@ -650,6 +650,15 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["NumberTicker"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::NumberTicker::Create();
+            if (HasProp(n, "value")) w->SetValueImmediate(PropF(n, "value", 0.0f, ctx));
+            if (HasProp(n, "precision")) w->SetPrecision(PropI(n, "precision", 0, ctx));
+            if (HasProp(n, "prefix")) w->SetPrefix(PropS(n, "prefix", ctx));
+            if (HasProp(n, "suffix")) w->SetSuffix(PropS(n, "suffix", ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["Rating"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::Rating::Create();
             if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
