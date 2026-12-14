@@ -21,6 +21,19 @@
 
 // Widget headers
 #include "../widgets/accordion.h"
+#include "../widgets/drum_pads.h"
+#include "../widgets/envelope_editor.h"
+#include "../widgets/knob.h"
+#include "../widgets/led_indicator.h"
+#include "../widgets/level_meter.h"
+#include "../widgets/piano_keyboard.h"
+#include "../widgets/spectrum_analyzer.h"
+#include "../widgets/step_sequencer.h"
+#include "../widgets/transport_bar.h"
+#include "../widgets/tuner_display.h"
+#include "../widgets/value_display.h"
+#include "../widgets/vu_meter.h"
+#include "../widgets/xy_pad.h"
 #include "../widgets/alert.h"
 #include "../widgets/aspect_ratio.h"
 #include "../widgets/attachment.h"
@@ -590,6 +603,106 @@ std::unordered_map<std::string, BuildFn>& Registry() {
         m["Spinner"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(
                 std::make_shared<Widgets::Spinner>());
+        });
+
+        // ---- pro-audio widgets (audio-ui taxonomy) ----
+        m["Knob"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto k = Widgets::Knob::Create();
+            if (HasProp(n, "min") || HasProp(n, "max")) {
+                k->SetRange(PropF(n, "min", 0.0f, ctx), PropF(n, "max", 1.0f, ctx));
+            }
+            if (HasProp(n, "value")) {
+                k->SetValue(PropF(n, "value", 0.0f, ctx));
+            }
+            if (HasProp(n, "anchor")) {
+                k->SetAnchor(PropF(n, "anchor", 0.0f, ctx));
+            }
+            if (HasProp(n, "label")) {
+                k->SetLabel(PropS(n, "label"));
+            }
+            return std::shared_ptr<Widgets::Widget>(k);
+        });
+
+        m["XyPad"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto p = Widgets::XyPad::Create();
+            if (HasProp(n, "x") || HasProp(n, "y")) {
+                p->SetValue(PropF(n, "x", 0.5f, ctx), PropF(n, "y", 0.5f, ctx));
+            }
+            return std::shared_ptr<Widgets::Widget>(p);
+        });
+
+        m["VuMeter"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(Widgets::VuMeter::Create());
+        });
+
+        m["LevelMeter"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(
+                std::make_shared<Widgets::LevelMeter>());
+        });
+
+        m["SpectrumAnalyzer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto s = Widgets::SpectrumAnalyzer::Create();
+            s->Initialize(PropF(n, "sample_rate", 48000.0f, ctx));
+            return std::shared_ptr<Widgets::Widget>(s);
+        });
+
+        m["EnvelopeEditor"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
+        });
+
+        m["PianoKeyboard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto k = Widgets::PianoKeyboard::Create();
+            if (HasProp(n, "low") || HasProp(n, "high")) {
+                k->SetRange(PropI(n, "low", 48, ctx), PropI(n, "high", 72, ctx));
+            }
+            return std::shared_ptr<Widgets::Widget>(k);
+        });
+
+        m["StepSequencer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto s = Widgets::StepSequencer::Create();
+            if (HasProp(n, "rows") || HasProp(n, "steps")) {
+                s->Resize(PropI(n, "rows", 4, ctx), PropI(n, "steps", 16, ctx));
+            }
+            return std::shared_ptr<Widgets::Widget>(s);
+        });
+
+        m["DrumPads"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto d = Widgets::DrumPads::Create();
+            if (HasProp(n, "rows") || HasProp(n, "cols")) {
+                d->Resize(PropI(n, "rows", 2, ctx), PropI(n, "cols", 4, ctx));
+            }
+            return std::shared_ptr<Widgets::Widget>(d);
+        });
+
+        m["TransportBar"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(Widgets::TransportBar::Create());
+        });
+
+        m["TunerDisplay"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto t = Widgets::TunerDisplay::Create();
+            if (HasProp(n, "reference")) {
+                t->SetReferenceA4(PropF(n, "reference", 440.0f, ctx));
+            }
+            return std::shared_ptr<Widgets::Widget>(t);
+        });
+
+        m["LedIndicator"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto l = Widgets::LedIndicator::Create();
+            if (HasProp(n, "color_r")) {
+                l->SetColor(PropF(n, "color_r", 1.0f, ctx),
+                            PropF(n, "color_g", 0.25f, ctx),
+                            PropF(n, "color_b", 0.2f, ctx));
+            }
+            if (HasProp(n, "caption")) l->SetCaption(PropS(n, "caption"));
+            return std::shared_ptr<Widgets::Widget>(l);
+        });
+
+        m["ValueDisplay"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto v = Widgets::ValueDisplay::Create();
+            if (HasProp(n, "text")) v->SetText(PropS(n, "text"));
+            if (HasProp(n, "unit")) v->SetUnit(PropS(n, "unit"));
+            if (HasProp(n, "caption")) v->SetCaption(PropS(n, "caption"));
+            return std::shared_ptr<Widgets::Widget>(v);
         });
 
         m["Skeleton"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
