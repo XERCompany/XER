@@ -1,0 +1,456 @@
+#include "llm_engine.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <random>
+
+namespace XER::AI::Llm {
+
+namespace {
+
+// IEEE 754 half -> single conversion.
+inline float F16ToF32(uint16_t h) {
+    const uint32_t sign = (h & 0x8000) << 16;
+    const uint32_t exp = (h >> 10) & 0x1F;
+    const uint32_t mant = h & 0x3FF;
+    uint32_t bits;
+    if (exp == 0) {
+        // Subnormal half: scale into normal float range.
+        if (mant == 0) {
+            bits = sign;
+        } else {
+            int e = -1;
+            uint32_t m = mant;
+            while (!(m & 0x400)) { m <<= 1; --e; }
+            m &= 0x3FF;
+            const uint32_t fexp = 127 - 15 + e + 1;
+            bits = sign | (fexp << 23) | (m << 13);
+        }
+    } else if (exp == 31) {
+        bits = sign | 0x7F800000 | (mant << 13);
+    } else {
+        bits = sign | ((exp + 112) << 23) | (mant << 13);
+    }
+    float f;
+    std::memcpy(&f, &bits, 4);
+    return f;
+}
+
+inline uint16_t ReadU16(const uint8_t* p) {
+    uint16_t v;
+    std::memcpy(&v, p, 2);
+    return v;
+}
+
+// --- Quantized dot products ----------------------------------------------
+// Each computes sum(x[i] * w[i]) where w is a quantized row of n elements.
+
+// Q4_0: blocks of 32 — fp16 scale d, then 16 bytes of 4-bit two-sided quants.
+float DotQ4_0(const uint8_t* w, const float* x, int n) {
+    float sum = 0.0f;
+    const int nb = n / 32;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const uint8_t* qs = w + 2;
+        float block = 0.0f;
+        for (int i = 0; i < 16; ++i) {
+            const int lo = (qs[i] & 0x0F) - 8;
+            const int hi = (qs[i] >> 4) - 8;
+            block += x[b * 32 + i] * lo + x[b * 32 + 16 + i] * hi;
+        }
+        sum += block * d;
+        w += 18;
+    }
+    return sum;
+}
+
+// Q8_0: blocks of 32 — fp16 scale d, then 32 int8 quants.
+float DotQ8_0(const uint8_t* w, const float* x, int n) {
+    float sum = 0.0f;
+    const int nb = n / 32;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const int8_t* qs = reinterpret_cast<const int8_t*>(w + 2);
+        float block = 0.0f;
+        for (int i = 0; i < 32; ++i) block += x[b * 32 + i] * qs[i];
+        sum += block * d;
+        w += 34;
+    }
+    return sum;
+}
+
+float DotF16(const uint8_t* w, const float* x, int n) {
+    float sum = 0.0f;
+    for (int i = 0; i < n; ++i) sum += x[i] * F16ToF32(ReadU16(w + i * 2));
+    return sum;
+}
+
+float DotF32(const uint8_t* w, const float* x, int n) {
+    float sum = 0.0f;
+    for (int i = 0; i < n; ++i) {
+        float v;
+        std::memcpy(&v, w + i * 4, 4);
+        sum += x[i] * v;
+    }
+    return sum;
+}
+
+// Dispatch by ggml type. Returns false for unsupported quant types.
+bool DotByType(uint32_t type, const uint8_t* w, const float* x, int n, float* out) {
+    switch (type) {
+        case 0: *out = DotF32(w, x, n); return true;   // F32
+        case 1: *out = DotF16(w, x, n); return true;   // F16
+        case 2: *out = DotQ4_0(w, x, n); return true;  // Q4_0
+        case 8: *out = DotQ8_0(w, x, n); return true;  // Q8_0
+        default: return false;
+    }
+}
+
+inline void RmsNorm(float* out, const float* x, const float* weight, int n, float eps) {
+    double ss = 0;
+    for (int i = 0; i < n; ++i) ss += static_cast<double>(x[i]) * x[i];
+    const float scale = 1.0f / std::sqrt(static_cast<float>(ss / n) + eps);
+    for (int i = 0; i < n; ++i) out[i] = x[i] * scale * weight[i];
+}
+
+inline void Softmax(float* x, int n) {
+    const float mx = *std::max_element(x, x + n);
+    double sum = 0;
+    for (int i = 0; i < n; ++i) { x[i] = std::exp(x[i] - mx); sum += x[i]; }
+    const float inv = static_cast<float>(1.0 / sum);
+    for (int i = 0; i < n; ++i) x[i] *= inv;
+}
+
+}  // namespace
+
+struct LlmEngine::Impl {
+    // Dequantized small tensors (norms, embeddings stay in gguf image).
+    std::vector<float> output_norm;
+    std::vector<std::vector<float>> attn_norm, ffn_norm;
+    // KV cache: [layer][kv_head][pos][head_dim].
+    int head_dim = 0;
+    std::vector<std::vector<float>> key_cache, value_cache;  // flat per layer
+    int cache_len = 0;
+};
+
+LlmEngine::LlmEngine() = default;
+LlmEngine::~LlmEngine() = default;
+
+bool LlmEngine::Load(const std::string& path, std::string* error_out) {
+    if (!gguf_.Load(path, error_out)) return false;
+    const std::string arch = gguf_.GetString("general.architecture");
+    if (arch.empty()) {
+        if (error_out) *error_out = "general.architecture missing";
+        return false;
+    }
+    info_.architecture = arch;
+    const std::string p = arch + ".";  // metadata prefix
+    n_embd_ = static_cast<int>(gguf_.GetInt(p + "embedding_length", 0));
+    n_layer_ = static_cast<int>(gguf_.GetInt(p + "block_count", 0));
+    n_head_ = static_cast<int>(gguf_.GetInt(p + "attention.head_count", 0));
+    n_head_kv_ = static_cast<int>(gguf_.GetInt(p + "attention.head_count_kv", n_head_));
+    n_ctx_ = static_cast<int>(gguf_.GetInt(p + "context_length", 512));
+    n_ff_ = static_cast<int>(gguf_.GetInt(p + "feed_forward_length", 0));
+    rope_freq_base_ = static_cast<float>(gguf_.GetInt(p + "rope.freq_base", 10000));
+    if (const GgufValue* v = gguf_.Find(p + "rope.freq_base")) {
+        rope_freq_base_ = static_cast<float>(v->f64 ? v->f64 : v->u64);
+    }
+    if (const GgufValue* v = gguf_.Find(p + "attention.layer_norm_rms_epsilon")) {
+        rms_norm_eps_ = static_cast<float>(v->f64);
+    }
+    if (n_embd_ <= 0 || n_layer_ <= 0 || n_head_ <= 0) {
+        if (error_out) *error_out = "missing architecture metadata";
+        return false;
+    }
+    if (!tokenizer_.Load(gguf_, error_out)) return false;
+    n_vocab_ = tokenizer_.VocabSize();
+    info_.context_length = n_ctx_;
+    info_.embedding_dim = n_embd_;
+    info_.layer_count = n_layer_;
+    info_.head_count = n_head_;
+    info_.head_count_kv = n_head_kv_;
+    info_.vocab_size = n_vocab_;
+
+    impl_ = std::make_unique<Impl>();
+    impl_->head_dim = n_embd_ / n_head_;
+
+    // Dequantize the tiny norm vectors once — they are F32 in practice but
+    // tolerate F16.
+    auto load_vec = [&](const std::string& name, std::vector<float>* out) -> bool {
+        const GgufTensorInfo* t = gguf_.FindTensor(name);
+        if (!t) return false;
+        const uint8_t* data;
+        size_t size;
+        if (!gguf_.TensorData(*t, &data, &size)) return false;
+        out->assign(n_embd_, 1.0f);
+        // Norm weights are vectors, not matmul rows — read elementwise.
+        for (int i = 0; i < n_embd_; ++i) {
+            if (t->ggml_type == 0) {
+                std::memcpy(&(*out)[i], data + i * 4, 4);
+            } else if (t->ggml_type == 1) {
+                (*out)[i] = F16ToF32(ReadU16(data + i * 2));
+            } else {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (!load_vec("output_norm.weight", &impl_->output_norm)) {
+        if (error_out) *error_out = "output_norm.weight missing/unsupported";
+        return false;
+    }
+    impl_->attn_norm.resize(n_layer_);
+    impl_->ffn_norm.resize(n_layer_);
+    impl_->key_cache.resize(n_layer_);
+    impl_->value_cache.resize(n_layer_);
+    for (int l = 0; l < n_layer_; ++l) {
+        if (!load_vec("blk." + std::to_string(l) + ".attn_norm.weight", &impl_->attn_norm[l])) {
+            if (error_out) *error_out = "attn_norm missing at layer " + std::to_string(l);
+            return false;
+        }
+        if (!load_vec("blk." + std::to_string(l) + ".ffn_norm.weight", &impl_->ffn_norm[l])) {
+            if (error_out) *error_out = "ffn_norm missing at layer " + std::to_string(l);
+            return false;
+        }
+    }
+    loaded_ = true;
+    return true;
+}
+
+namespace {
+
+// Row-indexed matmul over quantized weights: out[j] = dot(W_row_j, x).
+// ggml weight layout: dims[0] = input features, rows = output features.
+bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorInfo& t,
+                const float* x, int in_features) {
+    const uint8_t* data;
+    size_t size;
+    if (!gguf.TensorData(t, &data, &size)) return false;
+    const int64_t rows = t.dims.size() >= 2 ? t.dims[1] : 1;
+    const GgmlTypeTraits traits = GgmlTypeLookup(t.ggml_type);
+    if (!traits.valid || in_features % traits.block_size != 0) return false;
+    const size_t row_bytes = static_cast<size_t>(in_features / traits.block_size) * traits.type_size;
+    out->resize(rows);
+    for (int64_t j = 0; j < rows; ++j) {
+        if (!DotByType(t.ggml_type, data + j * row_bytes, x, in_features, &(*out)[j])) return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+std::string LlmEngine::Generate(const std::string& prompt, const LlmGenerateOptions& options) {
+    if (!loaded_) return {};
+    std::vector<int32_t> tokens = tokenizer_.Encode(prompt, true);
+    std::string output;
+
+    uint64_t seed = options.seed ? options.seed : std::random_device{}();
+    std::mt19937_64 rng(seed);
+
+    impl_->cache_len = 0;
+    const int head_dim = impl_->head_dim;
+    const int kv_dim = n_head_kv_ * head_dim;
+    for (int l = 0; l < n_layer_; ++l) {
+        impl_->key_cache[l].assign(static_cast<size_t>(n_ctx_) * kv_dim, 0.0f);
+        impl_->value_cache[l].assign(static_cast<size_t>(n_ctx_) * kv_dim, 0.0f);
+    }
+
+    std::vector<float> logits(n_vocab_);
+    int32_t next_token = -1;
+    int generated = 0;
+
+    const GgufTensorInfo* embd_t = gguf_.FindTensor("token_embd.weight");
+    const GgufTensorInfo* output_t = gguf_.FindTensor("output.weight");
+    if (!embd_t) return {};
+
+    auto forward = [&](int32_t token, int pos) -> bool {
+        // Embedding lookup row.
+        const uint8_t* embd_data;
+        size_t embd_size;
+        if (!gguf_.TensorData(*embd_t, &embd_data, &embd_size)) return false;
+        const GgmlTypeTraits etraits = GgmlTypeLookup(embd_t->ggml_type);
+        if (!etraits.valid) return false;
+        const size_t embd_row_bytes = static_cast<size_t>(n_embd_ / etraits.block_size) * etraits.type_size;
+        if (static_cast<size_t>(token) * embd_row_bytes + embd_row_bytes > embd_size) return false;
+        // Dequantize embedding row (small — one row).
+        std::vector<float> x(n_embd_);
+        {
+            const uint8_t* row = embd_data + static_cast<size_t>(token) * embd_row_bytes;
+            if (embd_t->ggml_type == 0) {
+                std::memcpy(x.data(), row, n_embd_ * 4);
+            } else if (embd_t->ggml_type == 1) {
+                for (int i = 0; i < n_embd_; ++i) x[i] = F16ToF32(ReadU16(row + i * 2));
+            } else {
+                // Quantized embedding: dot with one-hot = readout per element is
+                // block-coupled; dequantize the whole row blockwise.
+                const int nb = n_embd_ / etraits.block_size;
+                for (int b = 0; b < nb; ++b) {
+                    // Reuse dot products against unit vectors blockwise is wasteful;
+                    // instead decode per type here (Q4_0/Q8_0 covered).
+                    if (embd_t->ggml_type == 2) {  // Q4_0
+                        const uint8_t* w = row + b * 18;
+                        const float d = F16ToF32(ReadU16(w));
+                        const uint8_t* qs = w + 2;
+                        for (int i = 0; i < 16; ++i) {
+                            x[b * 32 + i] = ((qs[i] & 0x0F) - 8) * d;
+                            x[b * 32 + 16 + i] = ((qs[i] >> 4) - 8) * d;
+                        }
+                    } else if (embd_t->ggml_type == 8) {  // Q8_0
+                        const uint8_t* w = row + b * 34;
+                        const float d = F16ToF32(ReadU16(w));
+                        const int8_t* qs = reinterpret_cast<const int8_t*>(w + 2);
+                        for (int i = 0; i < 32; ++i) x[b * 32 + i] = qs[i] * d;
+                    } else {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        std::vector<float> xb(n_embd_);
+        for (int l = 0; l < n_layer_; ++l) {
+            const std::string lp = "blk." + std::to_string(l) + ".";
+            // --- Attention ---
+            RmsNorm(xb.data(), x.data(), impl_->attn_norm[l].data(), n_embd_, rms_norm_eps_);
+            const GgufTensorInfo* qw = gguf_.FindTensor(lp + "attn_q.weight");
+            const GgufTensorInfo* kw = gguf_.FindTensor(lp + "attn_k.weight");
+            const GgufTensorInfo* vw = gguf_.FindTensor(lp + "attn_v.weight");
+            const GgufTensorInfo* ow = gguf_.FindTensor(lp + "attn_output.weight");
+            if (!qw || !kw || !vw || !ow) return false;
+            std::vector<float> q, k, v;
+            if (!MatmulRows(&q, gguf_, *qw, xb.data(), n_embd_)) return false;
+            if (!MatmulRows(&k, gguf_, *kw, xb.data(), n_embd_)) return false;
+            if (!MatmulRows(&v, gguf_, *vw, xb.data(), n_embd_)) return false;
+
+            // RoPE on q and k per head.
+            auto rope = [&](float* vec, int heads) {
+                for (int h = 0; h < heads; ++h) {
+                    float* base = vec + static_cast<size_t>(h) * head_dim;
+                    for (int i = 0; i < head_dim; i += 2) {
+                        const float freq = 1.0f / std::pow(rope_freq_base_, static_cast<float>(i) / head_dim);
+                        const float ang = pos * freq;
+                        const float c = std::cos(ang), s = std::sin(ang);
+                        const float v0 = base[i], v1 = base[i + 1];
+                        base[i] = v0 * c - v1 * s;
+                        base[i + 1] = v0 * s + v1 * c;
+                    }
+                }
+            };
+            rope(q.data(), n_head_);
+            rope(k.data(), n_head_kv_);
+
+            // Append to KV cache.
+            float* kcache = impl_->key_cache[l].data() + static_cast<size_t>(pos) * kv_dim;
+            float* vcache = impl_->value_cache[l].data() + static_cast<size_t>(pos) * kv_dim;
+            std::memcpy(kcache, k.data(), kv_dim * 4);
+            std::memcpy(vcache, v.data(), kv_dim * 4);
+
+            // Multi-head attention with GQA grouping.
+            std::vector<float> attn_out(n_embd_, 0.0f);
+            const float scale = 1.0f / std::sqrt(static_cast<float>(head_dim));
+            std::vector<float> scores(pos + 1);
+            for (int h = 0; h < n_head_; ++h) {
+                const int kvh = h * n_head_kv_ / n_head_;
+                const float* qv = q.data() + static_cast<size_t>(h) * head_dim;
+                for (int t = 0; t <= pos; ++t) {
+                    const float* kv = impl_->key_cache[l].data() + static_cast<size_t>(t) * kv_dim + static_cast<size_t>(kvh) * head_dim;
+                    float dot = 0;
+                    for (int i = 0; i < head_dim; ++i) dot += qv[i] * kv[i];
+                    scores[t] = dot * scale;
+                }
+                Softmax(scores.data(), pos + 1);
+                float* out_head = attn_out.data() + static_cast<size_t>(h) * head_dim;
+                for (int t = 0; t <= pos; ++t) {
+                    const float* vv = impl_->value_cache[l].data() + static_cast<size_t>(t) * kv_dim + static_cast<size_t>(kvh) * head_dim;
+                    const float w = scores[t];
+                    for (int i = 0; i < head_dim; ++i) out_head[i] += w * vv[i];
+                }
+            }
+            std::vector<float> proj;
+            if (!MatmulRows(&proj, gguf_, *ow, attn_out.data(), n_embd_)) return false;
+            for (int i = 0; i < n_embd_; ++i) x[i] += proj[i];
+
+            // --- FFN (SwiGLU) ---
+            RmsNorm(xb.data(), x.data(), impl_->ffn_norm[l].data(), n_embd_, rms_norm_eps_);
+            const GgufTensorInfo* gw = gguf_.FindTensor(lp + "ffn_gate.weight");
+            const GgufTensorInfo* uw = gguf_.FindTensor(lp + "ffn_up.weight");
+            const GgufTensorInfo* dw = gguf_.FindTensor(lp + "ffn_down.weight");
+            if (!gw || !uw || !dw) return false;
+            std::vector<float> gate, up;
+            if (!MatmulRows(&gate, gguf_, *gw, xb.data(), n_embd_)) return false;
+            if (!MatmulRows(&up, gguf_, *uw, xb.data(), n_embd_)) return false;
+            std::vector<float> hidden(n_ff_);
+            for (int i = 0; i < n_ff_; ++i) {
+                const float g = gate[i];
+                hidden[i] = (g / (1.0f + std::exp(-g))) * up[i];  // silu(gate) * up
+            }
+            std::vector<float> ffn_out;
+            if (!MatmulRows(&ffn_out, gguf_, *dw, hidden.data(), n_ff_)) return false;
+            for (int i = 0; i < n_embd_; ++i) x[i] += ffn_out[i];
+        }
+
+        // Final norm + output projection.
+        RmsNorm(xb.data(), x.data(), impl_->output_norm.data(), n_embd_, rms_norm_eps_);
+        if (output_t) {
+            if (!MatmulRows(&logits, gguf_, *output_t, xb.data(), n_embd_)) return false;
+        } else {
+            // Weight tying: use embedding matrix as output projection.
+            if (!MatmulRows(&logits, gguf_, *embd_t, xb.data(), n_embd_)) return false;
+        }
+        return true;
+    };
+
+    auto sample = [&](std::vector<float>& lg) -> int32_t {
+        if (options.temperature <= 1e-5f) {
+            return static_cast<int32_t>(std::max_element(lg.begin(), lg.end()) - lg.begin());
+        }
+        for (float& v : lg) v /= options.temperature;
+        Softmax(lg.data(), static_cast<int>(lg.size()));
+        // top-k filter then top-p nucleus.
+        std::vector<int> idx(lg.size());
+        for (size_t i = 0; i < idx.size(); ++i) idx[i] = static_cast<int>(i);
+        std::partial_sort(idx.begin(), idx.begin() + std::min<int>(options.top_k, (int)idx.size()), idx.end(),
+                          [&](int a, int b) { return lg[a] > lg[b]; });
+        float cumulative = 0;
+        std::vector<std::pair<int, float>> pool;
+        const int kmax = std::min<int>(options.top_k, (int)idx.size());
+        for (int i = 0; i < kmax; ++i) {
+            cumulative += lg[idx[i]];
+            pool.emplace_back(idx[i], lg[idx[i]]);
+            if (cumulative >= options.top_p) break;
+        }
+        std::uniform_real_distribution<float> dist(0.0f, cumulative);
+        float pick = dist(rng);
+        for (const auto& [id, p] : pool) {
+            pick -= p;
+            if (pick <= 0) return id;
+        }
+        return pool.empty() ? tokenizer_.EosToken() : pool.back().first;
+    };
+
+    // Prefill: forward every prompt token; the last step's logits seed the
+    // first sampled token.
+    for (size_t p = 0; p < tokens.size(); ++p) {
+        if (!forward(tokens[p], static_cast<int>(p))) return output;
+    }
+    int pos = static_cast<int>(tokens.size());
+    next_token = sample(logits);
+
+    while (generated < options.max_tokens && pos < n_ctx_) {
+        if (next_token == tokenizer_.EosToken()) break;
+        bool stop = false;
+        for (int32_t st : options.stop_tokens) if (st == next_token) stop = true;
+        if (stop) break;
+        const std::string piece = tokenizer_.Decode({next_token});
+        output += piece;
+        if (options.on_token && !options.on_token(next_token, piece)) break;
+        if (!forward(next_token, pos)) break;
+        ++pos;
+        ++generated;
+        next_token = sample(logits);
+    }
+    return output;
+}
+
+}  // namespace XER::AI::Llm
