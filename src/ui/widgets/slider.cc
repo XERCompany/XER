@@ -144,15 +144,32 @@ bool Slider::HandleEvent(const Event& event) {
     }
 
     if (event.type == Event::Type::KeyDown && IsFocused()) {
-        const float step = (maximum_ - minimum_) * kArrowStepFraction;
+        // WAI-APG slider pattern + Carbon keyboard model: arrows step,
+        // Shift+arrow and PageUp/Down take the coarse step (~10x, the
+        // recommended tenth-of-range class), Home/End hit the extremes.
+        const float range = maximum_ - minimum_;
+        const float step = range * kArrowStepFraction;
+        const float coarse = step * 10.0f;
         switch (event.key) {
         case KeyCode::ArrowLeft:
         case KeyCode::ArrowDown:
-            SetValue(value_ - step);
+            SetValue(value_ - (event.is_shift ? coarse : step));
             return true;
         case KeyCode::ArrowRight:
         case KeyCode::ArrowUp:
-            SetValue(value_ + step);
+            SetValue(value_ + (event.is_shift ? coarse : step));
+            return true;
+        case KeyCode::PageUp:
+            SetValue(value_ + coarse);
+            return true;
+        case KeyCode::PageDown:
+            SetValue(value_ - coarse);
+            return true;
+        case KeyCode::Home:
+            SetValue(minimum_);
+            return true;
+        case KeyCode::End:
+            SetValue(maximum_);
             return true;
         default:
             break;
