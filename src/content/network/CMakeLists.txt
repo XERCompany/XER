@@ -44,6 +44,7 @@ if(XER_YA_DLLS)
                  ${CMAKE_CURRENT_SOURCE_DIR}/../..)
     set(_xer_net_scope INTERFACE)
 else()
+    set(_xer_net_scope PUBLIC)
     # Create network library
     add_library(XER_Network STATIC ${NETWORK_SOURCES} ${NETWORK_HEADERS})
     target_include_directories(XER_Network
