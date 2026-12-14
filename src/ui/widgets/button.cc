@@ -501,6 +501,22 @@ bool Button::HandleEvent(const Event& event) {
         }
         return false;
     }
+    // The loading state must remain non-interactive — the force-design
+    // and shadcn guidance both require it, because a clickable loading
+    // button is a double-submit bug waiting for a slow network.
+    if (loading_) {
+        if (event.type == Event::Type::MouseDown ||
+            event.type == Event::Type::Click) {
+            return true;  // consume, don't activate
+        }
+        // Swallow only activation keys; navigation keys must fall
+        // through or the loading button becomes a keyboard trap.
+        if (event.type == Event::Type::KeyDown &&
+            (event.key == KeyCode::Space || event.key == KeyCode::Enter)) {
+            return true;
+        }
+        return false;
+    }
 
     switch (event.type) {
         case Event::Type::MouseDown:
