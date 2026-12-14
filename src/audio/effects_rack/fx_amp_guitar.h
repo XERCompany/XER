@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../dsp_algorithms/dsp_oversampler.h"
 #include <cstddef>
 #include <string>
 
@@ -52,6 +53,8 @@ private:
 	};
 
 	float sample_rate_ = 48000.0f;
+	DSP::Oversampler oversampler_;
+	bool oversampler_ready_ = false;
 	float gain_ = 0.5f;
 	float bass_ = 0.0f, mid_ = 0.0f, treble_ = 0.0f, presence_ = 0.0f;
 	float output_level_ = 0.7f;

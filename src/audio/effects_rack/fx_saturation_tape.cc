@@ -19,6 +19,7 @@ bool FxSaturationTape::Initialize(float sample_rate) {
 	// sub-millisecond, so it eats only the sharpest transients.
 	const float tau_ms = 0.35f;
 	memory_coeff_ = std::exp(-1.0f / (tau_ms * 0.001f * sample_rate_));
+	oversampler_ready_ = oversampler_.Initialize(4, sample_rate);
 	return true;
 }
 
@@ -69,26 +70,36 @@ bool FxSaturationTape::ProcessBlock(const float* input, size_t frame_count, floa
 		return false;
 	}
 	const float dry = 1.0f - mix_;
+	// The entire nonlinear chain (hysteresis memory + bias + shaper)
+	// runs inside the oversampler when available — tape saturation is
+	// exactly the heavy-harmonic case that aliases at base rate.
+	// The memory coefficient is rescaled for the oversampled rate:
+	// coeff_os = coeff^(1/factor) keeps the same time constant.
+	const float drive = drive_;
+	const float hyst = hysteresis_;
+	const float bias = asymmetry_ * 0.3f;
+	const float inv_drive = 1.0f / drive_;
+	const bool os = oversampler_ready_;
+	const float mem_coeff_os = os
+		? std::pow(memory_coeff_, 1.0f / 4.0f)
+		: memory_coeff_;
+
 	for (size_t i = 0; i < frame_count; ++i) {
 		const float sample = input[i];
+		auto stage = [&](float in) {
+			float driven = in * drive;
+			memory_state_ = mem_coeff_os * memory_state_ +
+				(1.0f - mem_coeff_os) * driven;
+			driven = driven * (1.0f - hyst) + memory_state_ * hyst;
+			// Asymmetric bias before shaping, subtracted back out so
+			// silence stays silent; what remains is the even-harmonic
+			// residue. Normalized to unity small-signal gain.
+			return (Shape(driven + bias) - Shape(bias)) * inv_drive;
+		};
 
-		// Hysteresis: the drive reaching the shaper is a memory-weighted
-		// blend — instantaneous input plus the decaying history.
-		float driven = sample * drive_;
-		memory_state_ = memory_coeff_ * memory_state_ + (1.0f - memory_coeff_) * driven;
-		driven = driven * (1.0f - hysteresis_) + memory_state_ * hysteresis_;
-
-		// Asymmetric bias before shaping. The bias is subtracted back out
-		// afterward so silence stays silent; what remains is the even-
-		// harmonic residue the nonlinearity produced.
-		const float bias = asymmetry_ * 0.3f;
-		float shaped = Shape(driven + bias) - Shape(bias);
-
-		// Normalize so small-signal gain is unity for any drive: tanh'(0)
-		// is 1, so the linear part of Shape(drive*x) is drive*x — divide
-		// it back out and let the harmonics dominate at high drive.
-		shaped /= drive_;
-
+		const float shaped = os
+			? oversampler_.Process(sample, stage)
+			: stage(sample);
 		output[i] = sample * dry + shaped * mix_ * output_gain_;
 	}
 	return true;
@@ -96,6 +107,7 @@ bool FxSaturationTape::ProcessBlock(const float* input, size_t frame_count, floa
 
 void FxSaturationTape::Reset() {
 	memory_state_ = 0.0f;
+	oversampler_.Reset();
 }
 
 std::string FxSaturationTape::GetReport() const {

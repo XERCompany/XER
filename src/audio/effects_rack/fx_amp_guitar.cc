@@ -23,6 +23,7 @@ bool FxAmpGuitar::Initialize(float sample_rate) {
 	// even so, band-limiting at 0.35 Nyquist removes the worst foldback.
 	aa_pre_.Configure(DSP::BiquadType::LowPass, sample_rate_, sample_rate_ * 0.35f, 0.7071f);
 	aa_post_.Configure(DSP::BiquadType::LowPass, sample_rate_, sample_rate_ * 0.35f, 0.7071f);
+	oversampler_ready_ = oversampler_.Initialize(4, sample_rate);
 	return true;
 }
 
@@ -66,14 +67,32 @@ bool FxAmpGuitar::ProcessBlock(const float* input, size_t frame_count, float* ou
 	const float stage_lp = 0.5f - gain_ * 0.3f;
 	const float dry = 1.0f - mix_;
 
+	// The preamp cascade is the nonlinear part — it runs inside the
+	// oversampler (4x). The tone stack is linear and stays at base
+	// rate. One-pole coefficient rescaled for the os rate so the
+	// interstage bandwidths keep their time constants:
+	// c_os = 1 - (1-c)^(1/factor).
+	const bool os = oversampler_ready_;
+	const float stage_lp_os = os
+		? 1.0f - std::pow(1.0f - stage_lp, 0.25f)
+		: stage_lp;
+
 	for (size_t i = 0; i < frame_count; ++i) {
-		float x = aa_pre_.ProcessSample(input[i]);
-
-		for (auto& stage : stages_) {
-			x = stage.Process(x, drive, stage_lp);
+		float x;
+		if (os) {
+			x = oversampler_.Process(input[i], [&](float v) {
+				for (auto& stage : stages_) {
+					v = stage.Process(v, drive, stage_lp_os);
+				}
+				return v;
+			});
+		} else {
+			x = aa_pre_.ProcessSample(input[i]);
+			for (auto& stage : stages_) {
+				x = stage.Process(x, drive, stage_lp);
+			}
+			x = aa_post_.ProcessSample(x);
 		}
-
-		x = aa_post_.ProcessSample(x);
 
 		// Tone shaping: parallel band extraction, additive boost/cut.
 		// The band-passed part scaled by the control is added to the
@@ -100,6 +119,7 @@ void FxAmpGuitar::Reset() {
 	presence_peak_.Reset();
 	aa_pre_.Reset();
 	aa_post_.Reset();
+	oversampler_.Reset();
 }
 
 std::string FxAmpGuitar::GetReport() const {

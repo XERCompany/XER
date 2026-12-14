@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../dsp_algorithms/dsp_oversampler.h"
 #include <cstddef>
 #include <string>
 
@@ -56,6 +57,8 @@ private:
 	float output_gain_ = 1.0f;
 	float mix_ = 1.0f;
 	float memory_state_ = 0.0f;
+	DSP::Oversampler oversampler_;
+	bool oversampler_ready_ = false;
 	float memory_coeff_ = 0.0f;
 };
 
