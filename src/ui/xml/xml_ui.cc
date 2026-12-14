@@ -29,6 +29,7 @@
 #include "../widgets/piano_keyboard.h"
 #include "../widgets/spectrum_analyzer.h"
 #include "../widgets/step_sequencer.h"
+#include "../widgets/stat_card.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -673,6 +674,16 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::StatCard::Create();
+    w->SetLabel(PropS(n, "label", ctx));
+    w->SetValue(PropS(n, "value", ctx));
+    if (HasProp(n, "subvalue")) w->SetSubValue(PropS(n, "subvalue", ctx));
+    if (HasProp(n, "delta")) w->SetDelta(PropF(n, "delta", 0.0f, ctx));
+    if (HasProp(n, "invert")) w->SetInvertPolarity(PropI(n, "invert", 0, ctx) != 0);
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
         m["BarList"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(Widgets::BarList::Create());
