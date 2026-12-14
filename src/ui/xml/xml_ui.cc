@@ -33,6 +33,7 @@
 #include "../widgets/uptime_bar.h"
 #include "../widgets/inline_edit.h"
 #include "../widgets/transfer_list.h"
+#include "../widgets/wheel_picker.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -677,6 +678,23 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["WheelPicker"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::WheelPicker::Create();
+    if (HasProp(n, "items")) {
+        std::vector<std::string> items;
+        std::string cur;
+        for (char c : PropS(n, "items", ctx)) {
+            if (c == '|') { if (!cur.empty()) items.push_back(cur); cur.clear(); }
+            else cur += c;
+        }
+        if (!cur.empty()) items.push_back(cur);
+        w->SetItems(std::move(items));
+    }
+    if (HasProp(n, "selected")) w->SetSelectedIndex(PropI(n, "selected", 0, ctx));
+    if (HasProp(n, "looping")) w->SetLooping(PropI(n, "looping", 0, ctx) != 0);
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["TransferList"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::TransferList::Create();
