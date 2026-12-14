@@ -650,6 +650,14 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["Rating"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::Rating::Create();
+            if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
+            if (HasProp(n, "max")) w->SetMax(PropI(n, "max", 5, ctx));
+            if (HasProp(n, "readonly")) w->SetReadOnly(PropF(n, "readonly", 0.0f, ctx) != 0.0f);
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["RockerSwitch"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::RockerSwitch::Create();
             if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption", ctx));
