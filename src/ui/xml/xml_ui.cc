@@ -97,6 +97,25 @@
 #include "../widgets/text_input.h"
 #include "../widgets/textarea.h"
 #include "../widgets/toggle.h"
+#include "../widgets/arrangement_timeline.h"
+#include "../widgets/bar_list.h"
+#include "../widgets/checklist.h"
+#include "../widgets/compare_slider.h"
+#include "../widgets/hold_to_confirm.h"
+#include "../widgets/mixer_strip.h"
+#include "../widgets/number_ticker.h"
+#include "../widgets/piano_roll.h"
+#include "../widgets/range_gauge.h"
+#include "../widgets/rating.h"
+#include "../widgets/rocker_switch.h"
+#include "../widgets/stepper.h"
+#include "../widgets/activity_heatmap.h"
+#include "../widgets/circular_progress.h"
+#include "../widgets/copy_button.h"
+#include "../widgets/toast.h"
+#include "../widgets/voice_orb.h"
+#include "../widgets/volume_hud.h"
+#include "../widgets/waveform_widget.h"
 
 namespace XER::UI::Xml {
 namespace {
@@ -443,11 +462,9 @@ std::unordered_map<std::string, BuildFn>& Registry() {
 
 m["DiffViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::DiffViewer::Create();
-    // XML encoding: old/new separated by "
----
-" for compact demos.
+    // XML encoding: old and new props carry the two texts.
     if (HasProp(n, "old") || HasProp(n, "new")) {
-        w->SetTexts(PropS(n, "old", ctx), PropS(n, "new", ctx));
+        w->SetTexts(PropS(n, "old"), PropS(n, "new"));
     }
     return std::shared_ptr<Widgets::Widget>(w);
 });
@@ -507,7 +524,7 @@ m["KanbanBoard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::KanbanBoard::Create();
     // columns encoding: "Title1:card,card;Title2:card,card"
     if (HasProp(n, "columns")) {
-        const std::string spec = PropS(n, "columns", ctx);
+        const std::string spec = PropS(n, "columns");
         std::vector<Widgets::KanbanBoard::Column> columns;
         size_t pos = 0;
         while (pos <= spec.size()) {
@@ -555,7 +572,7 @@ m["KanbanBoard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto a = std::make_shared<Widgets::Avatar>(
                 PropS(n, "name"), PropF(n, "size", 40.0f, ctx));
             if (HasProp(n, "status")) {
-                const std::string s = PropS(n, "status", ctx);
+                const std::string s = PropS(n, "status");
                 using S = Widgets::Avatar::Status;
                 a->SetStatus(s == "online" ? S::Online
                     : s == "busy" ? S::Busy
@@ -675,7 +692,7 @@ m["KanbanBoard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 m["SortableList"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::SortableList::Create();
     if (HasProp(n, "items")) {
-        const std::string spec = PropS(n, "items", ctx);
+        const std::string spec = PropS(n, "items");
         std::vector<std::string> items;
         size_t pos = 0;
         while (pos <= spec.size()) {
@@ -727,7 +744,7 @@ m["SortableList"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 
 m["LogViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::LogViewer::Create();
-    if (HasProp(n, "lines")) w->AppendText(PropS(n, "lines", ctx));
+    if (HasProp(n, "lines")) w->AppendText(PropS(n, "lines"));
     return std::shared_ptr<Widgets::Widget>(w);
 });
 
@@ -747,7 +764,7 @@ m["EventFeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     // entries: "severity|title|detail|timestamp;..." severity in
     // info/warn/critical/resolved
     if (HasProp(n, "entries")) {
-        const std::string spec = PropS(n, "entries", ctx);
+        const std::string spec = PropS(n, "entries");
         std::vector<Widgets::EventFeed::Entry> entries;
         size_t pos = 0;
         while (pos <= spec.size()) {
@@ -806,7 +823,7 @@ m["EventFeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 
         m["CopyButton"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::CopyButton::Create();
-            if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
+            if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text"));
             return std::shared_ptr<Widgets::Widget>(w);
         });
 
@@ -818,7 +835,7 @@ m["PlaybackSpeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 
 m["PasswordStrength"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::PasswordStrength::Create();
-    if (HasProp(n, "password")) w->SetPassword(PropS(n, "password", ctx));
+    if (HasProp(n, "password")) w->SetPassword(PropS(n, "password"));
     return std::shared_ptr<Widgets::Widget>(w);
 });
 
@@ -837,7 +854,7 @@ m["SegmentedMeter"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             catch (...) { return; }
             segs.push_back(std::move(s));
         };
-        for (char c : PropS(n, "segments", ctx)) {
+        for (char c : PropS(n, "segments")) {
             if (c == ',') { flush(cur); cur.clear(); }
             else cur += c;
         }
@@ -845,7 +862,7 @@ m["SegmentedMeter"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
         if (!segs.empty()) w->SetSegments(std::move(segs));
     }
     if (HasProp(n, "total")) w->SetTotal(PropF(n, "total", 0.0f, ctx));
-    if (HasProp(n, "unit")) w->SetUnit(PropS(n, "unit", ctx));
+    if (HasProp(n, "unit")) w->SetUnit(PropS(n, "unit"));
     if (HasProp(n, "legend")) w->SetShowLegend(PropI(n, "legend", 1, ctx) != 0);
     return std::shared_ptr<Widgets::Widget>(w);
 });
@@ -870,7 +887,7 @@ m["SyncedTranscript"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             } catch (...) { return; }
             words.push_back(std::move(wd));
         };
-        for (char c : PropS(n, "words", ctx)) {
+        for (char c : PropS(n, "words")) {
             if (c == '|') { flush_word(cur); cur.clear(); }
             else cur += c;
         }
@@ -885,7 +902,7 @@ m["WheelPicker"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     if (HasProp(n, "items")) {
         std::vector<std::string> items;
         std::string cur;
-        for (char c : PropS(n, "items", ctx)) {
+        for (char c : PropS(n, "items")) {
             if (c == '|') { if (!cur.empty()) items.push_back(cur); cur.clear(); }
             else cur += c;
         }
@@ -909,18 +926,18 @@ m["TransferList"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
         if (!cur.empty()) out.push_back(cur);
         return out;
     };
-    if (HasProp(n, "available")) w->SetAvailable(split(PropS(n, "available", ctx)));
-    if (HasProp(n, "chosen")) w->SetChosen(split(PropS(n, "chosen", ctx)));
+    if (HasProp(n, "available")) w->SetAvailable(split(PropS(n, "available")));
+    if (HasProp(n, "chosen")) w->SetChosen(split(PropS(n, "chosen")));
     if (HasProp(n, "titleleft") || HasProp(n, "titleright")) {
-        w->SetTitles(PropS(n, "titleleft", ctx), PropS(n, "titleright", ctx));
+        w->SetTitles(PropS(n, "titleleft"), PropS(n, "titleright"));
     }
     return std::shared_ptr<Widgets::Widget>(w);
 });
 
 m["InlineEdit"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::InlineEdit::Create();
-    w->SetValue(PropS(n, "value", ctx));
-    if (HasProp(n, "placeholder")) w->SetPlaceholder(PropS(n, "placeholder", ctx));
+    w->SetValue(PropS(n, "value"));
+    if (HasProp(n, "placeholder")) w->SetPlaceholder(PropS(n, "placeholder"));
     return std::shared_ptr<Widgets::Widget>(w);
 });
 
@@ -928,7 +945,7 @@ m["UptimeBar"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::UptimeBar::Create();
     // Compact demo-friendly encoding: states as a string of digits
     // 0=no-incidents 1=degraded 2=outage 3=no-data, oldest first.
-    const std::string states = PropS(n, "states", ctx);
+    const std::string states = PropS(n, "states");
     std::vector<Widgets::UptimeBar::Day> days;
     for (char c : states) {
         Widgets::UptimeBar::Day d;
@@ -938,16 +955,16 @@ m["UptimeBar"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     }
     if (!days.empty()) w->SetDays(std::move(days));
     w->SetOverallPercent(PropF(n, "overall", 100.0f, ctx));
-    if (HasProp(n, "captionleft")) w->SetCaptionLeft(PropS(n, "captionleft", ctx));
-    if (HasProp(n, "captionright")) w->SetCaptionRight(PropS(n, "captionright", ctx));
+    if (HasProp(n, "captionleft")) w->SetCaptionLeft(PropS(n, "captionleft"));
+    if (HasProp(n, "captionright")) w->SetCaptionRight(PropS(n, "captionright"));
     return std::shared_ptr<Widgets::Widget>(w);
 });
 
 m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::StatCard::Create();
-    w->SetLabel(PropS(n, "label", ctx));
-    w->SetValue(PropS(n, "value", ctx));
-    if (HasProp(n, "subvalue")) w->SetSubValue(PropS(n, "subvalue", ctx));
+    w->SetLabel(PropS(n, "label"));
+    w->SetValue(PropS(n, "value"));
+    if (HasProp(n, "subvalue")) w->SetSubValue(PropS(n, "subvalue"));
     if (HasProp(n, "delta")) w->SetDelta(PropF(n, "delta", 0.0f, ctx));
     if (HasProp(n, "invert")) w->SetInvertPolarity(PropI(n, "invert", 0, ctx) != 0);
     return std::shared_ptr<Widgets::Widget>(w);
@@ -961,8 +978,8 @@ m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::RangeGauge::Create();
             w->SetRange(PropF(n, "min", 0.0f, ctx), PropF(n, "max", 1.0f, ctx));
             if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
-            if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption", ctx));
-            if (HasProp(n, "unit")) w->SetUnit(PropS(n, "unit", ctx));
+            if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption"));
+            if (HasProp(n, "unit")) w->SetUnit(PropS(n, "unit"));
             return std::shared_ptr<Widgets::Widget>(w);
         });
 
@@ -971,7 +988,7 @@ m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             if (HasProp(n, "steps")) {
                 std::vector<std::string> labels;
                 std::string cur;
-                for (const char c : PropS(n, "steps", ctx)) {
+                for (const char c : PropS(n, "steps")) {
                     if (c == '|') { labels.push_back(cur); cur.clear(); }
                     else cur += c;
                 }
@@ -984,10 +1001,10 @@ m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 
 m["Checklist"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::Checklist::Create();
-    if (HasProp(n, "title")) w->SetTitle(PropS(n, "title", ctx));
+    if (HasProp(n, "title")) w->SetTitle(PropS(n, "title"));
     // items: "title,done(0/1),optional(0/1);..." — ids auto-generated.
     if (HasProp(n, "items")) {
-        const std::string spec = PropS(n, "items", ctx);
+        const std::string spec = PropS(n, "items");
         std::vector<Widgets::Checklist::Item> items;
         size_t pos = 0, seq = 0;
         while (pos <= spec.size()) {
@@ -1031,8 +1048,8 @@ m["Checklist"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::NumberTicker::Create();
             if (HasProp(n, "value")) w->SetValueImmediate(PropF(n, "value", 0.0f, ctx));
             if (HasProp(n, "precision")) w->SetPrecision(PropI(n, "precision", 0, ctx));
-            if (HasProp(n, "prefix")) w->SetPrefix(PropS(n, "prefix", ctx));
-            if (HasProp(n, "suffix")) w->SetSuffix(PropS(n, "suffix", ctx));
+            if (HasProp(n, "prefix")) w->SetPrefix(PropS(n, "prefix"));
+            if (HasProp(n, "suffix")) w->SetSuffix(PropS(n, "suffix"));
             return std::shared_ptr<Widgets::Widget>(w);
         });
 
@@ -1046,7 +1063,7 @@ m["Checklist"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 
         m["RockerSwitch"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::RockerSwitch::Create();
-            if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption", ctx));
+            if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption"));
             if (HasProp(n, "on")) w->SetOn(PropF(n, "on", 0.0f, ctx) != 0.0f);
             return std::shared_ptr<Widgets::Widget>(w);
         });
@@ -1064,14 +1081,14 @@ m["Checklist"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
 
         m["HoldToConfirm"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::HoldToConfirm::Create();
-            if (HasProp(n, "label")) w->SetLabel(PropS(n, "label", ctx));
+            if (HasProp(n, "label")) w->SetLabel(PropS(n, "label"));
             if (HasProp(n, "duration")) w->SetHoldDuration(PropF(n, "duration", 1.2f, ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
 
         m["MixerStrip"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::MixerStrip::Create();
-            if (HasProp(n, "label")) w->SetLabel(PropS(n, "label", ctx));
+            if (HasProp(n, "label")) w->SetLabel(PropS(n, "label"));
             if (HasProp(n, "gain")) w->SetGainDb(PropF(n, "gain", 0.0f, ctx));
             if (HasProp(n, "pan")) w->SetPan(PropF(n, "pan", 0.0f, ctx));
             return std::shared_ptr<Widgets::Widget>(w);
