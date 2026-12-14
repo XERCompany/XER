@@ -79,3 +79,93 @@ ImageBuffer TransformTool::Affine(const ImageBuffer& img,
 }
 
 }  // namespace image
+
+namespace image {
+
+namespace {
+
+ImageBuffer Remap(const ImageBuffer& img, int nw, int nh, int (*sx_of)(int,int,int,int), int (*sy_of)(int,int,int,int)) {
+    if (!img.IsValid()) return {};
+    const int bpp = BytesPerPixel(img.Format());
+    ImageBuffer out(nw, nh, img.Format(), img.GetColorSpace());
+    const int w = img.Width(), h = img.Height();
+    const uint8_t* s = img.Data();
+    uint8_t* d = out.Data();
+    for (int y = 0; y < nh; ++y)
+        for (int x = 0; x < nw; ++x)
+            std::memcpy(d + (y * nw + x) * bpp, s + (sy_of(x, y, w, h) * w + sx_of(x, y, w, h)) * bpp, bpp);
+    return out;
+}
+
+int R90x(int x, int y, int w, int) { return y; }
+int R90y(int x, int, int, int h) { return h - 1 - x; }
+int R180x(int x, int, int w, int) { return w - 1 - x; }
+int R180y(int, int y, int, int h) { return h - 1 - y; }
+int R270x(int, int y, int w, int) { return w - 1 - y; }
+int R270y(int x, int, int, int) { return x; }
+int FHx(int x, int, int w, int) { return w - 1 - x; }
+int FHy(int, int y, int, int) { return y; }
+
+}  // namespace
+
+ImageBuffer TransformTool::Rotate90(const ImageBuffer& img) {
+    return Remap(img, img.Height(), img.Width(), R90x, R90y);
+}
+ImageBuffer TransformTool::Rotate180(const ImageBuffer& img) {
+    return Remap(img, img.Width(), img.Height(), R180x, R180y);
+}
+ImageBuffer TransformTool::Rotate270(const ImageBuffer& img) {
+    return Remap(img, img.Height(), img.Width(), R270x, R270y);
+}
+ImageBuffer TransformTool::FlipHorizontal(const ImageBuffer& img) {
+    return Remap(img, img.Width(), img.Height(), FHx, FHy);
+}
+
+ImageBuffer TransformTool::Crop(const ImageBuffer& img, int x, int y, int w, int h) {
+    if (!img.IsValid()) return {};
+    x = std::clamp(x, 0, img.Width() - 1);
+    y = std::clamp(y, 0, img.Height() - 1);
+    w = std::clamp(w, 1, img.Width() - x);
+    h = std::clamp(h, 1, img.Height() - y);
+    const int bpp = BytesPerPixel(img.Format());
+    ImageBuffer out(w, h, img.Format(), img.GetColorSpace());
+    for (int row = 0; row < h; ++row) {
+        std::memcpy(out.Data() + row * w * bpp,
+                    img.Data() + ((y + row) * img.Width() + x) * bpp,
+                    static_cast<size_t>(w) * bpp);
+    }
+    return out;
+}
+
+ImageBuffer TransformTool::Straighten(const ImageBuffer& img, float degrees) {
+    if (!img.IsValid()) return {};
+    const int w = img.Width(), h = img.Height();
+    const float rad = degrees * 3.14159265358979f / 180.0f;
+    // Bilinear rotation about the centre into a same-size canvas.
+    ImageBuffer rotated = Affine(img,
+        std::cos(rad), -std::sin(rad), (w - w * std::cos(rad) + h * std::sin(rad)) / 2.0f,
+        std::sin(rad),  std::cos(rad), (h - w * std::sin(rad) - h * std::cos(rad)) / 2.0f,
+        w, h);
+    // Largest axis-aligned rectangle inscribed in the rotated frame.
+    const float abs_cos = std::fabs(std::cos(rad)), abs_sin = std::fabs(std::sin(rad));
+    if (abs_sin < 1e-4f || abs_cos < 1e-4f) return rotated;
+    // For a w×h rectangle rotated by theta, the inscribed crop dimensions
+    // (when aspect preserved) solve the standard envelope equations.
+    const float denom = 2.0f * abs_sin * abs_cos - 1.0f;
+    float cw, chh;
+    if (std::fabs(denom) < 1e-4f) {
+        cw = w * abs_cos;  // degenerate 45-degree case: use the inscribed square-ish
+        chh = h * abs_cos;
+    } else {
+        cw = (w * abs_cos - h * abs_sin) / std::fabs(denom);
+        chh = (h * abs_cos - w * abs_sin) / std::fabs(denom);
+    }
+    // Never exceed the rotated canvas; clamp to something sane.
+    cw = std::min<float>(cw, w);
+    chh = std::min<float>(chh, h);
+    const int iw = std::max(1, static_cast<int>(cw));
+    const int ih = std::max(1, static_cast<int>(chh));
+    return Crop(rotated, (w - iw) / 2, (h - ih) / 2, iw, ih);
+}
+
+}  // namespace image

@@ -19,6 +19,22 @@ public:
                                float a, float b, float c,
                                float d, float e, float f,
                                int out_w, int out_h);
+
+    /// Lossless rotations (exact pixel remapping, no resampling).
+    static ImageBuffer Rotate90(const ImageBuffer& img);
+    static ImageBuffer Rotate180(const ImageBuffer& img);
+    static ImageBuffer Rotate270(const ImageBuffer& img);
+
+    /// Lossless mirror.
+    static ImageBuffer FlipHorizontal(const ImageBuffer& img);
+
+    /// Straighten a tilted photo: rotate by `degrees` (positive = clockwise)
+    /// with bilinear sampling, then crop the largest inscribed axis-aligned
+    /// rectangle so no empty corners remain. The classic horizon-fix op.
+    static ImageBuffer Straighten(const ImageBuffer& img, float degrees);
+
+    /// Crop to rectangle; coordinates are clamped into bounds.
+    static ImageBuffer Crop(const ImageBuffer& img, int x, int y, int w, int h);
 };
 
 }  // namespace image
