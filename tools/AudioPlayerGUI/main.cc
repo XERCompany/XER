@@ -20,6 +20,7 @@
 
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 
 #include "audio_core/audio_source_loader.h"
 #include "content/audio/audio_player.h"
@@ -249,7 +250,7 @@ public:
             // varispeed path — the pill still demonstrates the widget.
         });
         seek_->SetOnValueChanged([this](float v) {
-            if (seeking_) {
+            if (seek_->IsDragging()) {
                 const double dur = player_.GetDuration();
                 if (dur > 0.0) {
                     player_.Seek(dur * static_cast<double>(v) / 1000.0);
@@ -286,7 +287,7 @@ public:
         // Waveform progress + breathing.
         if (dur > 0.0) {
             waveform_->SetProgress(static_cast<float>(pos / dur));
-            if (!seeking_) {
+            if (!seek_->IsDragging()) {
                 seek_sync_ = true;
                 seek_->SetValue(
                     static_cast<float>(pos / dur * 1000.0));
@@ -348,6 +349,10 @@ public:
             OpenFileDialog();
         }
     }
+
+    // Events are consumed by children; seek-drag state comes from
+    // Slider::IsDragging instead of manual tracking here.
+    bool HandleEvent(const Widgets::Event&) override { return false; }
 
     void Render(Rendering::Renderer& renderer,
                 const Theme::Tokens& tokens) override {
@@ -420,17 +425,6 @@ public:
         seek_->Layout({x, bounds.Bottom() - 34.0f, w, 22.0f});
     }
     using Widgets::Widget::Layout;
-
-    bool HandleEvent(const XER::UI::Widgets::Event& event) override {
-        if (event.type == XER::UI::Widgets::Event::Type::MouseDown &&
-            seek_->GetBounds().Contains(event.position)) {
-            seeking_ = true;
-        }
-        if (event.type == XER::UI::Widgets::Event::Type::MouseUp) {
-            seeking_ = false;
-        }
-        return Widget::HandleEvent(event);
-    }
 
     Layout::Size GetMinSize() const override { return {720.0f, 520.0f}; }
     Layout::Size GetPreferredSize() const override {
@@ -603,9 +597,11 @@ private:
     std::vector<std::string> files_;
     int current_track_ = -1;
     bool playing_ = false;
-    bool seeking_ = false;
     bool seek_sync_ = false;
 };
+
+// Defined AFTER WinMain below — see the note at the bottom.
+int main();
 
 int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     // Command-line file argument, if any.
@@ -638,4 +634,14 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     window->Show();
     (void)instance;
     return app.Run();
+}
+
+// The xersync prefix libraries (libXER-icu, libsqlite3) ship objects that
+// carry their own main(); the MinGW CRT prefers main over WinMain when
+// both link, and --allow-multiple-definition then silently hands the
+// process entry to a library's CLI. This object is first on the link
+// line, so defining the console entry here guarantees the CRT resolves
+// main to the player regardless of what the libraries drag in.
+int main() {
+    return WinMain(GetModuleHandleW(nullptr), nullptr, nullptr, SW_SHOW);
 }

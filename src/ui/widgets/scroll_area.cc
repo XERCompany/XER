@@ -59,6 +59,12 @@ void ScrollBarWidget::Layout(const Layout::Rect& bounds) {
     SetBounds(bounds);
 }
 
+void ScrollBarWidget::Tick(double dt_seconds) {
+    // The thumb position derives from the owner's scroll state, which
+    // ScrollArea::Tick drives — nothing to animate independently.
+    Widget::Tick(dt_seconds);
+}
+
 bool ScrollBarWidget::HandleEvent(const Event& event) {
     if (owner_ == nullptr) {
         return false;

@@ -35,6 +35,11 @@ FetchContent_MakeAvailable(lua)
 file(GLOB LUA_SOURCES "${lua_SOURCE_DIR}/*.c")
 # onelua.c amalgamates every other .c — compiling both duplicates all symbols.
 list(FILTER LUA_SOURCES EXCLUDE REGEX "/onelua\\.c$")
+# lua.c is the standalone interpreter and luac.c the bytecode compiler —
+# both carry main(). Linked into the library, that main hijacks the CRT
+# entry of any host executable (the CRT prefers main over WinMain).
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/lua\\.c$")
+list(FILTER LUA_SOURCES EXCLUDE REGEX "/luac\\.c$")
 add_library(XER_Lua STATIC ${LUA_SOURCES})
 target_include_directories(XER_Lua PUBLIC "${lua_SOURCE_DIR}")
 if(MSVC)

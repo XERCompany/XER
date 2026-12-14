@@ -10,6 +10,10 @@ if(APPLE)
 endif()
 list(FILTER UI_SOURCES EXCLUDE REGEX "/widgets/openai/")
 list(FILTER UI_SOURCES EXCLUDE REGEX "/backends/flux/")
+# demo/ programs carry their own main() — in the DLL their main export
+# leaks through the import library and hijacks the CRT entry of any exe
+# that links it (same defect class as src/audio/demo).
+list(FILTER UI_SOURCES EXCLUDE REGEX "/demo/")
 
 # Windows-only backends: Direct2D renderer and Win32 input translation.
 # POSIX backends are added under platform/{linux,apple} as the port proceeds.

@@ -9,6 +9,11 @@ if(APPLE)
     list(APPEND AUDIO_SOURCES ${_xer_apple_mm})
 endif()
 list(FILTER AUDIO_SOURCES EXCLUDE REGEX "/dsp_algorithms/")
+# demo/ holds standalone CLI programs (one carries its own main()) — they
+# are not library code. Compiled into the DLL they leak a `main` export
+# through the import library, and any GUI exe linking the audio DLL can
+# have the CRT resolve to that main instead of its own WinMain.
+list(FILTER AUDIO_SOURCES EXCLUDE REGEX "/demo/")
 
 file(GLOB_RECURSE AUDIO_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
