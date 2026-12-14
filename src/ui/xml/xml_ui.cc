@@ -650,6 +650,13 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["ArrangementTimeline"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::ArrangementTimeline::Create();
+            if (HasProp(n, "tracks")) w->SetTrackCount(PropI(n, "tracks", 4, ctx));
+            if (HasProp(n, "visible_beats")) w->SetVisibleBeats(PropF(n, "visible_beats", 32.0f, ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["CompareSlider"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(Widgets::CompareSlider::Create());
         });
