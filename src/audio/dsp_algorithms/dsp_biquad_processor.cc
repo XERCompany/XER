@@ -116,6 +116,21 @@ bool BiquadProcessor::Configure(BiquadType type, float sample_rate, float freque
 	sample_rate_ = sample_rate;
 	frequency_ = frequency;
 	q_ = q;
+	gain_db_ = 0.0f;
+	return ComputeCoefficients();
+}
+
+bool BiquadProcessor::Configure(BiquadType type, float sample_rate, float frequency, float q,
+                                float gain_db) {
+	if (sample_rate <= 0.0f || frequency <= 0.0f || q <= 0.0f) {
+		return false;
+	}
+
+	type_ = type;
+	sample_rate_ = sample_rate;
+	frequency_ = frequency;
+	q_ = q;
+	gain_db_ = gain_db;
 	return ComputeCoefficients();
 }
 
@@ -175,6 +190,38 @@ bool BiquadProcessor::ComputeCoefficients() {
 			nb1 = -2.0f * cosw;
 			nb2 = 1.0f;
 			break;
+		case BiquadType::LowShelf:
+		case BiquadType::HighShelf:
+		case BiquadType::Peaking: {
+			// RBJ cookbook shelf/peak shapes. A is the amplitude gain
+			// (sqrt of the power gain), the shelf slope comes from the
+			// alpha term the same way the filter types derive it.
+			const float A = std::pow(10.0f, gain_db_ / 40.0f);
+			const float two_sqrt_A_alpha = 2.0f * std::sqrt(A) * alpha;
+			if (type_ == BiquadType::Peaking) {
+				nb0 = 1.0f + alpha * A;
+				nb1 = -2.0f * cosw;
+				nb2 = 1.0f - alpha * A;
+				na0 = 1.0f + alpha / A;
+				na1 = -2.0f * cosw;
+				na2 = 1.0f - alpha / A;
+			} else if (type_ == BiquadType::LowShelf) {
+				nb0 = A * ((A + 1.0f) - (A - 1.0f) * cosw + two_sqrt_A_alpha);
+				nb1 = 2.0f * A * ((A - 1.0f) - (A + 1.0f) * cosw);
+				nb2 = A * ((A + 1.0f) - (A - 1.0f) * cosw - two_sqrt_A_alpha);
+				na0 = (A + 1.0f) + (A - 1.0f) * cosw + two_sqrt_A_alpha;
+				na1 = -2.0f * ((A - 1.0f) + (A + 1.0f) * cosw);
+				na2 = (A + 1.0f) + (A - 1.0f) * cosw - two_sqrt_A_alpha;
+			} else {
+				nb0 = A * ((A + 1.0f) + (A - 1.0f) * cosw + two_sqrt_A_alpha);
+				nb1 = -2.0f * A * ((A - 1.0f) + (A + 1.0f) * cosw);
+				nb2 = A * ((A + 1.0f) + (A - 1.0f) * cosw - two_sqrt_A_alpha);
+				na0 = (A + 1.0f) - (A - 1.0f) * cosw + two_sqrt_A_alpha;
+				na1 = 2.0f * ((A - 1.0f) - (A + 1.0f) * cosw);
+				na2 = (A + 1.0f) - (A - 1.0f) * cosw - two_sqrt_A_alpha;
+			}
+			break;
+		}
 	}
 
 	if (std::abs(na0) < 1e-9f) {

@@ -31,6 +31,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include "dsp_algorithms/dsp_biquad_processor.h"
 #include "audio_core/audio_source_loader.h"
 #include "content/audio/audio_player.h"
 #include "core/application.h"
@@ -264,11 +265,72 @@ private:
 } // namespace
 
 // ---------------------------------------------------------------------------
+// 3-band tone control on project RBJ biquads: low shelf 200Hz, peaking
+// 1kHz, high shelf 8kHz — the classic hi-fi tone stack frequencies.
+struct EqState {
+    // Two channels x three bands, owned ahead of time — the audio
+    // thread never allocates.
+    std::unique_ptr<XER::Audio::DSP::BiquadProcessor> chains[2][3];
+    std::atomic<float> low_db{0.0f};
+    std::atomic<float> mid_db{0.0f};
+    std::atomic<float> high_db{0.0f};
+    // Applied-gain cache: reconfigure only when a knob actually moved.
+    float applied_low = 0.0f;
+    float applied_mid = 0.0f;
+    float applied_high = 0.0f;
+};
+
+inline void ConfigureEq(EqState& eq, float low_db, float mid_db,
+                        float high_db) {
+    using XER::Audio::DSP::BiquadType;
+    for (auto& channel_chain : eq.chains) {
+        channel_chain[0]->Configure(BiquadType::LowShelf,
+                                    static_cast<float>(kSampleRate),
+                                    200.0f, 0.707f, low_db);
+        channel_chain[1]->Configure(BiquadType::Peaking,
+                                    static_cast<float>(kSampleRate),
+                                    1000.0f, 1.0f, mid_db);
+        channel_chain[2]->Configure(BiquadType::HighShelf,
+                                    static_cast<float>(kSampleRate),
+                                    8000.0f, 0.707f, high_db);
+    }
+    eq.applied_low = low_db;
+    eq.applied_mid = mid_db;
+    eq.applied_high = high_db;
+}
+
+inline void ApplyEq(EqState& eq, std::vector<float>& block) {
+    const float low = eq.low_db.load(std::memory_order_relaxed);
+    const float mid = eq.mid_db.load(std::memory_order_relaxed);
+    const float high = eq.high_db.load(std::memory_order_relaxed);
+    if (low != eq.applied_low || mid != eq.applied_mid ||
+        high != eq.applied_high) {
+        ConfigureEq(eq, low, mid, high);
+    }
+    // Bypass at flat: the chain at 0dB is transparent mathematically,
+    // but skipping it costs nothing and keeps the flat path bit-exact.
+    if (low == 0.0f && mid == 0.0f && high == 0.0f) return;
+    const size_t frames = block.size() / 2;
+    for (size_t f = 0; f < frames; ++f) {
+        for (int c = 0; c < 2; ++c) {
+            float s = block[f * 2 + c];
+            for (auto& biquad : eq.chains[c]) {
+                s = biquad->ProcessSample(s);
+            }
+            block[f * 2 + c] = s;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Root panel: owns the layout, the player and the widget wiring.
 class PlayerPanel final : public Widgets::Widget {
 public:
     explicit PlayerPanel(HWND hwnd) : hwnd_(hwnd) {
         using namespace Widgets;
+
+        // EQ state must exist before any knob wiring below.
+        eq_ = std::make_shared<EqState>();
 
         title_ = std::make_shared<Label>("XER PLAYER");
         waveform_ = std::make_shared<WaveformWidget>();
@@ -291,6 +353,9 @@ public:
         volume_caption_ = std::make_shared<Label>("VOL");
         repeat_btn_ = std::make_shared<Button>("RPT all");
         shuffle_btn_ = std::make_shared<Button>("SHF off");
+        eq_low_ = Knob::Create();
+        eq_mid_ = Knob::Create();
+        eq_high_ = Knob::Create();
         track_label_ = std::make_shared<Label>("");
 
         for (const auto& w : {std::shared_ptr<Widget>(title_),
@@ -311,6 +376,9 @@ public:
                               std::shared_ptr<Widget>(volume_caption_),
                               std::shared_ptr<Widget>(repeat_btn_),
                               std::shared_ptr<Widget>(shuffle_btn_),
+                              std::shared_ptr<Widget>(eq_low_),
+                              std::shared_ptr<Widget>(eq_mid_),
+                              std::shared_ptr<Widget>(eq_high_),
                               std::shared_ptr<Widget>(track_label_)}) {
             AddChild(w);
         }
@@ -354,13 +422,37 @@ public:
         // playback end at the last track.
         repeat_btn_->SetOnClick([this] { CycleRepeat(); });
         shuffle_btn_->SetOnClick([this] { ToggleShuffle(); });
+        // Tone knobs: -12..+12 dB, centered detent at flat.
+        const auto wire_eq = [](std::shared_ptr<Widgets::Knob> knob,
+                                std::atomic<float>* target) {
+            knob->SetRange(-12.0f, 12.0f);
+            knob->SetValue(0.0f);
+            knob->SetOnValueChange(
+                [target](float v) { target->store(v); });
+        };
+        wire_eq(eq_low_, &eq_->low_db);
+        wire_eq(eq_mid_, &eq_->mid_db);
+        wire_eq(eq_high_, &eq_->high_db);
 
         // Audio player.
         player_.Initialize(kSampleRate, 2);
         player_.SetVolume(0.8f);
         tap_ = std::make_shared<AudioTap>();
         auto tap = tap_;
-        player_.SetBlockProcessor([tap](std::vector<float>& block) {
+        // The block processor runs ON the audio thread: the EQ chain is
+        // three biquads per channel on project DSP (RBJ shelf/peak), its
+        // coefficients retargeted from atomics the UI writes. Coefficient
+        // swaps with continuous filter state are the standard no-click
+        // tone-control approach — the state carries the signal through.
+        auto eq = eq_;
+        for (auto& channel_chain : eq->chains) {
+            for (auto& biquad : channel_chain) {
+                biquad = std::make_unique<XER::Audio::DSP::BiquadProcessor>();
+            }
+        }
+        ConfigureEq(*eq, 0.0f, 0.0f, 0.0f);
+        player_.SetBlockProcessor([tap, eq](std::vector<float>& block) {
+            ApplyEq(*eq, block);
             tap->Write(block);
         });
         // Gapless advance: the engine promotes the pending buffer at the
@@ -753,6 +845,12 @@ public:
             {bounds.Right() - pad - 60.0f, ty + 44.0f, 48.0f, 16.0f});
         vu_->Layout({bounds.Right() - pad - 64.0f - 118.0f, ty - 14.0f,
                      108.0f, 100.0f});
+        // Tone trio just left of the VU — small knobs, vertical center
+        // of the transport row.
+        const float eq_x = bounds.Right() - pad - 64.0f - 118.0f - 172.0f;
+        eq_low_->Layout({eq_x, ty - 4.0f, 40.0f, 40.0f});
+        eq_mid_->Layout({eq_x + 44.0f, ty - 4.0f, 40.0f, 40.0f});
+        eq_high_->Layout({eq_x + 88.0f, ty - 4.0f, 40.0f, 40.0f});
 
         // Seek bar along the very bottom.
         seek_->Layout({x, bounds.Bottom() - 34.0f, w, 22.0f});
@@ -1114,6 +1212,10 @@ private:
     int hk_prev_ = 0;
     bool exiting_ = false;
 
+    std::shared_ptr<EqState> eq_;
+    std::shared_ptr<Widgets::Knob> eq_low_;
+    std::shared_ptr<Widgets::Knob> eq_mid_;
+    std::shared_ptr<Widgets::Knob> eq_high_;
     std::shared_ptr<Widgets::Button> repeat_btn_;
     std::shared_ptr<Widgets::Button> shuffle_btn_;
     std::shared_ptr<Widgets::Label> track_label_;
