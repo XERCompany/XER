@@ -88,12 +88,39 @@ RgbaImage RenderQrArt(const std::vector<uint8_t>& modules, int dimension,
     const int total = dimension + options.quiet_modules * 2;
     const int size = total * options.scale;
     RgbaImage img(size, size);
-    // Background.
-    for (size_t i = 0; i < img.pixels.size(); i += 4) {
-        img.pixels[i] = options.bg_r;
-        img.pixels[i + 1] = options.bg_g;
-        img.pixels[i + 2] = options.bg_b;
-        img.pixels[i + 3] = 255;
+    // Background: scaled artwork backdrop or flat bg color.
+    if (options.backdrop && options.backdrop->Valid()) {
+        const RgbaImage& art = *options.backdrop;
+        for (int y = 0; y < size; ++y) {
+            for (int x = 0; x < size; ++x) {
+                // Bilinear sample of the artwork stretched over the canvas.
+                const float ax = (x + 0.5f) / size * art.width - 0.5f;
+                const float ay = (y + 0.5f) / size * art.height - 0.5f;
+                const int x0 = std::clamp(static_cast<int>(ax), 0, art.width - 1);
+                const int y0 = std::clamp(static_cast<int>(ay), 0, art.height - 1);
+                const int x1 = std::clamp(x0 + 1, 0, art.width - 1);
+                const int y1 = std::clamp(y0 + 1, 0, art.height - 1);
+                const float fx = std::clamp(ax - x0, 0.0f, 1.0f);
+                const float fy = std::clamp(ay - y0, 0.0f, 1.0f);
+                uint8_t* px = &img.pixels[(static_cast<size_t>(y) * size + x) * 4];
+                for (int c = 0; c < 3; ++c) {
+                    const float v00 = art.pixels[(static_cast<size_t>(y0) * art.width + x0) * 4 + c];
+                    const float v10 = art.pixels[(static_cast<size_t>(y0) * art.width + x1) * 4 + c];
+                    const float v01 = art.pixels[(static_cast<size_t>(y1) * art.width + x0) * 4 + c];
+                    const float v11 = art.pixels[(static_cast<size_t>(y1) * art.width + x1) * 4 + c];
+                    const float v = (v00 * (1 - fx) + v10 * fx) * (1 - fy) + (v01 * (1 - fx) + v11 * fx) * fy;
+                    px[c] = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(v + 0.5f), 0, 255));
+                }
+                px[3] = 255;
+            }
+        }
+    } else {
+        for (size_t i = 0; i < img.pixels.size(); i += 4) {
+            img.pixels[i] = options.bg_r;
+            img.pixels[i + 1] = options.bg_g;
+            img.pixels[i + 2] = options.bg_b;
+            img.pixels[i + 3] = 255;
+        }
     }
     Painter painter{img};
     const float s = static_cast<float>(options.scale);
@@ -140,6 +167,36 @@ RgbaImage RenderQrArt(const std::vector<uint8_t>& modules, int dimension,
             }
         }
     }
+
+    // Backdrop mode: pull light modules back toward bg so decode contrast
+    // survives the artwork. Dark modules keep their solid fg shapes; the
+    // light cells (and quiet zone) blend toward the flat bg color.
+    if (options.backdrop && options.backdrop->Valid()) {
+        const float blend = std::clamp(options.backdrop_lighten, 0.0f, 1.0f);
+        for (int my = -options.quiet_modules; my < dimension + options.quiet_modules; ++my) {
+            for (int mx = -options.quiet_modules; mx < dimension + options.quiet_modules; ++mx) {
+                const bool inside = mx >= 0 && mx < dimension && my >= 0 && my < dimension;
+                const bool dark = inside && modules[static_cast<size_t>(my) * dimension + mx];
+                if (dark) continue;  // module shapes already painted in fg
+                // Finder cells flatten fully to bg — detection contrast is
+                // non-negotiable there even in artwork mode.
+                const bool finder = inside && options.circular_finders && InFinderArea(mx, my, dimension);
+                const float b = finder ? 1.0f : blend;
+                const int cell_x0 = static_cast<int>((mx + options.quiet_modules) * s);
+                const int cell_y0 = static_cast<int>((my + options.quiet_modules) * s);
+                for (int y = cell_y0; y < cell_y0 + s && y < size; ++y) {
+                    for (int x = cell_x0; x < cell_x0 + s && x < size; ++x) {
+                        if (x < 0 || y < 0) continue;
+                        uint8_t* px = &img.pixels[(static_cast<size_t>(y) * size + x) * 4];
+                        px[0] = static_cast<uint8_t>(px[0] * (1 - b) + options.bg_r * b);
+                        px[1] = static_cast<uint8_t>(px[1] * (1 - b) + options.bg_g * b);
+                        px[2] = static_cast<uint8_t>(px[2] * (1 - b) + options.bg_b * b);
+                    }
+                }
+            }
+        }
+    }
+
 
     // Finder patterns.
     const int finder_origins[3][2] = {{0, 0}, {dimension - 7, 0}, {0, dimension - 7}};

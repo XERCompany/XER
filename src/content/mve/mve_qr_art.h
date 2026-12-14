@@ -45,6 +45,14 @@ struct QrArtOptions {
     // Circular finder rings instead of square finders (the Instagram-art
     // look). Data modules still follow `style`.
     bool circular_finders = true;
+    // Artwork backdrop (the gold-luxury / illustrated-QR look): the image
+    // is scaled behind the symbol; light modules render as the backdrop
+    // brightened toward bg color (keeping decode contrast) and dark
+    // modules draw in fg over it. Null keeps the flat background.
+    const RgbaImage* backdrop = nullptr;
+    // How strongly light modules blend toward bg (0 = raw backdrop,
+    // 1 = flat bg). 0.5-0.7 keeps both art visibility and scan margin.
+    float backdrop_lighten = 0.6f;
 };
 
 // Render modules artistically into an RGBA image.
