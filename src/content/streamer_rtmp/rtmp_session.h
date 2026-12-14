@@ -42,6 +42,7 @@ struct RtmpUrl {
     std::uint16_t port = 1935;
     std::string app;
     std::string stream_key;
+    bool tls = false;  // rtmps:// — TLS transport, default port 443
     bool valid = false;
 };
 RtmpUrl ParseRtmpUrl(const std::string& url);

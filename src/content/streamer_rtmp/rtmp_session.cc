@@ -4,8 +4,15 @@ namespace XER::Content::StreamerRtmp {
 
 RtmpUrl ParseRtmpUrl(const std::string& url) {
     RtmpUrl out;
-    const std::string prefix = "rtmp://";
-    if (url.rfind(prefix, 0) != 0) return out;
+    // rtmps:// is RTMP over TLS (spec chapter 4); default port 443.
+    std::string prefix = "rtmp://";
+    if (url.rfind("rtmps://", 0) == 0) {
+        prefix = "rtmps://";
+        out.tls = true;
+        out.port = 443;
+    } else if (url.rfind(prefix, 0) != 0) {
+        return out;
+    }
     std::string rest = url.substr(prefix.size());
     const auto slash = rest.find('/');
     if (slash == std::string::npos) return out;

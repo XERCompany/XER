@@ -31,7 +31,7 @@ int main(int argc, char** argv) {
 
     RtmpSocketTransport transport;
     std::string error;
-    if (!transport.Connect(url.host, url.port, &error)) {
+    if (!transport.Connect(url.host, url.port, &error, url.tls)) {
         std::fprintf(stderr, "connect failed: %s\n", error.c_str());
         return 1;
     }
