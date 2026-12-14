@@ -114,6 +114,9 @@
 #include "../widgets/copy_button.h"
 #include "../widgets/toast.h"
 #include "../widgets/voice_orb.h"
+#include "../widgets/prompt_input.h"
+#include "../widgets/chat_message.h"
+#include "../widgets/typing_indicator.h"
 #include "../widgets/volume_hud.h"
 #include "../widgets/waveform_widget.h"
 
@@ -826,6 +829,26 @@ m["EventFeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text"));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["PromptInput"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = std::make_shared<Widgets::PromptInput>();
+    if (HasProp(n, "placeholder")) w->SetPlaceholder(PropS(n, "placeholder"));
+    return std::shared_ptr<Widgets::Widget>(w);
+});
+
+m["ChatMessage"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    Widgets::ChatMessage::Role role = Widgets::ChatMessage::Role::User;
+    const std::string r = PropS(n, "role");
+    if (r == "assistant") role = Widgets::ChatMessage::Role::Assistant;
+    else if (r == "system") role = Widgets::ChatMessage::Role::System;
+    auto w = std::make_shared<Widgets::ChatMessage>(PropS(n, "text"), role);
+    return std::shared_ptr<Widgets::Widget>(w);
+});
+
+m["TypingIndicator"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = std::make_shared<Widgets::TypingIndicator>();
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["PlaybackSpeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::PlaybackSpeed::Create();

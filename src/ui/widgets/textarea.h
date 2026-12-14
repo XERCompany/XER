@@ -23,6 +23,11 @@ public:
     void SetPlaceholder(std::string placeholder);
     void SetReadOnly(bool read_only);
     void SetOnChanged(std::function<void(const std::string&)> callback);
+    // Chat-composer mode: plain Enter fires the submit callback instead of
+    // inserting a newline; Shift+Enter still inserts one. Standard across
+    // prompt-kit/ChatGPT/Slack composers.
+    void SetSubmitOnEnter(bool enabled);
+    void SetOnSubmit(std::function<void(const std::string&)> callback);
     // Codepoint cap on the content; insertions truncate at the budget.
     void SetMaxLength(std::size_t max_length);
     // Character counter bottom-right; automatic once max length is set.
@@ -44,6 +49,8 @@ private:
     double blink_clock_ = 0.0;
     std::size_t max_length_ = 0;
     bool show_count_ = false;
+    bool submit_on_enter_ = false;
+    std::function<void(const std::string&)> on_submit_;
     void InsertText(const std::string& text);
     void InsertBytes(std::string_view bytes);
     void InsertNewline();

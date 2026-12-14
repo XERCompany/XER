@@ -91,6 +91,14 @@ void Textarea::SetOnChanged(std::function<void(const std::string&)> callback) {
     on_changed_ = std::move(callback);
 }
 
+void Textarea::SetSubmitOnEnter(bool enabled) {
+    submit_on_enter_ = enabled;
+}
+
+void Textarea::SetOnSubmit(std::function<void(const std::string&)> callback) {
+    on_submit_ = std::move(callback);
+}
+
 void Textarea::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     const auto bounds = GetBounds();
     const bool hovered = IsHovered();
@@ -231,7 +239,13 @@ bool Textarea::HandleEvent(const Event& event) {
             switch (event.key) {
                 case KeyCode::Backspace: Backspace(); return true;
                 case KeyCode::Delete: DeleteForward(); return true;
-                case KeyCode::Enter: InsertNewline(); return true;
+                case KeyCode::Enter:
+                    if (submit_on_enter_ && !event.is_shift && on_submit_) {
+                        on_submit_(text_);
+                        return true;
+                    }
+                    InsertNewline();
+                    return true;
                 case KeyCode::ArrowLeft: MoveCursorHorizontal(-1); return true;
                 case KeyCode::ArrowRight: MoveCursorHorizontal(1); return true;
                 case KeyCode::ArrowUp: MoveLine(-1); return true;
