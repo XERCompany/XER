@@ -1,0 +1,267 @@
+#include "mve_preprocess.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <deque>
+
+namespace XER::MVE {
+
+GrayImage GaussianBlur(const GrayImage& src, float sigma) {
+    if (sigma <= 0.0f || !src.Valid()) {
+        return src;
+    }
+    const int radius = std::max(1, static_cast<int>(std::ceil(sigma * 3.0f)));
+    std::vector<float> kernel(2 * radius + 1);
+    float ksum = 0.0f;
+    for (int i = -radius; i <= radius; ++i) {
+        const float v = std::exp(-0.5f * (i * i) / (sigma * sigma));
+        kernel[i + radius] = v;
+        ksum += v;
+    }
+    for (float& v : kernel) {
+        v /= ksum;
+    }
+
+    // Horizontal pass into float, then vertical back to u8.
+    FloatImage tmp(src.width, src.height);
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            float acc = 0.0f;
+            for (int k = -radius; k <= radius; ++k) {
+                acc += kernel[k + radius] * src.AtClamped(x + k, y);
+            }
+            tmp.At(x, y) = acc;
+        }
+    }
+    GrayImage out(src.width, src.height);
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            float acc = 0.0f;
+            for (int k = -radius; k <= radius; ++k) {
+                const int yy = std::clamp(y + k, 0, src.height - 1);
+                acc += kernel[k + radius] * tmp.At(x, yy);
+            }
+            out.At(x, y) = static_cast<uint8_t>(std::clamp(acc, 0.0f, 255.0f));
+        }
+    }
+    return out;
+}
+
+void SobelGradients(const GrayImage& src, FloatImage& gx, FloatImage& gy) {
+    gx = FloatImage(src.width, src.height);
+    gy = FloatImage(src.width, src.height);
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            const float tl = src.AtClamped(x - 1, y - 1), tc = src.AtClamped(x, y - 1), tr = src.AtClamped(x + 1, y - 1);
+            const float ml = src.AtClamped(x - 1, y), mr = src.AtClamped(x + 1, y);
+            const float bl = src.AtClamped(x - 1, y + 1), bc = src.AtClamped(x, y + 1), br = src.AtClamped(x + 1, y + 1);
+            gx.At(x, y) = (tr + 2.0f * mr + br) - (tl + 2.0f * ml + bl);
+            gy.At(x, y) = (bl + 2.0f * bc + br) - (tl + 2.0f * tc + tr);
+        }
+    }
+}
+
+GrayImage SobelMagnitude(const GrayImage& src) {
+    FloatImage gx, gy;
+    SobelGradients(src, gx, gy);
+    GrayImage out(src.width, src.height);
+    for (size_t i = 0; i < out.pixels.size(); ++i) {
+        const float mag = std::sqrt(gx.pixels[i] * gx.pixels[i] + gy.pixels[i] * gy.pixels[i]) * 0.25f;
+        out.pixels[i] = static_cast<uint8_t>(std::clamp(mag, 0.0f, 255.0f));
+    }
+    return out;
+}
+
+GrayImage CannyEdges(const GrayImage& src, float low_thresh, float high_thresh) {
+    const GrayImage blurred = GaussianBlur(src, 1.4f);
+    FloatImage gx, gy;
+    SobelGradients(blurred, gx, gy);
+    const int w = src.width;
+    const int h = src.height;
+
+    // Non-maximum suppression: quantize the gradient angle to 4 sectors and
+    // compare against the two neighbors along the gradient direction.
+    std::vector<float> nms(static_cast<size_t>(w) * h, 0.0f);
+    auto mag_at = [&](int x, int y) -> float {
+        if (x < 0 || y < 0 || x >= w || y >= h) {
+            return 0.0f;
+        }
+        const size_t i = static_cast<size_t>(y) * w + x;
+        return std::sqrt(gx.pixels[i] * gx.pixels[i] + gy.pixels[i] * gy.pixels[i]);
+    };
+    for (int y = 1; y < h - 1; ++y) {
+        for (int x = 1; x < w - 1; ++x) {
+            const size_t i = static_cast<size_t>(y) * w + x;
+            const float gxv = gx.pixels[i];
+            const float gyv = gy.pixels[i];
+            const float mag = std::sqrt(gxv * gxv + gyv * gyv);
+            float angle = std::atan2(gyv, gxv) * 57.2957795f;
+            if (angle < 0.0f) {
+                angle += 180.0f;
+            }
+            float n1 = 0.0f;
+            float n2 = 0.0f;
+            if (angle < 22.5f || angle >= 157.5f) {
+                n1 = mag_at(x + 1, y);
+                n2 = mag_at(x - 1, y);
+            } else if (angle < 67.5f) {
+                n1 = mag_at(x + 1, y + 1);
+                n2 = mag_at(x - 1, y - 1);
+            } else if (angle < 112.5f) {
+                n1 = mag_at(x, y + 1);
+                n2 = mag_at(x, y - 1);
+            } else {
+                n1 = mag_at(x - 1, y + 1);
+                n2 = mag_at(x + 1, y - 1);
+            }
+            if (mag >= n1 && mag >= n2) {
+                nms[i] = mag;
+            }
+        }
+    }
+
+    // Hysteresis: strong edges seed a flood fill that picks up weak edges.
+    GrayImage out(w, h);
+    std::deque<std::pair<int, int>> stack;
+    std::vector<uint8_t> state(static_cast<size_t>(w) * h, 0);  // 0 none, 1 weak, 2 strong/accepted
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const size_t i = static_cast<size_t>(y) * w + x;
+            if (nms[i] >= high_thresh) {
+                state[i] = 2;
+                stack.emplace_back(x, y);
+                out.pixels[i] = 255;
+            } else if (nms[i] >= low_thresh) {
+                state[i] = 1;
+            }
+        }
+    }
+    while (!stack.empty()) {
+        const auto [cx, cy] = stack.front();
+        stack.pop_front();
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                const int nx = cx + dx;
+                const int ny = cy + dy;
+                if (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                    continue;
+                }
+                const size_t ni = static_cast<size_t>(ny) * w + nx;
+                if (state[ni] == 1) {
+                    state[ni] = 2;
+                    out.pixels[ni] = 255;
+                    stack.emplace_back(nx, ny);
+                }
+            }
+        }
+    }
+    return out;
+}
+
+int OtsuThreshold(const GrayImage& src) {
+    uint64_t hist[256] = {};
+    for (uint8_t v : src.pixels) {
+        hist[v]++;
+    }
+    const double total = static_cast<double>(src.pixels.size());
+    double sum_all = 0.0;
+    for (int i = 0; i < 256; ++i) {
+        sum_all += i * static_cast<double>(hist[i]);
+    }
+    double sum_bg = 0.0;
+    double weight_bg = 0.0;
+    double best_var = -1.0;
+    int best_t = 127;
+    for (int t = 0; t < 256; ++t) {
+        weight_bg += hist[t];
+        if (weight_bg == 0.0) {
+            continue;
+        }
+        const double weight_fg = total - weight_bg;
+        if (weight_fg == 0.0) {
+            break;
+        }
+        sum_bg += t * static_cast<double>(hist[t]);
+        const double mean_bg = sum_bg / weight_bg;
+        const double mean_fg = (sum_all - sum_bg) / weight_fg;
+        const double diff = mean_bg - mean_fg;
+        const double var_between = weight_bg * weight_fg * diff * diff;
+        if (var_between > best_var) {
+            best_var = var_between;
+            best_t = t;
+        }
+    }
+    return best_t;
+}
+
+GrayImage Binarize(const GrayImage& src, int threshold) {
+    GrayImage out(src.width, src.height);
+    for (size_t i = 0; i < src.pixels.size() && i < out.pixels.size(); ++i) {
+        out.pixels[i] = src.pixels[i] >= threshold ? 255 : 0;
+    }
+    return out;
+}
+
+GrayImage BinarizeOtsu(const GrayImage& src) {
+    return Binarize(src, OtsuThreshold(src));
+}
+
+GrayImage AdaptiveThreshold(const GrayImage& src, int radius, float bias) {
+    IntegralImage integral;
+    integral.Build(src);
+    GrayImage out(src.width, src.height);
+    const int side = 2 * radius + 1;
+    const float area = static_cast<float>(side * side);
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            const uint64_t sum = integral.RectSum(x - radius, y - radius, x + radius + 1, y + radius + 1);
+            const float mean = static_cast<float>(sum) / area;
+            out.At(x, y) = (src.At(x, y) >= mean - bias) ? 255 : 0;
+        }
+    }
+    return out;
+}
+
+static GrayImage Morph3x3(const GrayImage& src, bool dilate) {
+    GrayImage out(src.width, src.height);
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            uint8_t best = dilate ? 0 : 255;
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const uint8_t v = src.AtClamped(x + dx, y + dy);
+                    best = dilate ? std::max(best, v) : std::min(best, v);
+                }
+            }
+            out.At(x, y) = best;
+        }
+    }
+    return out;
+}
+
+GrayImage Dilate(const GrayImage& src, int iterations) {
+    GrayImage out = src;
+    for (int i = 0; i < iterations; ++i) {
+        out = Morph3x3(out, true);
+    }
+    return out;
+}
+
+GrayImage Erode(const GrayImage& src, int iterations) {
+    GrayImage out = src;
+    for (int i = 0; i < iterations; ++i) {
+        out = Morph3x3(out, false);
+    }
+    return out;
+}
+
+GrayImage MorphClose(const GrayImage& src, int iterations) {
+    return Erode(Dilate(src, iterations), iterations);
+}
+
+GrayImage MorphOpen(const GrayImage& src, int iterations) {
+    return Dilate(Erode(src, iterations), iterations);
+}
+
+}  // namespace XER::MVE
