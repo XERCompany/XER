@@ -134,6 +134,13 @@ else()
             ${CMAKE_CURRENT_SOURCE_DIR}/../../src/helper
             ${CMAKE_CURRENT_SOURCE_DIR}/../../src/ui
     )
+    # The static core must carry the same dependency list the YA module
+    # does — media_worker_protocol.o references jsoncpp, the catalog
+    # references sqlite, etc. Without PUBLIC propagation consumers
+    # (XERVideoLoader) miss the transitive archives at link time.
+    # YA_Records is the only YA-only entry; its source is compiled in
+    # directly above.
+    target_link_libraries(XER_VideoEditor_Core PUBLIC ${_ve_core_deps})
     set(_xer_ve_scope PUBLIC)
 endif()
 

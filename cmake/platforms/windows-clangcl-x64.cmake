@@ -59,9 +59,11 @@ set(CMAKE_CXX_FLAGS_INIT "${_xer_sysroot_flags} /EHsc /std:c++20 -fuse-ld=lld /D
 set(CMAKE_C_COMPILER_TARGET   x86_64-pc-windows-msvc)
 set(CMAKE_CXX_COMPILER_TARGET x86_64-pc-windows-msvc)
 
-# Static vs dynamic CRT: default to the DLL runtime (/MD). Release and
-# friends map through CMAKE_MSVC_RUNTIME_LIBRARY.
-set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+# Static CRT (/MT) everywhere: every dep in the xersync MSVC prefix is
+# compiled /MT, and lld-link /failifmismatch rejects mixed objects. The
+# DLL runtime would additionally saddle the binaries with a vcruntime
+# redist dependency the pure-llvm toolchain does not ship.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 # CMake invokes lld-link DIRECTLY for linking (cmake -E vs_link_exe),
 # not through the clang-cl driver — /winsysroot therefore never reaches

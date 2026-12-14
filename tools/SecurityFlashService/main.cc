@@ -17,6 +17,7 @@
 //   SecurityFlashService.exe --help
 
 #include <windows.h>
+#include <shellapi.h>
 #include <wtsapi32.h>
 #include <sddl.h>
 
