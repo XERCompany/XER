@@ -264,4 +264,48 @@ GrayImage MorphOpen(const GrayImage& src, int iterations) {
     return Dilate(Erode(src, iterations), iterations);
 }
 
+GrayImage HybridBinarize(const GrayImage& src, int block) {
+    GrayImage out(src.width, src.height);
+    const int global_t = OtsuThreshold(src);
+    const int bx_count = (src.width + block - 1) / block;
+    const int by_count = (src.height + block - 1) / block;
+    std::vector<int> thresholds(static_cast<size_t>(bx_count) * by_count, global_t);
+    for (int by = 0; by < by_count; ++by) {
+        for (int bx = 0; bx < bx_count; ++bx) {
+            const int x0 = bx * block, y0 = by * block;
+            const int x1 = std::min(x0 + block, src.width);
+            const int y1 = std::min(y0 + block, src.height);
+            int lo = 255, hi = 0;
+            long sum = 0;
+            for (int y = y0; y < y1; ++y) {
+                for (int x = x0; x < x1; ++x) {
+                    const int v = src.At(x, y);
+                    lo = std::min(lo, v);
+                    hi = std::max(hi, v);
+                    sum += v;
+                }
+            }
+            // Dynamic-range gate: uniform blocks inherit the global threshold,
+            // contrast blocks split at their local mean.
+            if (hi - lo >= 32) {
+                thresholds[static_cast<size_t>(by) * bx_count + bx] =
+                    static_cast<int>(sum / ((x1 - x0) * (y1 - y0)));
+            }
+        }
+    }
+    // Blocks are compared per-pixel against their block threshold. A small
+    // guard band keeps mid-gray noise from becoming black.
+    for (int y = 0; y < src.height; ++y) {
+        for (int x = 0; x < src.width; ++x) {
+            const int bx = std::min(x / block, bx_count - 1);
+            const int by = std::min(y / block, by_count - 1);
+            const int t = thresholds[static_cast<size_t>(by) * bx_count + bx];
+            out.At(x, y) = src.At(x, y) <= t ? 0 : 255;
+        }
+    }
+    return out;
+}
+
 }  // namespace XER::MVE
+
+

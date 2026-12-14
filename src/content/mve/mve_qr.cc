@@ -1,4 +1,5 @@
 #include "mve_qr.h"
+#include <cstdio>
 
 #include "mve_homography.h"
 #include "mve_preprocess.h"
@@ -500,7 +501,7 @@ bool MatchFinderRatio(const int runs[5], int& module_out) {
         return false;
     }
     const float module = total / 7.0f;
-    const float max_var = module / 1.5f;
+    const float max_var = module / 2.5f;
     if (std::abs(module - runs[0]) < max_var && std::abs(module - runs[1]) < max_var &&
         std::abs(3.0f * module - runs[2]) < max_var * 1.5f && std::abs(module - runs[3]) < max_var &&
         std::abs(module - runs[4]) < max_var) {
@@ -520,7 +521,7 @@ QrResult DecodeQr(const GrayImage& src) {
     }
 
     // Binarize adaptively; QR detection is robust to moderate blur.
-    GrayImage binary = AdaptiveThreshold(src, std::max(2, std::min(src.width, src.height) / 64), 6.0f);
+    GrayImage binary = HybridBinarize(src);
 
     // Scan rows for finder-pattern candidates using run-length transitions.
     std::vector<FinderCandidate> candidates;
@@ -555,6 +556,7 @@ QrResult DecodeQr(const GrayImage& src) {
                         if (std::abs(c.x - center_x) < module * 2 && std::abs(c.y - y) < module * 2) {
                             c.x = (c.x * c.count + center_x) / (c.count + 1);
                             c.y = (c.y * c.count + y) / (c.count + 1);
+                            c.module_size = (c.module_size * c.count + module) / (c.count + 1);
                             c.count++;
                             merged = true;
                             break;
@@ -593,15 +595,25 @@ QrResult DecodeQr(const GrayImage& src) {
     FinderCandidate tl, tr, bl;
     bool found_triplet = false;
     float best_err = 1e30f;
-    const size_t limit = std::min(candidates.size(), static_cast<size_t>(12));
+    int max_count = 1;
+    for (const auto& c : candidates) {
+        max_count = std::max(max_count, c.count);
+    }
+    std::vector<FinderCandidate> strong;
+    for (const auto& c : candidates) {
+        if (c.count >= std::max(3, max_count / 4)) {
+            strong.push_back(c);
+        }
+    }
+    const size_t limit = std::min(strong.size(), static_cast<size_t>(12));
     for (size_t i = 0; i < limit && !found_triplet; ++i) {
         for (size_t j = 0; j < limit && !found_triplet; ++j) {
             if (j == i) continue;
             for (size_t k = 0; k < limit && !found_triplet; ++k) {
                 if (k == i || k == j) continue;
-                const FinderCandidate& a = candidates[i];
-                const FinderCandidate& b = candidates[j];
-                const FinderCandidate& c = candidates[k];
+                const FinderCandidate& a = strong[i];
+                const FinderCandidate& b = strong[j];
+                const FinderCandidate& c = strong[k];
                 // a is the corner: check that ab and ac are perpendicular-ish
                 // and equidistant.
                 const float abx = b.x - a.x, aby = b.y - a.y;
@@ -621,11 +633,17 @@ QrResult DecodeQr(const GrayImage& src) {
                 }
                 // Determine orientation: b should be clockwise of c around a.
                 const float cross = abx * acy - aby * acx;
-                const float err = ratio_err + std::abs(dot);
+                const float mmean = (a.module_size + b.module_size + c.module_size) / 3.0f;
+                const float mvar = std::max({std::abs(a.module_size - mmean), std::abs(b.module_size - mmean),
+                                             std::abs(c.module_size - mmean)}) / std::max(1.0f, mmean);
+                if (mvar > 0.30f) {
+                    continue;  // inconsistent scales - not the same symbol
+                }
+                const float err = ratio_err + std::abs(dot) + mvar;
                 if (err < best_err) {
                     best_err = err;
                     tl = a;
-                    if (cross < 0) {
+                    if (cross > 0) {
                         tr = b;
                         bl = c;
                     } else {
@@ -668,8 +686,8 @@ QrResult DecodeQr(const GrayImage& src) {
     for (int gy = 0; gy < dimension; ++gy) {
         for (int gx = 0; gx < dimension; ++gx) {
             // Bilinear inverse interpolation of module position.
-            const float u = (gx - 3.5f) / denom;
-            const float v = (gy - 3.5f) / denom;
+            const float u = (gx - 3.0f) / denom;
+            const float v = (gy - 3.0f) / denom;
             const float ix = (1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x +
                              (1 - u) * v * bl.x + u * v * (tr.x + bl.x - tl.x);
             const float iy = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y +
@@ -688,8 +706,8 @@ QrResult DecodeQr(const GrayImage& src) {
     if (result.valid) {
         // Corners of the outer boundary for overlays.
         auto to_image = [&](float gx, float gy, float& ix, float& iy) {
-            const float u = (gx - 3.5f) / denom;
-            const float v = (gy - 3.5f) / denom;
+            const float u = (gx - 3.0f) / denom;
+            const float v = (gy - 3.0f) / denom;
             ix = (1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x +
                  (1 - u) * v * bl.x + u * v * (tr.x + bl.x - tl.x);
             iy = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y +

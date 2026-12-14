@@ -38,4 +38,9 @@ GrayImage Erode(const GrayImage& src, int iterations = 1);
 GrayImage MorphClose(const GrayImage& src, int iterations = 1);
 GrayImage MorphOpen(const GrayImage& src, int iterations = 1);
 
+// Hybrid block binarization (zxing-style): per-block local mean where the
+// block has dynamic range, global Otsu threshold where uniform. Avoids the
+// adaptive-threshold failure mode that erases uniform dark regions.
+GrayImage HybridBinarize(const GrayImage& src, int block = 8);
+
 }  // namespace XER::MVE

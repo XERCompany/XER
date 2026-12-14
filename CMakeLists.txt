@@ -378,6 +378,7 @@ add_subdirectory(src/content/civitaimodels)
 add_subdirectory(src/content/openai)
 add_subdirectory(src/content/device)
 add_subdirectory(src/content/ai)
+add_subdirectory(src/content/mve)
 
 # Engine bridges — thin wrappers over GPU/media SDKs. angle/cuda/cudnn/opencv
 # are availability stubs; skia links the real port when installed.
