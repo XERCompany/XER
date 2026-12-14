@@ -26,6 +26,7 @@ public:
     int32_t BosToken() const { return bos_token_; }
     int32_t EosToken() const { return eos_token_; }
     int32_t VocabSize() const { return static_cast<int32_t>(tokens_.size()); }
+    const std::vector<std::string>& Tokens() const { return tokens_; }
 
 private:
     bool loaded_ = false;

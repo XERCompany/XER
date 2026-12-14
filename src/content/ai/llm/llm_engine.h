@@ -54,6 +54,16 @@ public:
     // Generate continuation tokens for the prompt. Returns the decoded text.
     std::string Generate(const std::string& prompt, const LlmGenerateOptions& options = {});
 
+    // Generation from pre-tokenized input — for callers that splice special
+    // tokens (chat markup) into the stream themselves.
+    std::string GenerateTokens(const std::vector<int32_t>& tokens, const LlmGenerateOptions& options = {});
+
+    // ChatML-wrapped chat completion for instruct models (qwen2/llama3
+    // family): builds <|im_start|>user ... <|im_end|> <|im_start|>assistant
+    // and stops at the model's end-of-turn token. Returns assistant text.
+    std::string Chat(const std::string& user_message, const LlmGenerateOptions& options = {},
+                     const std::string& system_message = "You are a helpful assistant.");
+
 private:
     bool loaded_ = false;
     GgufFile gguf_;

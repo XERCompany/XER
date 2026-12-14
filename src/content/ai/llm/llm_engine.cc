@@ -540,7 +540,11 @@ bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorI
 
 std::string LlmEngine::Generate(const std::string& prompt, const LlmGenerateOptions& options) {
     if (!loaded_) return {};
-    std::vector<int32_t> tokens = tokenizer_.Encode(prompt, true);
+    return GenerateTokens(tokenizer_.Encode(prompt, true), options);
+}
+
+std::string LlmEngine::GenerateTokens(const std::vector<int32_t>& tokens, const LlmGenerateOptions& options) {
+    if (!loaded_) return {};
     std::string output;
 
     uint64_t seed = options.seed ? options.seed : std::random_device{}();
@@ -765,6 +769,42 @@ std::string LlmEngine::Generate(const std::string& prompt, const LlmGenerateOpti
         next_token = sample(logits);
     }
     return output;
+}
+
+std::string LlmEngine::Chat(const std::string& user_message, const LlmGenerateOptions& options,
+                            const std::string& system_message) {
+    if (!loaded_) return {};
+    auto find_token = [&](const std::string& text) -> int32_t {
+        for (size_t i = 0; i < tokenizer_.Tokens().size(); ++i)
+            if (tokenizer_.Tokens()[i] == text) return static_cast<int32_t>(i);
+        return -1;
+    };
+    const int32_t im_start = find_token("<|im_start|>");
+    const int32_t im_end = find_token("<|im_end|>");
+    if (im_start < 0 || im_end < 0) {
+        // No chat markup in vocab — raw completion fallback.
+        return Generate(user_message, options);
+    }
+    // Splice special tokens as ids — Encode() cannot produce them from text.
+    std::vector<int32_t> ids;
+    auto append_text = [&](const std::string& s) {
+        const auto part = tokenizer_.Encode(s, false);
+        ids.insert(ids.end(), part.begin(), part.end());
+    };
+    ids.push_back(im_start);
+    append_text("system\n" + system_message);
+    ids.push_back(im_end);
+    append_text("\n");
+    ids.push_back(im_start);
+    append_text("user\n" + user_message);
+    ids.push_back(im_end);
+    append_text("\n");
+    ids.push_back(im_start);
+    append_text("assistant\n");
+
+    LlmGenerateOptions opts = options;
+    opts.stop_tokens.push_back(im_end);
+    return GenerateTokens(ids, opts);
 }
 
 }  // namespace XER::AI::Llm
