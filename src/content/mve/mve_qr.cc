@@ -1,4 +1,5 @@
 #include "mve_qr.h"
+
 #include <cstdio>
 
 #include "mve_homography.h"
@@ -14,6 +15,7 @@
 // table values are facts from the ISO 18004 specification (Table 9).
 
 namespace XER::MVE {
+QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension);
 
 namespace {
 
@@ -216,7 +218,7 @@ uint32_t ReadFormatBits(const BitMatrix& m) {
 
 }  // namespace
 
-QrResult DecodeQrGrid(const std::vector<uint8_t>& modules, int dimension) {
+QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) {
     QrResult result;
     BitMatrix m;
     m.size = dimension;
@@ -719,6 +721,25 @@ QrResult DecodeQr(const GrayImage& src) {
         to_image(-0.5f, dimension - 0.5f, result.corners[3][0], result.corners[3][1]);
     }
     return result;
+}
+
+
+// Retry with inverted modules: light-on-dark artistic prints scan as
+// inverted symbols. zxing-style fallback — attempt the normal decode first.
+QrResult DecodeQrGrid(const std::vector<uint8_t>& modules, int dimension) {
+    QrResult r = DecodeQrGridNormal(modules, dimension);
+    if (r.valid) {
+        return r;
+    }
+    std::vector<uint8_t> inverted(modules.size());
+    for (size_t i = 0; i < modules.size(); ++i) {
+        inverted[i] = modules[i] ? 0 : 1;
+    }
+    QrResult ri = DecodeQrGridNormal(inverted, dimension);
+    if (ri.valid) {
+        return ri;
+    }
+    return r;  // report the original error
 }
 
 }  // namespace XER::MVE
