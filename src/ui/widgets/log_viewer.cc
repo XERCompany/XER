@@ -234,6 +234,35 @@ void LogViewer::Render(Rendering::Renderer& renderer,
                           base);
     }
 
+    // Edge fades, but only where content genuinely continues — the
+    // craft rule: a fade painted unconditionally is a lie half the
+    // time, claiming rows that don't exist. Faded toward the surface
+    // color in stacked bands.
+    {
+        const float visible_count =
+            (b.height - 2.0f * kPadY) / kLineHeight;
+        const bool more_above =
+            scroll_ + visible_count < static_cast<float>(total) - 0.5f;
+        const bool more_below = scroll_ > 0.5f;
+        for (int band = 0; band < 4; ++band) {
+            const float alpha = 0.5f * static_cast<float>(band + 1) / 4.0f;
+            Theme::Color fade = tokens.surface;
+            fade.a = alpha;
+            if (more_above) {
+                renderer.FillRect(
+                    {b.x, b.y + static_cast<float>(3 - band) * 4.0f, b.width,
+                     4.0f},
+                    fade, 0.0f);
+            }
+            if (more_below) {
+                renderer.FillRect(
+                    {b.x, b.Bottom() - static_cast<float>(band + 1) * 4.0f,
+                     b.width, 4.0f},
+                    fade, 0.0f);
+            }
+        }
+    }
+
     // "N new lines" pill floating at the bottom when follow is paused —
     // the tail-reflex every streaming viewer converged on.
     if (!follow_ && pending_new_ > 0) {
