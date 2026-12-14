@@ -20,6 +20,7 @@ bool FxExciterHarmonic::Initialize(float sample_rate) {
 	}
 	sample_rate_ = sample_rate;
 	UpdateFilter();
+	oversampler_ready_ = oversampler_.Initialize(4, sample_rate);
 	return true;
 }
 
@@ -49,25 +50,31 @@ bool FxExciterHarmonic::ProcessBlock(const float* input, size_t frame_count, flo
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}
+	const bool os = oversampler_ready_;
+	const float drive = drive_;
+	const float blend = even_blend_;
 	for (size_t i = 0; i < frame_count; ++i) {
 		const float sample = input[i];
 
+		// The highpass is linear — it stays at base rate. Only the
+		// harmonic generation is nonlinear, and it is the worst-case
+		// aliaser in the rack: it *creates* even/odd harmonics of an
+		// already-high band, which at base rate mostly land above
+		// Nyquist and fold back inharmonically. Runs at 4x.
 		const float hp = highpass_.ProcessSample(sample);
-
-		// Odd harmonics come from symmetric clipping (tanh). Even
-		// harmonics need asymmetry — half-wave-ish rectification folded
-		// into the blend. The exciter classics mix both families because
-		// even harmonics sound warm while odd ones sound bright/edgy.
-		const float driven = hp * drive_;
-		const float odd = std::tanh(driven);
-		float even = driven + std::abs(driven);  // half-rectified shape
-		even = std::tanh(even * 0.5f);
-		const float shaped = odd * (1.0f - even_blend_) + even * even_blend_;
-
-		// Blend only the *generated* content (shaped minus original band)
-		// back in — the dry band stays unaltered, so the effect adds
-		// harmonics instead of re-EQing what was already there.
-		const float generated = shaped - std::tanh(hp * 1.0f);
+		auto generate = [&](float v) {
+			const float driven = v * drive;
+			const float odd = std::tanh(driven);
+			float even = driven + std::abs(driven);  // half-rectified
+			even = std::tanh(even * 0.5f);
+			const float shaped = odd * (1.0f - blend) + even * blend;
+			// Only the *generated* content (minus the unity-drive pass)
+			// blends back — the dry band stays unaltered.
+			return shaped - std::tanh(v * 1.0f);
+		};
+		const float generated = os
+			? oversampler_.Process(hp, generate)
+			: generate(hp);
 		output[i] = sample + generated * mix_ * 0.5f;
 	}
 	return true;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../dsp_algorithms/dsp_oversampler.h"
 #include <cstddef>
 #include <string>
 
@@ -36,6 +37,8 @@ public:
 	std::string GetReport() const;
 
 private:
+	DSP::Oversampler oversampler_;
+	bool oversampler_ready_ = false;
 	float sample_rate_ = 48000.0f;
 	float hp_hz_ = 4000.0f;
 	float drive_ = 2.0f;
