@@ -221,6 +221,9 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 # toolchain-file INIT flags which only seed fresh build dirs.
 if(MINGW OR WIN32)
     add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A00000A WINVER=0x0A00)
+    # windows.h min/max macros collide with std::min/std::max across
+    # the tree; lean headers shrink every translation unit.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
     # NOTE: UNICODE is intentionally NOT defined globally — large parts
     # of the tree use ANSI sdk types (char buffers into generic APIs).
     # Wide-api call sites fix their macro usage locally instead.

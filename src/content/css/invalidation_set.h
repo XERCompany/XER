@@ -49,10 +49,10 @@ public:
 
     // Builds a set from a parsed selector: right-most compound becomes
     // self-features; left compounds contribute the ancestor key.
-    static InvalidationSet FromSelector(const class Selector& sel,
+    static InvalidationSet FromSelector(const struct Selector& sel,
                                         int* ancestor_key_class_index);
     // Same, but reports the full typed ancestor key.
-    static InvalidationSet FromSelector(const class Selector& sel,
+    static InvalidationSet FromSelector(const struct Selector& sel,
                                         AncestorKey* key);
 
 private:

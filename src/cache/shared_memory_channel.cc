@@ -78,7 +78,7 @@ void WriteRing(SmcSharedLayout* s, SmcRing* r, const void* data,
     }
     std::memcpy(ring + pos, &bytes, 4);
     pos += 4;
-    const uint32_t first = std::min(bytes, cap - pos);
+    const uint32_t first = (std::min)(bytes, cap - pos);
     std::memcpy(ring + pos, data, first);
     if (first < bytes) {
         std::memcpy(ring,
@@ -124,7 +124,7 @@ int64_t ReadRing(SmcSharedLayout* s, SmcRing* r,
     InterlockedAdd64(&r->read_index, 4);
     pos = static_cast<uint32_t>((rd + 4) % cap);
     out->resize(len);
-    const uint32_t first = std::min(len, cap - pos);
+    const uint32_t first = (std::min)(len, cap - pos);
     std::memcpy(out->data(), ring + pos, first);
     if (first < len) {
         std::memcpy(out->data() + first, ring, len - first);
