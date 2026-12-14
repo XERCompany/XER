@@ -625,6 +625,13 @@ bool Canvas::Create(void* parent_hwnd) {
     SetWindowLongPtrW(static_cast<HWND>(hwnd_), GWLP_USERDATA,
                       reinterpret_cast<LONG_PTR>(this));
     impl_->dpi_scale_ = static_cast<float>(GetDpiForWindow(static_cast<HWND>(hwnd_))) / 96.0f;
+    if (!(impl_->dpi_scale_ > 0.0f)) {
+        // GetDpiForWindow can return 0 for a window whose thread has no
+        // valid DPI context yet — zero scale would collapse every later
+        // pixel conversion to nothing. Fall back to the system DPI.
+        impl_->dpi_scale_ = static_cast<float>(GetDpiForSystem()) / 96.0f;
+        if (!(impl_->dpi_scale_ > 0.0f)) impl_->dpi_scale_ = 1.0f;
+    }
     // Pin the canvas to the bottom of the sibling z-order so plugin editor
     // HWNDs and other floating children always render above the graph.
     SetWindowPos(static_cast<HWND>(hwnd_), HWND_BOTTOM, 0, 0, 0, 0,
@@ -675,6 +682,10 @@ void Canvas::SetBounds(float x, float y, float w, float h) {
         return;
     }
     impl_->dpi_scale_ = static_cast<float>(GetDpiForWindow(static_cast<HWND>(hwnd_))) / 96.0f;
+    if (!(impl_->dpi_scale_ > 0.0f)) {
+        impl_->dpi_scale_ = static_cast<float>(GetDpiForSystem()) / 96.0f;
+        if (!(impl_->dpi_scale_ > 0.0f)) impl_->dpi_scale_ = 1.0f;
+    }
     const float s = impl_->dpi_scale_;
     const int px = static_cast<int>(x * s);
     const int py = static_cast<int>(y * s);
