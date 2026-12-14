@@ -414,7 +414,7 @@ add_subdirectory(src/javascript)
 
 # Engine-runtime support files that live at the src/ root: EngineParams,
 # AppCommand, config helpers, Feature/Provider/ResourceGuard. They back the
-# xer engine CLI (src/CMakeLists.txt) and are reused by runtime_safety/xer.
+# xer engine CLI and are reused by runtime_safety/xer.
 # resource_guard.{h,cc} is V8-dependent (v8::Isolate) — it lives with the
 # other V8-gated engine sources in src/javascript/CMakeLists.txt.
 add_library(XER_EngineSupport STATIC
