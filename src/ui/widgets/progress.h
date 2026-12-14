@@ -25,6 +25,7 @@ public:
 
 private:
     float value_;
+    double rib_clock_ = 0.0;  // backwards-ribbing animation phase
     // Displayed value chases value_ on an ease-out tween.
     Motion::Tween shown_;
 };

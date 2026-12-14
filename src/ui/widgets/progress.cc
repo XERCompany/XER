@@ -1,6 +1,7 @@
 #include "progress.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "motion/motion.h"
 #include "rendering/renderer.h"
@@ -37,6 +38,10 @@ void Progress::Tick(double dt_seconds) {
     if (shown_.Active()) {
         Invalidate();
     }
+    rib_clock_ += dt_seconds;
+    if (value_ > 0.0f && value_ < 1.0f) {
+        Invalidate();
+    }
 }
 
 void Progress::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
@@ -46,11 +51,29 @@ void Progress::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
     renderer.FillRect(bounds, tokens.secondary, radius);
     if (shown > 0.0f) {
         // Accent fill reads as "work in progress" in editor dark themes.
-        renderer.FillRect(
-            {bounds.x, bounds.y, bounds.width * shown, bounds.height},
-            IsEnabled() ? tokens.accent : tokens.muted,
-            radius
-        );
+        const Layout::Rect fill{bounds.x, bounds.y,
+                                bounds.width * shown, bounds.height};
+        renderer.FillRect(fill, IsEnabled() ? tokens.accent : tokens.muted,
+                          radius);
+        // Backwards-moving diagonal ribbing inside the fill — Harrison's
+        // CHI'10 result: ribs drifting against the progress direction
+        // measurably shorten perceived duration (~11%) versus a solid
+        // bar, the strongest effect of the tested augmentations.
+        if (IsEnabled() && !Motion::ReducedMotion() && fill.width > 8.0f) {
+            Theme::Color rib{1.0f, 1.0f, 1.0f, 0.10f};
+            const float spacing = bounds.height * 1.6f;
+            const float drift = static_cast<float>(
+                std::fmod(rib_clock_ * spacing * 1.5, spacing));
+            renderer.PushClip(fill);
+            const float lean = bounds.height * 0.6f;  // diagonal slant
+            for (float x = fill.x - spacing; x < fill.x + fill.width + spacing;
+                 x += spacing) {
+                const float rx = x + drift;  // positive drift = backwards
+                renderer.DrawLine({rx, fill.y + fill.height},
+                                  {rx + lean, fill.y}, rib, bounds.height * 0.35f);
+            }
+            renderer.PopClip();
+        }
     }
 }
 
