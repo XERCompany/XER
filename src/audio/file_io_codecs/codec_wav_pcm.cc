@@ -1,5 +1,7 @@
 #include "codec_wav_pcm.h"
 
+#include "audio/audio_core/audio_bit_depth_converter.h"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -68,15 +70,26 @@ bool WavPcmCodec::Encode16(
     std::memcpy(out.data() + 36, "data", 4);
     WriteLe32(out, 40, data_size);
 
-    for (size_t frame = 0; frame < frames; ++frame) {
-        for (int channel = 0; channel < channels; ++channel) {
-            const size_t sample_index = frame * static_cast<size_t>(channels) + static_cast<size_t>(channel);
-            const float clamped = std::clamp(input[sample_index], -1.0f, 1.0f);
-            const int16_t s = static_cast<int16_t>(clamped * 32767.0f);
-            const std::size_t offset = kWavHeaderBytes + sample_index * 2u;
-            out[offset + 0] = static_cast<uint8_t>(s & 0xFF);
-            out[offset + 1] = static_cast<uint8_t>((s >> 8) & 0xFF);
-        }
+    // Quantize through the project bit-depth converter: TPDF dither
+    // decorrelates the quantization error from the signal — without
+    // it, every render carries audible quantization distortion in low
+    // level passages (the error is a deterministic function of the
+    // waveform). Truncation toward zero, which the raw cast did, also
+    // biased the noise floor upward.
+    XER::Audio::Core::AudioBitDepthConverter ditherer;
+    ditherer.SetDitherMode(XER::Audio::Core::DitherMode::TPDF);
+    ditherer.SetChannelStride(channels > 0 ? channels : 1);
+    const size_t total_samples = frames * static_cast<size_t>(channels);
+    std::vector<int16_t> pcm(total_samples);
+    ditherer.ConvertBuffer(input, XER::Audio::Core::AudioBitDepth::FLOAT_32,
+                           pcm.data(), XER::Audio::Core::AudioBitDepth::BITS_16,
+                           total_samples);
+
+    for (size_t sample_index = 0; sample_index < total_samples; ++sample_index) {
+        const int16_t s = pcm[sample_index];
+        const std::size_t offset = kWavHeaderBytes + sample_index * 2u;
+        out[offset + 0] = static_cast<uint8_t>(s & 0xFF);
+        out[offset + 1] = static_cast<uint8_t>((s >> 8) & 0xFF);
     }
     return true;
 }
