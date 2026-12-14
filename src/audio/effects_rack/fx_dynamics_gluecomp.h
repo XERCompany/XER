@@ -44,6 +44,17 @@ public:
 	// Parallel compression: 1 = fully compressed, 0.5 = New York style.
 	void SetMix(float wet);
 
+	// Detector topology. The hardware bus compressor this module
+	// voices is a FEEDBACK design — the detector listens to the gain-
+	// controlled output, which softens the ratio at deep reduction and
+	// is a large part of why the circuit glues rather than squashes.
+	// Feed-forward remains available for precise, predictable control.
+	enum class Topology {
+		FEEDBACK,   // detector reads post-gain output (console behavior)
+		FEEDFORWARD // detector reads the dry input
+	};
+	void SetTopology(Topology topology);
+
 	bool ProcessBlock(const float* input, size_t frame_count, float* output);
 	void Reset();
 
@@ -62,6 +73,8 @@ private:
 	float makeup_db_ = 0.0f;
 	float sidechain_hp_hz_ = 0.0f;
 	float mix_ = 1.0f;
+	Topology topology_ = Topology::FEEDBACK;
+	float feedback_sample_ = 0.0f;
 
 	// Sidechain filter state (detector only, never in the audio path).
 	DSP::BiquadProcessor sc_hp_;

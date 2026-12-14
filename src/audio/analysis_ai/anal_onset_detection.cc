@@ -48,10 +48,33 @@ bool OnsetDetector::DetectOnsets(const float* audio, size_t frame_count, int sam
 		}
 
 		const auto& spectrum = stft_processor_.GetSpectrum();
+		// SuperFlux (Boeck & Widmer 2013) upgrades over plain spectral
+		// flux, both validated on the standard onset benchmarks:
+		//
+		//   1. Logarithmic magnitude compression: energy in music is
+		//      spread over orders of magnitude, and linear flux is
+		//      dominated by the loudest partials — quiet onsets under
+		//      loud sustained material vanish. Log compresses the
+		//      dynamic range so all partials contribute comparably.
+		//   2. Maximum-filtered reference frame: during vibrato or
+		//      glissando the energy of a partial slides across adjacent
+		//      bins, and bin-wise flux fires on the shift even though
+		//      no new note started. Comparing against the per-bin
+		//      maximum over a small frequency neighbourhood (+/-1 bin)
+		//      cancels those tracking artifacts while real onsets —
+		//      broadband energy rises — still register.
 		float flux = 0.0f;
 		for (size_t index = 0; index < previous_spectrum.size(); ++index) {
-			const float magnitude = std::abs(spectrum[index]);
-			const float delta = magnitude - previous_spectrum[index];
+			const float magnitude =
+				std::log1p(1000.0f * std::abs(spectrum[index]));
+			float reference = previous_spectrum[index];
+			if (index > 0) {
+				reference = std::max(reference, previous_spectrum[index - 1]);
+			}
+			if (index + 1 < previous_spectrum.size()) {
+				reference = std::max(reference, previous_spectrum[index + 1]);
+			}
+			const float delta = magnitude - reference;
 			if (delta > 0.0f) {
 				flux += delta;
 			}
@@ -60,9 +83,31 @@ bool OnsetDetector::DetectOnsets(const float* audio, size_t frame_count, int sam
 
 		flux_curve_.push_back(flux);
 		const float threshold = ComputeAdaptiveThreshold(flux_curve_, flux_curve_.size() - 1);
-		if (flux > threshold * 1.5f) {
-			onset_frames_.push_back(offset);
-			onset_strengths_.push_back(flux);
+		// Peak picking with local-maximum constraint and a refractory
+		// window: an onset is the PEAK of the flux lobe, not every frame
+		// that crosses the threshold. Without this, one drum hit
+		// registers as a cluster of duplicate onsets on consecutive
+		// hops. 50ms refractory matches the fastest musically meaningful
+		// onset density (roughly 32nd notes at 150bpm is ~50ms).
+		const size_t n_flux = flux_curve_.size();
+		const size_t refractory_frames =
+			std::max<size_t>(1, static_cast<size_t>(0.05 * sample_rate / hop_size_));
+		bool refractory_clear = true;
+		if (!onset_frames_.empty()) {
+			const size_t last_onset_hop = onset_frames_.back() / hop_size_;
+			refractory_clear = (n_flux - 1) - last_onset_hop >= refractory_frames;
+		}
+		// Local maximum test uses the previous frame once the current
+		// flux is known: the previous frame is a peak if it exceeded
+		// both its predecessor and the current value.
+		if (n_flux >= 2 && refractory_clear) {
+			const float prev_flux = flux_curve_[n_flux - 2];
+			const float prev_threshold =
+				ComputeAdaptiveThreshold(flux_curve_, n_flux - 2);
+			if (prev_flux > prev_threshold * 1.5f && prev_flux >= flux) {
+				onset_frames_.push_back(offset - hop_size_);
+				onset_strengths_.push_back(prev_flux);
+			}
 		}
 	}
 

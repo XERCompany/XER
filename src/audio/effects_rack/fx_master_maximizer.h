@@ -55,6 +55,10 @@ private:
 	float prev_input_ = 0.0f;
 	// Adaptive release statistics.
 	float sustained_gr_time_ = 0.0f;
+	// Peak-hold state: gain floor held until the causal peak exits the
+	// look-ahead ring (moving-minimum behavior over the window).
+	float held_gain_ = 1.0f;
+	int hold_samples_ = 0;
 	float release_scale_ = 1.0f;
 	bool oversample_ready_ = false;
 };

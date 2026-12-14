@@ -88,23 +88,45 @@ bool FxMasterMaximizer::ProcessBlock(const float* input, size_t frame_count, flo
 		                           ? ceiling / future_peak
 		                           : 1.0f;
 
-		// Instant attack when deeper reduction is needed — the look-ahead
-		// window is what makes this click-free, the ramp happens across
-		// the ring length — adaptive release on recovery.
-		if (required < gain_lin_) {
-			gain_lin_ = required;
+		// Peak-hold gain law (the signalsmith limiter design): the gain
+		// must remain at the required minimum until the peak that caused
+		// it has EXITED the look-ahead ring — releasing earlier means the
+		// original peak meets a partially recovered gain at the ring exit
+		// and overshoots into the clipper, which is exactly the distortion
+		// a look-ahead limiter exists to avoid. The hold counter reloads
+		// on every deeper requirement, so dense material holds at the
+		// minimum of the window (a moving minimum over the look-ahead
+		// length) and recovery only begins once the window is clear.
+		if (required < gain_lin_ || (required < held_gain_ && hold_samples_ > 0)) {
+			if (required < held_gain_) {
+				held_gain_ = required;
+				hold_samples_ = static_cast<int>(look_ahead_samples_);
+			}
+			// Attack ramps across a handful of milliseconds rather than
+			// stepping — instant gain steps modulate the waveform even
+			// with look-ahead; a 1-2ms ramp is inaudible and click-free.
+			const float atk_c = std::exp(-1.0f / (1.5f * 0.001f * sample_rate_));
+			gain_lin_ = held_gain_ + (gain_lin_ - held_gain_) * atk_c;
+			if (gain_lin_ - held_gain_ < 1.0e-4f) gain_lin_ = held_gain_;
 			sustained_gr_time_ += dt;
 		} else {
-			// Program-adaptive release scale: sustained reduction slows
-			// the recovery so dense material does not pump; isolated
-			// transients recover at the base rate.
-			release_scale_ = sustained_gr_time_ > 0.05f ? 1.8f : 1.0f;
-			if (required >= 1.0f && sustained_gr_time_ > 0.0f) {
-				sustained_gr_time_ = std::max(0.0f, sustained_gr_time_ - dt * 0.5f);
+			if (hold_samples_ > 0) {
+				--hold_samples_;
+				// Still inside the hold window: stay at the held gain.
+				gain_lin_ = std::min(gain_lin_, held_gain_);
+			} else {
+				held_gain_ = 1.0f;
+				// Program-adaptive release scale: sustained reduction
+				// slows the recovery so dense material does not pump;
+				// isolated transients recover at the base rate.
+				release_scale_ = sustained_gr_time_ > 0.05f ? 1.8f : 1.0f;
+				if (required >= 1.0f && sustained_gr_time_ > 0.0f) {
+					sustained_gr_time_ = std::max(0.0f, sustained_gr_time_ - dt * 0.5f);
+				}
+				const float rel_c = std::exp(-1.0f / (release_ms_ * release_scale_ * 0.001f * sample_rate_));
+				gain_lin_ = 1.0f - (1.0f - gain_lin_) * rel_c;
+				if (gain_lin_ > 0.9999f) gain_lin_ = 1.0f;
 			}
-			const float rel_c = std::exp(-1.0f / (release_ms_ * release_scale_ * 0.001f * sample_rate_));
-			gain_lin_ = 1.0f - (1.0f - gain_lin_) * rel_c;
-			if (gain_lin_ > 0.9999f) gain_lin_ = 1.0f;
 		}
 
 		look_ahead_.push_back(x);
@@ -128,6 +150,8 @@ void FxMasterMaximizer::Reset() {
 	prev_input_ = 0.0f;
 	sustained_gr_time_ = 0.0f;
 	release_scale_ = 1.0f;
+	held_gain_ = 1.0f;
+	hold_samples_ = 0;
 }
 
 std::string FxMasterMaximizer::GetReport() const {

@@ -69,6 +69,9 @@ void FxDynamicsGlueComp::SetSidechainHpHz(float hz) {
 void FxDynamicsGlueComp::SetMix(float wet) {
 	mix_ = std::clamp(wet, 0.0f, 1.0f);
 }
+void FxDynamicsGlueComp::SetTopology(Topology topology) {
+	topology_ = topology;
+}
 
 float FxDynamicsGlueComp::SampleToMs(Attack a) const {
 	switch (a) {
@@ -98,9 +101,19 @@ bool FxDynamicsGlueComp::ProcessBlock(const float* input, size_t frame_count, fl
 		// through one detector state per instance in the typical rack
 		// wiring, matching the console behaviour of a single shared
 		// sidechain.
-		float det = x;
+		// Feedback topology: the detector listens to the previously
+		// computed output sample instead of the input — the one-sample
+		// delay makes the loop computable and is inaudible at detector
+		// timescales. Post-gain listening self-limits the reduction:
+		// as gain drops, so does the detected level, which softens the
+		// effective ratio exactly like the analog feedback path.
+		float det_source = x;
+		if (topology_ == Topology::FEEDBACK) {
+			det_source = feedback_sample_;
+		}
+		float det = det_source;
 		if (sc_hp_enabled_) {
-			det = sc_hp_.ProcessSample(x);
+			det = sc_hp_.ProcessSample(det_source);
 		}
 		const float mag = std::fabs(det);
 		env_fast_ += (mag - env_fast_) * (1.0f - env_c);
@@ -149,6 +162,7 @@ bool FxDynamicsGlueComp::ProcessBlock(const float* input, size_t frame_count, fl
 
 		const float wet = x * gain_lin_ * makeup;
 		output[i] = x * dry + wet * mix_;
+		feedback_sample_ = output[i];
 	}
 	return true;
 }
@@ -161,6 +175,7 @@ void FxDynamicsGlueComp::Reset() {
 	time_in_sec_ = 0.0f;
 	auto_release_ms_ = release_ms_;
 	sc_hp_.Reset();
+	feedback_sample_ = 0.0f;
 }
 
 std::string FxDynamicsGlueComp::GetReport() const {
