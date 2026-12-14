@@ -137,9 +137,31 @@
       "cacheVariables": {
         "BUILD_TESTING": "OFF"
       }
+    },
+    {
+      "name": "windows-clangcl",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/windows-clangcl-x64.cmake",
+        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix-msvc",
+        "XER_FETCH_DEPENDENCIES": "OFF",
+        "XER_FETCH_V8": "OFF",
+        "ENABLE_V8": "OFF",
+        "ENABLE_MEDIA": "ON",
+        "ENABLE_CUDA": "OFF",
+        "ENABLE_CUDNN": "OFF",
+        "XER_BUILD_APP": "ON",
+        "BUILD_TESTING": "OFF"
+      }
     }
   ],
   "buildPresets": [
+    {
+      "name": "windows-clangcl",
+      "configurePreset": "windows-clangcl"
+    },
     {
       "name": "xbuild",
       "configurePreset": "xbuild",

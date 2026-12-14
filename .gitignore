@@ -146,3 +146,8 @@ third_party/.xersync-build/
 # Generated per-dep cmake patches live next to upstream source;
 # regenerate via `xer_sync_dev cmake-gen` / `auto`.
 third_party/*/xer-*.cmake
+
+# clang-cl toolchain payloads (downloaded by the toolchain bootstrap:
+# official llvm-project release binary + xwin MSVC CRT/SDK sysroot)
+/third_party/llvm-project/
+/third_party/winsdk/
