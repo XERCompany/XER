@@ -445,6 +445,7 @@ bool RunAudioModulesSmoke(
 	}
 
 	XER::Audio::FX::ReverbConvolution convolution_reverb;
+	convolution_reverb.Initialize(static_cast<float>(sample_rate));
 	const std::vector<float> convolution_ir = BuildSyntheticImpulseResponse(128u);
 	if (!convolution_reverb.LoadImpulseResponse(convolution_ir.data(), convolution_ir.size())) {
 		if (error_out != nullptr) {

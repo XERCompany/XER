@@ -2177,6 +2177,7 @@ int af_reverb_ir(XER_AudioBuffer* b, const float* p, int32_t n) {
     const float mix = std::clamp(Param(p, n, 2, 0.3f), 0.f, 1.f);
     return PerChannel(b, [&](float* s, int32_t frames, int c) {
         Rack::ReverbConvolution fx;
+        fx.Initialize(static_cast<float>(b->sample_rate));
         const std::vector<float> ir = MakeImpulseResponse(
             b->sample_rate, decay, damp,
             0x9E3779B9u + static_cast<std::uint32_t>(c) * 0x85EBCA6Bu);
