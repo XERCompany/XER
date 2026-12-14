@@ -20,15 +20,13 @@ void DocumentStyle::UpdateActiveStyle() {
 
 void DocumentStyle::UpdateStyleInvalidationIfNeeded() {
     if (!scope_.root() || scope_.Pending().empty()) return;
-    // Push phase: apply each node's pending invalidation sets
-    // (depth-first over the whole tree).
-    std::vector<CSSNode*> stack{scope_.root()};
-    while (!stack.empty()) {
-        CSSNode* n = stack.back();
-        stack.pop_back();
-        StyleInvalidator::Invalidate(*n, scope_.Pending());
-        for (auto& c : n->children) stack.push_back(c.get());
-    }
+    // Push phase: a single depth-first invalidation from the root —
+    // StyleInvalidator picks up each node's pending sets as it
+    // descends (design doc: Invalidate recurses down the tree).
+    // (Was: an outer per-node loop re-invoking Invalidate on every
+    // node, which double-applied sets already propagated from
+    // ancestors.)
+    StyleInvalidator::Invalidate(*scope_.root(), scope_.Pending());
 }
 
 void DocumentStyle::UpdateStyle(
