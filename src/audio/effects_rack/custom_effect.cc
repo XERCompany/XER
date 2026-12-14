@@ -29,14 +29,7 @@ void SetParam(CustomEffectNode* node, const std::string& name, float value) {
 	SetCustomEffectParameterValue(&node->parameters, name, value);
 }
 
-CustomEffectPackage MakePresetPackage(const std::string& label, std::vector<CustomEffectNode> nodes) {
-	CustomEffectPackage package;
-	package.label = label;
-	package.render_config.block_size = 1024u;
-	package.render_config.enable_multicore_render = true;
-	package.nodes = std::move(nodes);
-	return package;
-}
+
 
 }  // namespace
 

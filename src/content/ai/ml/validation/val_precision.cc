@@ -1,6 +1,7 @@
 #include "val_precision.h"
 #include <algorithm>
 #include <set>
+#include "content/ai/ml/validation/val_metric_averaging.h"
 
 namespace XER::ML::Validation {
 
@@ -19,11 +20,11 @@ float ValPrecision::Compute(const std::vector<int>& predictions,
 
 float ValPrecision::MacroAverage(const std::vector<int>& predictions,
                                   const std::vector<int>& ground_truth) {
-    std::set<int> classes(ground_truth.begin(), ground_truth.end());
-    if (classes.empty()) return 0.0f;
-    float sum = 0.0f;
-    for (int c : classes) sum += Compute(predictions, ground_truth, c);
-    return sum / static_cast<float>(classes.size());
+    return XER::AI::ML::Validation::MacroAverageClasses(
+        predictions, ground_truth,
+        [](const std::vector<int>& p, const std::vector<int>& g, int c) {
+            return Compute(p, g, c);
+        });
 }
 
 }  // namespace XER::ML::Validation

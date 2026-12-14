@@ -28,15 +28,8 @@ bool H264Decoder::Initialize(const DemuxerStream& stream,
 }
 
 void H264Decoder::Decode(const DemuxerStream::ReadResult& unit,
-                             DecodeCallback cb) {
-    // Passthrough until the DXVA backend lands — decoded units arrive
-    // from the demuxer already decoded on this platform.
-    DecodedFrame f;
-    f.timestamp = unit.timestamp;
-    f.duration = unit.duration;
-    f.pixels = unit.data;
-    cb(unit.ok ? PipelineStatus::kOk : PipelineStatus::kError,
-       std::move(f));
+                         DecodeCallback cb) {
+    DecodePassthrough(unit, std::move(cb));
 }
 
 bool H264Decoder::CanDecode(CodecId codec) const {

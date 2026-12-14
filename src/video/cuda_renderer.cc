@@ -40,12 +40,7 @@ void CudaRenderer::Shutdown() {
 }
 
 bool CudaRenderer::Render(const Frame& src, RenderTarget& target) {
-    if (!ready_ || !src.IsValid()) return false;
-    Frame* dst = target.GetFrame();
-    if (!dst || !dst->IsValid()) return false;
-
-    if (utils::CopyFramePixels(src, *dst)) return true;
-    return utils::ResizeFrameWithSkia(src, *dst);
+    return utils::RenderCopyOrResize(ready_, src, target);
 }
 
 }  // namespace video

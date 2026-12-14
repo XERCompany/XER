@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace XER::Audio::FX {
@@ -67,6 +68,17 @@ struct CustomEffectPackage {
 	CustomEffectRenderConfig render_config;
 	std::vector<CustomEffectNode> nodes;
 };
+
+// Shared preset-package constructor extracted from identical copies in
+// custom_effect.cc and fx_customs_effect_builder.cc.
+inline CustomEffectPackage MakePresetPackage(const std::string& label, std::vector<CustomEffectNode> nodes) {
+	CustomEffectPackage package;
+	package.label = label;
+	package.render_config.block_size = 1024u;
+	package.render_config.enable_multicore_render = true;
+	package.nodes = std::move(nodes);
+	return package;
+}
 
 struct CustomEffectReport {
 	std::string label;

@@ -3,6 +3,7 @@
  * Copyright (C) 2026 Yoshi A.
  */
 #include "content/network/socket/ssl_client_socket.h"
+#include "content/network/socket/socket_async.h"
 
 #include "content/network/async/async_operation_manager.h"
 #include "content/network/logging/network_logger.h"
@@ -251,23 +252,12 @@ int SslClientSocket::Write(const uint8_t* buf, size_t len, std::string* error) {
 
 void SslClientSocket::ReadAsync(uint8_t* buf, size_t len,
                                Transport::CompletionCallback cb) {
-    Async::AsyncOperationManager::Instance().Enqueue(
-        [this, buf, len, cb = std::move(cb)]() {
-            std::string error;
-            int result = Read(buf, len, &error);
-            cb(result, error);
-        });
+    XER::Network::EnqueueReadAsync(this, buf, len, std::move(cb));
 }
 
 void SslClientSocket::WriteAsync(const uint8_t* buf, size_t len,
                                 Transport::CompletionCallback cb) {
-    std::vector<uint8_t> data(buf, buf + len);
-    Async::AsyncOperationManager::Instance().Enqueue(
-        [this, data = std::move(data), cb = std::move(cb)]() mutable {
-            std::string error;
-            int result = Write(data.data(), data.size(), &error);
-            cb(result, error);
-        });
+    XER::Network::EnqueueWriteAsync(this, buf, len, std::move(cb));
 }
 
 std::string SslClientSocket::GetPeerCertificate() const {

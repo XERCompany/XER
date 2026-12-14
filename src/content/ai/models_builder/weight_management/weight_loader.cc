@@ -1,4 +1,5 @@
 #include "weight_loader.h"
+#include "content/ai/models_builder/weight_management/weight_codec.h"
 
 #include "helper/string_utils.h"
 
@@ -168,17 +169,8 @@ std::vector<WeightTensor> LoadText(std::istream& input) {
 	return tensors;
 }
 
-enum class WeightCodec { None, Zstd, Lz4, Snappy, Brotli };
 
-WeightCodec CodecForPath(const std::string& filepath) {
-	namespace fs = std::filesystem;
-	const std::string ext = XER::Helper::String::ToLowerAscii(fs::path(filepath).extension().string());
-	if (ext == ".zst") return WeightCodec::Zstd;
-	if (ext == ".lz4") return WeightCodec::Lz4;
-	if (ext == ".sz" || ext == ".snappy") return WeightCodec::Snappy;
-	if (ext == ".br") return WeightCodec::Brotli;
-	return WeightCodec::None;
-}
+
 
 bool DecompressPayload(WeightCodec codec, const std::string& input, std::string& output) {
 	switch (codec) {

@@ -1,5 +1,6 @@
 #pragma once
 #include "frame.h"
+#include "render_target.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 #include <string>
 #include <vector>
@@ -23,6 +24,18 @@ bool CopyFramePixels(const Frame& src, Frame& dst);
 
 /// Resize packed BGRA/RGBA frames through the Skia raster bridge.
 bool ResizeFrameWithSkia(const Frame& src, Frame& dst);
+
+/// Shared renderer frame path extracted from identical copies in
+/// angle/cuda/vulkan renderers: copies the frame pixels when layout matches,
+/// otherwise falls back to the Skia resize bridge. |ready| is the owning
+/// renderer's initialized flag.
+inline bool RenderCopyOrResize(bool ready, const Frame& src, RenderTarget& target) {
+    if (!ready || !src.IsValid()) return false;
+    Frame* dst = target.GetFrame();
+    if (!dst || !dst->IsValid()) return false;
+    if (CopyFramePixels(src, *dst)) return true;
+    return ResizeFrameWithSkia(src, *dst);
+}
 
 /// List video codec names available via FFmpeg bridge.
 std::vector<std::string> AvailableVideoCodecs();

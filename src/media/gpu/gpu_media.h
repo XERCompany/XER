@@ -8,6 +8,7 @@
 #pragma once
 
 #include <memory>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -61,5 +62,19 @@ public:
     virtual bool ReadbackMailbox(std::uint64_t mailbox, int width, int height,
                                  std::vector<std::uint8_t>* rgba) = 0;
 };
+
+// Shared passthrough decode used by codec decoders until their DXVA backend
+// lands: decoded units arrive from the demuxer already decoded on this
+// platform. Extracted from identical copies in av1/h264/h265/vp8/vp9 decoder
+// implementations.
+inline void DecodePassthrough(const DemuxerStream::ReadResult& unit,
+                              AcceleratedVideoDecoder::DecodeCallback cb) {
+    DecodedFrame f;
+    f.timestamp = unit.timestamp;
+    f.duration = unit.duration;
+    f.pixels = unit.data;
+    cb(unit.ok ? PipelineStatus::kOk : PipelineStatus::kError,
+       std::move(f));
+}
 
 }  // namespace XER::Media
