@@ -15,6 +15,8 @@ public:
     void SetRange(float minimum, float maximum);
     void SetValue(float value);
     float GetValue() const;
+    float GetMinimum() const { return minimum_; }
+    float GetMaximum() const { return maximum_; }
     // True between left MouseDown on the track/thumb and the matching MouseUp.
     bool IsDragging() const;
     void SetOnValueChanged(std::function<void(float)> callback);
