@@ -59,6 +59,30 @@ std::vector<const Combobox::Option*> Combobox::Filtered() const {
     return out;
 }
 
+bool Combobox::ShouldShowCreate() const {
+    if (!creatable_) return false;
+    // The create row appears when the trimmed search is non-empty and
+    // isn't already one of the options (eBay playbook / shadcn create
+    // row consensus).
+    std::string trimmed = text_;
+    const auto first = trimmed.find_first_not_of(" \t");
+    if (first == std::string::npos) return false;
+    trimmed = trimmed.substr(first);
+    auto lower = [](std::string s) {
+        for (auto& c : s) c = static_cast<char>(std::tolower(c));
+        return s;
+    };
+    const std::string n = lower(trimmed);
+    for (const auto& opt : options_) {
+        if (lower(opt.label) == n || lower(opt.value) == n) return false;
+    }
+    return true;
+}
+
+int Combobox::TotalRows() const {
+    return static_cast<int>(filtered_.size()) + (ShouldShowCreate() ? 1 : 0);
+}
+
 void Combobox::UpdateFilter() {
     filtered_.clear();
     const std::string needle = text_;
@@ -83,6 +107,14 @@ void Combobox::UpdateFilter() {
     }
 }
 
+void Combobox::SetCreatable(bool creatable) {
+    creatable_ = creatable;
+}
+
+void Combobox::SetOnCreate(std::function<void(const std::string&)> cb) {
+    on_create_ = std::move(cb);
+}
+
 void Combobox::CloseDropdown() {
     if (!open_) {
         return;
@@ -98,7 +130,7 @@ void Combobox::CloseDropdown() {
 Layout::Rect Combobox::DropdownRect() const {
     const auto b = field_rect_;
     const int shown =
-        std::min<int>(8, static_cast<int>(filtered_.size()));
+        std::min<int>(8, TotalRows());
     const float h = std::min(kItemHeight * shown + 8.0f, kMaxDropdownHeight);
     return {b.x, b.y + b.height + 4.0f, b.width, h};
 }
@@ -117,13 +149,34 @@ void Combobox::EnsureHighlightVisible() {
         scroll_ = bottom - view_h;
     }
     const float max_scroll =
-        std::max(0.0f, kItemHeight * static_cast<float>(filtered_.size()) -
+        std::max(0.0f, kItemHeight * static_cast<float>(TotalRows()) -
                            view_h);
     scroll_ = std::clamp(scroll_, 0.0f, max_scroll);
 }
 
 void Combobox::SelectIndex(int idx) {
-    if (idx < 0 || idx >= static_cast<int>(filtered_.size())) return;
+    if (idx < 0 || idx >= TotalRows()) return;
+    if (idx == static_cast<int>(filtered_.size())) {
+        // The create row: adopt the typed text as a new value. The host
+        // owns persistence through on_create_; the field takes the value
+        // immediately so the UI never appears to drop the input.
+        std::string created = text_;
+        const auto first = created.find_first_not_of(" \t");
+        const auto last = created.find_last_not_of(" \t");
+        if (first != std::string::npos) {
+            created = created.substr(first, last - first + 1);
+        }
+        value_ = created;
+        text_ = created;
+        open_ = false;
+        if (on_create_) on_create_(created);
+        if (on_change_) on_change_(value_);
+        Option opt{created, created};
+        if (on_select_) on_select_(opt);
+        RequestLayout();
+        Invalidate();
+        return;
+    }
     const auto& opt = options_[filtered_[idx]];
     text_ = opt.label;
     value_ = opt.value.empty() ? opt.label : opt.value;
@@ -220,7 +273,7 @@ void Combobox::Render(Rendering::Renderer& renderer,
     renderer.FillRect(d, panel_bg, tokens.radius_medium);
     renderer.StrokeRect(d, tokens.border, 1.0f, tokens.radius_medium);
 
-    if (filtered_.empty()) {
+    if (filtered_.empty() && !ShouldShowCreate()) {
         const Rendering::TextStyle empty_style{tokens.muted,
                                                tokens.font_small, 400};
         const auto empty_tr = Layout::Rect{d.x + 12.0f, d.y + 4.0f,
@@ -266,6 +319,43 @@ void Combobox::Render(Rendering::Renderer& renderer,
                         text_h + 1.0f};
         renderer.DrawText(opt.label, ir, is);
     }
+
+    // The create row — one past the filtered list, separated by a
+    // hairline, with a plus glyph: 'Create "typed text"'.
+    if (ShouldShowCreate()) {
+        const int ci = static_cast<int>(filtered_.size());
+        const float iy = d.y + 4.0f + kItemHeight * static_cast<float>(ci) -
+                         scroll_;
+        if (iy + kItemHeight >= d.y && iy <= d.y + d.height) {
+            renderer.DrawLine({d.x + 6.0f, iy}, {d.x + d.width - 6.0f, iy},
+                              tokens.border, 1.0f);
+            const bool hi = ci == highlight_;
+            const Layout::Rect row{d.x + 2.0f, iy, d.width - 4.0f,
+                                   kItemHeight};
+            if (hi) {
+                renderer.FillRect(row, tokens.hover, tokens.radius_small);
+            }
+            const float gx = row.x + 8.0f;
+            const float gy = iy + kItemHeight * 0.5f;
+            renderer.DrawLine({gx - 3.5f, gy}, {gx + 3.5f, gy},
+                              tokens.accent, 1.6f);
+            renderer.DrawLine({gx, gy - 3.5f}, {gx, gy + 3.5f},
+                              tokens.accent, 1.6f);
+            const Rendering::TextStyle cs{tokens.foreground,
+                                          tokens.font_small, 400};
+            std::string trimmed = text_;
+            const auto first = trimmed.find_first_not_of(" \t");
+            if (first != std::string::npos) {
+                trimmed = trimmed.substr(first);
+            }
+            const std::string label = "Create \u201c" + trimmed + "\u201d";
+            renderer.DrawText(label,
+                              Layout::Rect{row.x + 22.0f, iy + 4.0f,
+                                           row.width - 30.0f,
+                                           kItemHeight - 6.0f},
+                              cs);
+        }
+    }
     renderer.PopClip();
 }
 
@@ -298,7 +388,7 @@ bool Combobox::HandleEvent(const Event& event) {
                 p.y >= d.y && p.y < d.y + d.height) {
                 const int idx = static_cast<int>(
                     std::floor((p.y - d.y - 4.0f + scroll_) / kItemHeight));
-                if (idx >= 0 && idx < static_cast<int>(filtered_.size())) {
+                if (idx >= 0 && idx < TotalRows()) {
                     SelectIndex(idx);
                     return true;
                 }
@@ -313,7 +403,7 @@ bool Combobox::HandleEvent(const Event& event) {
                 p.y >= d.y && p.y < d.y + d.height) {
                 const int idx = static_cast<int>(
                     std::floor((p.y - d.y - 4.0f + scroll_) / kItemHeight));
-                if (idx >= 0 && idx < static_cast<int>(filtered_.size()) &&
+                if (idx >= 0 && idx < TotalRows() &&
                     idx != highlight_) {
                     highlight_ = idx;
                     Invalidate();
@@ -327,7 +417,7 @@ bool Combobox::HandleEvent(const Event& event) {
             const auto d = DropdownRect();
             const float view_h = std::max(0.0f, d.height - 8.0f);
             const float max_scroll = std::max(
-                0.0f, kItemHeight * static_cast<float>(filtered_.size()) -
+                0.0f, kItemHeight * static_cast<float>(TotalRows()) -
                           view_h);
             if (max_scroll <= 0.0f) return false;
             // One notch scrolls three rows.
@@ -368,20 +458,15 @@ bool Combobox::HandleEvent(const Event& event) {
             }
             switch (event.key) {
                 case KeyCode::ArrowDown:
-                    if (!filtered_.empty()) {
-                        highlight_ =
-                            (highlight_ + 1) %
-                            static_cast<int>(filtered_.size());
+                    if (TotalRows() > 0) {
+                        highlight_ = (highlight_ + 1) % TotalRows();
                         EnsureHighlightVisible();
                         Invalidate();
                     }
                     return true;
                 case KeyCode::ArrowUp:
-                    if (!filtered_.empty()) {
-                        highlight_ =
-                            (highlight_ - 1 +
-                             static_cast<int>(filtered_.size())) %
-                            static_cast<int>(filtered_.size());
+                    if (TotalRows() > 0) {
+                        highlight_ = (highlight_ - 1 + TotalRows()) % TotalRows();
                         EnsureHighlightVisible();
                         Invalidate();
                     }
