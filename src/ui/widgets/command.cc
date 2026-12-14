@@ -55,18 +55,94 @@ void Command::SetOnOpenChange(std::function<void(bool)> cb) {
     on_open_change_ = std::move(cb);
 }
 
-std::vector<int> Command::Filtered() const {
-    std::vector<int> out;
+namespace {
+// Fuzzy subsequence score — the command-palette matching research
+// consensus: substring matches are the strongest signal, but users
+// type abbreviations under pressure ("stpr" for "Set priority"), so
+// subsequence matching must forgive gaps. Scoring rewards: exact
+// substring (strongly), word-start matches (camelCase/space/punct
+// boundaries), consecutive runs; penalizes gaps and leading junk.
+// Returns a negative score when the query is not a subsequence.
+int FuzzyScore(const std::string& pattern, const std::string& text) {
+    if (pattern.empty()) return 0;
     auto lower = [](std::string s) {
         for (auto& c : s) c = static_cast<char>(std::tolower(c));
         return s;
     };
-    const std::string q = lower(query_);
+    const std::string p = lower(pattern);
+    const std::string t = lower(text);
+    // Exact substring — dominant signal, position-weighted.
+    const size_t sub = t.find(p);
+    if (sub != std::string::npos) {
+        return 1000 - static_cast<int>(sub) * 4 -
+               static_cast<int>(t.size() - p.size());
+    }
+    int score = 0;
+    size_t ti = 0;
+    int consecutive = 0;
+    bool first = true;
+    for (const char pc : p) {
+        size_t found = std::string::npos;
+        for (size_t k = ti; k < t.size(); ++k) {
+            if (t[k] == pc) { found = k; break; }
+        }
+        if (found == std::string::npos) return -1;
+        // Word-boundary bonus: after space/punct or a camelCase hump.
+        const bool boundary = found == 0 ||
+            text[found - 1] == ' ' || text[found - 1] == '_' ||
+            text[found - 1] == '-' || text[found - 1] == '/' ||
+            (std::islower(static_cast<unsigned char>(text[found - 1])) &&
+             std::isupper(static_cast<unsigned char>(text[found])));
+        score += boundary ? 24 : 4;
+        consecutive = (found == ti && !first) ? consecutive + 1 : 1;
+        score += consecutive * 6;
+        score -= static_cast<int>(found - ti);  // gap penalty
+        ti = found + 1;
+        first = false;
+    }
+    score -= static_cast<int>(t.size() - p.size());
+    return score;
+}
+} // namespace
+
+std::vector<int> Command::Filtered() const {
+    if (query_.empty()) {
+        // Empty query: MRU-first ordering — the research consensus is
+        // recents answer the most common query without typing. Items
+        // never reordered otherwise: spatial memory depends on the
+        // stable input order within the non-recent tail.
+        std::vector<int> out;
+        std::vector<bool> mru(items_.size(), false);
+        for (const size_t idx : recent_) {
+            if (idx < items_.size() && items_[idx].enabled && !mru[idx]) {
+                mru[idx] = true;
+                out.push_back(static_cast<int>(idx));
+            }
+        }
+        for (size_t i = 0; i < items_.size(); ++i) {
+            if (items_[i].enabled && !mru[i]) {
+                out.push_back(static_cast<int>(i));
+            }
+        }
+        return out;
+    }
+    struct Scored { int index; int score; };
+    std::vector<Scored> scored;
     for (size_t i = 0; i < items_.size(); ++i) {
         if (!items_[i].enabled) continue;
-        if (q.empty() || lower(items_[i].label).find(q) != std::string::npos)
-            out.push_back(static_cast<int>(i));
+        const int s = FuzzyScore(query_, items_[i].label);
+        if (s >= 0) scored.push_back({static_cast<int>(i), s});
     }
+    // Stable sort: ties keep input order — groups must never reorder
+    // between keystrokes (spatial memory is what makes the list
+    // mouse-free usable).
+    std::stable_sort(scored.begin(), scored.end(),
+                     [](const Scored& a, const Scored& b) {
+                         return a.score > b.score;
+                     });
+    std::vector<int> out;
+    out.reserve(scored.size());
+    for (const auto& s : scored) out.push_back(s.index);
     return out;
 }
 
@@ -74,7 +150,12 @@ void Command::Execute(int filtered_idx) {
     const auto f = Filtered();
     if (filtered_idx < 0 || filtered_idx >= static_cast<int>(f.size()))
         return;
-    auto action = items_[f[filtered_idx]].action;
+    const size_t item_idx = static_cast<size_t>(f[filtered_idx]);
+    auto action = items_[item_idx].action;
+    recent_.erase(std::remove(recent_.begin(), recent_.end(), item_idx),
+                  recent_.end());
+    recent_.insert(recent_.begin(), item_idx);
+    if (recent_.size() > 8) recent_.pop_back();
     Close();
     if (action) action();
 }

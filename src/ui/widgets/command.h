@@ -56,6 +56,7 @@ private:
     std::string placeholder_;
     bool open_ = false;
     int highlight_ = 0;
+    std::vector<size_t> recent_;  // MRU executed item indices
     float scroll_ = 0.0f;
     Motion::Tween open_t_;
     std::function<void(bool)> on_open_change_;
