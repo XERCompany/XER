@@ -69,6 +69,13 @@ public:
     // from a receiver STATUS payload; empty when absent.
     static std::string TransportIdFromStatus(const std::string& json);
 
+    // Typed media control (media namespace verbs, Cast docs). |position|
+    // is seconds for SEEK. These build the JSON payload — send it
+    // through the route or straight through the channel.
+    static std::string BuildSeekCommand(double position_seconds,
+                                        int request_id,
+                                        long media_session_id);
+
 private:
     CastChannelIO io_;
     std::uint64_t next_id_ = 1;

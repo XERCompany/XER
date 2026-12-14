@@ -68,10 +68,31 @@ bool MediaFileStreamer::StreamFile(const std::string& file_path,
     // Timestamp epoch normalization: mp4 edit lists often produce
     // negative initial dts, and RTMP timestamps are unsigned ms since
     // stream start — the first packet's dts becomes the zero point.
+    // Across loops the timeline continues: loop_epoch advances by the
+    // file duration each restart so timestamps never go backwards.
     std::int64_t epoch_ms = 0;
     bool epoch_set = false;
+    std::int64_t loop_epoch = 0;
+    int loops_done = 0;
     CodedPacket packet;
-    while (source.ReadNext(&packet, error)) {
+    while (true) {
+        if (!source.ReadNext(&packet, error)) {
+            if (error && !error->empty()) return false;
+            // EOF: loop when configured.
+            if (options_.loop_count == 0 ||
+                (options_.loop_count > 0 && loops_done >= options_.loop_count))
+                break;
+            if (!source.Open(file_path, error)) return false;
+            ++loops_done;
+            loop_epoch += static_cast<std::int64_t>(
+                source.config().duration_seconds * 1000.0) + 100;
+            epoch_set = false;
+            continue;
+        }
+        if (!epoch_set) {
+            epoch_ms = packet.dts_ms - loop_epoch;
+            epoch_set = true;
+        }
         if (packet.type == CodedPacket::Type::kOther) continue;
         if (!epoch_set) {
             epoch_ms = packet.dts_ms;

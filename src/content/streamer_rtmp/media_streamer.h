@@ -39,6 +39,9 @@ public:
         // Pace output to the file's timestamps (like ffmpeg -re); when
         // false the file is pushed as fast as the socket drains.
         bool realtime = true;
+        // Restart the source at EOF for continuous broadcast
+        // (0 = play once, N = N extra loops, -1 = forever).
+        int loop_count = 0;
         // Sleep hook for pacing — injectable for tests.
         std::function<void(int ms)> sleep_ms;
     };
@@ -50,7 +53,10 @@ public:
 
     // Streams |file_path| to the publish endpoint the transport already
     // connected to (ConnectPublish is run here). Returns false on any
-    // failure with |error| set. Blocks until EOF.
+    // failure with |error| set. Blocks until EOF (or forever when
+    // loop_count is -1 — cancel via the transport).
+    // Timestamps keep increasing across loops: RTMP has no "rewind"
+    // signal, so each loop continues the timeline where the file ended.
     bool StreamFile(const std::string& file_path, const RtmpUrl& url,
                     RtmpTransport* transport, std::string* error);
 

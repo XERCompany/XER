@@ -136,6 +136,15 @@ std::string CastMediaProvider::BuildMediaCommand(const char* type,
            ",\"requestId\":" + std::to_string(request_id) + "}";
 }
 
+std::string CastMediaProvider::BuildSeekCommand(double position_seconds,
+                                                int request_id,
+                                                long media_session_id) {
+    return "{\"type\":\"SEEK\",\"currentTime\":" +
+           std::to_string(position_seconds) +
+           ",\"mediaSessionId\":" + std::to_string(media_session_id) +
+           ",\"requestId\":" + std::to_string(request_id) + "}";
+}
+
 std::string CastMediaProvider::TransportIdFromStatus(
     const std::string& json) {
     return JsonStringValue(json, "transportId");
