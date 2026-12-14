@@ -35,6 +35,7 @@
 #include "../widgets/transfer_list.h"
 #include "../widgets/wheel_picker.h"
 #include "../widgets/synced_transcript.h"
+#include "../widgets/segmented_meter.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -679,6 +680,34 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["SegmentedMeter"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::SegmentedMeter::Create();
+    // segments="label:value,label:value,..." — colors auto-assign.
+    if (HasProp(n, "segments")) {
+        std::vector<Widgets::SegmentedMeter::Segment> segs;
+        std::string cur;
+        auto flush = [&](const std::string& spec) {
+            const auto colon = spec.find(':');
+            if (colon == std::string::npos) return;
+            Widgets::SegmentedMeter::Segment s;
+            s.label = spec.substr(0, colon);
+            try { s.value = std::stof(spec.substr(colon + 1)); }
+            catch (...) { return; }
+            segs.push_back(std::move(s));
+        };
+        for (char c : PropS(n, "segments", ctx)) {
+            if (c == ',') { flush(cur); cur.clear(); }
+            else cur += c;
+        }
+        flush(cur);
+        if (!segs.empty()) w->SetSegments(std::move(segs));
+    }
+    if (HasProp(n, "total")) w->SetTotal(PropF(n, "total", 0.0f, ctx));
+    if (HasProp(n, "unit")) w->SetUnit(PropS(n, "unit", ctx));
+    if (HasProp(n, "legend")) w->SetShowLegend(PropI(n, "legend", 1, ctx) != 0);
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["SyncedTranscript"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::SyncedTranscript::Create();
