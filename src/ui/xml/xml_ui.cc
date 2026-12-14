@@ -650,6 +650,15 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["PianoRoll"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::PianoRoll::Create();
+            if (HasProp(n, "beats")) w->SetBeatCount(PropF(n, "beats", 16.0f, ctx));
+            if (HasProp(n, "low") || HasProp(n, "high"))
+                w->SetPitchRange(PropI(n, "low", 21, ctx), PropI(n, "high", 108, ctx));
+            if (HasProp(n, "snap")) w->SetSnapDivision(PropI(n, "snap", 4, ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["PianoKeyboard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto k = Widgets::PianoKeyboard::Create();
             if (HasProp(n, "low") || HasProp(n, "high")) {
