@@ -10,6 +10,8 @@
 #include "helper/string_utils.h"
 #include "theme/theme_loader.h"
 
+#include <shellapi.h>
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
