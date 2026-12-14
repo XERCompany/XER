@@ -90,11 +90,6 @@ bool SslClientSocket::Connect(const std::string& host,
         }
     }
 
-    // Set verify mode
-    if (skip_verify_) {
-        ssl_ctx.SetVerifyMode(SSL_VERIFY_NONE);
-    }
-
     // TCP connection
     if (!TcpConnect(host, port, error)) {
         Logging::NetworkLogger::Instance().LogConnectionFailure(host, port, *error);
@@ -123,6 +118,14 @@ bool SslClientSocket::Connect(const std::string& host,
     } else {
         SSL_set_tlsext_host_name(ssl_.get(), host.c_str());
     }
+
+    // Verify mode is per-connection: the SslContext is a process-wide
+    // singleton, so mutating it here (as the old code did with
+    // SetVerifyMode(SSL_VERIFY_NONE)) would silently weaken TLS for every
+    // later connection in the process.
+    SSL_set_verify(ssl_.get(),
+                   skip_verify_ ? SSL_VERIFY_NONE : SSL_VERIFY_PEER,
+                   nullptr);
 
     if (!skip_verify_ && SSL_set1_host(ssl_.get(), host.c_str()) != 1) {
         if (error) *error = Ssl::GetLastSslError();
