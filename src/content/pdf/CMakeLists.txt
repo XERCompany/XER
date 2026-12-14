@@ -23,6 +23,7 @@ add_library(XER_ContentPdf STATIC
     pdf_content.cc
     pdf_edit.cc
     pdf_render.cc
+    pdf_writer.cc
 )
 
 target_include_directories(XER_ContentPdf
@@ -31,10 +32,15 @@ target_include_directories(XER_ContentPdf
         ${CMAKE_CURRENT_SOURCE_DIR}/../..
 )
 
+find_package(ZLIB QUIET)
+
 target_link_libraries(XER_ContentPdf
     PUBLIC
         unofficial::libmupdf::libmupdf
 )
+if(TARGET ZLIB::ZLIB)
+    target_link_libraries(XER_ContentPdf PUBLIC ZLIB::ZLIB)
+endif()
 
 target_compile_features(XER_ContentPdf PUBLIC cxx_std_23)
 
