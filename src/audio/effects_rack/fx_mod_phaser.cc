@@ -64,7 +64,6 @@ bool ModPhaser::ProcessBlock(const float* input, size_t frame_count, float* outp
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	const float phase_inc = 2.0f * kPi * rate_hz_ / sample_rate_;
     size_t i = 0;
 #if defined(__AVX2__)

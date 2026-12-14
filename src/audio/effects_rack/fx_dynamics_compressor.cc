@@ -37,29 +37,24 @@ DynamicsCompressor::DynamicsCompressor()
 DynamicsCompressor::~DynamicsCompressor() = default;
 
 void DynamicsCompressor::SetSampleRate(float sample_rate) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	if (sample_rate > 0.0f) {
 		sample_rate_ = sample_rate;
 	}
 }
 
 void DynamicsCompressor::SetThresholdDb(float threshold_db) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	threshold_db_ = threshold_db;
 }
 
 void DynamicsCompressor::SetRatio(float ratio) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	ratio_ = std::max(1.0f, ratio);
 }
 
 void DynamicsCompressor::SetAttackMs(float attack_ms) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	attack_ms_ = std::max(0.1f, attack_ms);
 }
 
 void DynamicsCompressor::SetReleaseMs(float release_ms) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	release_ms_ = std::max(1.0f, release_ms);
 }
 
@@ -77,7 +72,6 @@ bool DynamicsCompressor::ProcessBlock(const float* input, size_t frame_count, fl
 		return false;
 	}
 
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 
 	// Peak envelope with program-dependent release, then a smoothed gain
 	// computer: attack/release are real time constants, so the compressor

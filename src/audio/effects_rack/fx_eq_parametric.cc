@@ -33,7 +33,6 @@ bool ParametricEQ::Initialize(float sample_rate, size_t band_count) {
 		return false;
 	}
 
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	sample_rate_ = sample_rate;
 	bands_.assign(band_count, ParametricBand{1000.0f, 1.0f, 0.0f, true});
 	filters_.assign(band_count, XER::Audio::DSP::BiquadProcessor());
@@ -45,7 +44,6 @@ bool ParametricEQ::Initialize(float sample_rate, size_t band_count) {
 }
 
 bool ParametricEQ::SetBand(size_t index, const ParametricBand& band) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	if (index >= bands_.size()) {
 		return false;
 	}
@@ -67,7 +65,6 @@ bool ParametricEQ::ProcessBlock(const float* input, size_t frame_count, float* o
 		return false;
 	}
 
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	std::vector<float> band_gains(bands_.size(), 0.0f);
 	for (size_t band = 0; band < bands_.size(); ++band) {
 		if (bands_[band].enabled) {

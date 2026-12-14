@@ -26,17 +26,14 @@ DynamicsExpander::DynamicsExpander()
 DynamicsExpander::~DynamicsExpander() = default;
 
 void DynamicsExpander::SetThresholdDb(float threshold_db) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	threshold_db_ = threshold_db;
 }
 
 void DynamicsExpander::SetRatio(float ratio) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	ratio_ = std::max(1.0f, ratio);
 }
 
 void DynamicsExpander::SetRangeDb(float range_db) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	range_db_ = std::max(0.0f, range_db);
 }
 
@@ -46,18 +43,36 @@ bool DynamicsExpander::ProcessBlock(const float* input, size_t frame_count, floa
 		return false;
 	}
 
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
+	// Envelope follower for detection — per-sample instantaneous level
+	// would modulate the gain inside every cycle of a low frequency,
+	// which is audible as severe distortion, not expansion.
+	const float env_atk = 1.0f - std::exp(-1.0f / (0.005f * 48000.0f));
+	const float env_rel = 1.0f - std::exp(-1.0f / (0.080f * 48000.0f));
+	// Gain smoothing: expansion opens fast (~10ms) and closes slowly
+	// (~150ms) — the slow close keeps the noise floor fade inaudible,
+	// the fast open passes transients unattenuated.
+	const float gain_up = 1.0f - std::exp(-1.0f / (0.010f * 48000.0f));
+	const float gain_down = 1.0f - std::exp(-1.0f / (0.150f * 48000.0f));
+
 	for (size_t i = 0; i < frame_count; ++i) {
 		const float in = input[i];
-		const float level_db = LinearToDb(std::abs(in));
+		const float mag = std::abs(in);
+		env_ += (mag - env_) * (mag > env_ ? env_atk : env_rel);
+		const float level_db = LinearToDb(env_);
 
-		float gain_db = 0.0f;
+		float target_db = 0.0f;
 		if (level_db < threshold_db_) {
 			const float below = threshold_db_ - level_db;
-			gain_db = -std::min(range_db_, below * (ratio_ - 1.0f));
+			target_db = -std::min(range_db_, below * (ratio_ - 1.0f));
 		}
 
-		output[i] = in * DbToLinear(gain_db);
+		// Smooth the gain in the log domain — gain changes are then
+		// constant-rate in dB, which is what the ear expects of a
+		// level-dependent gain element.
+		const float coeff = target_db < gain_db_ ? gain_down : gain_up;
+		gain_db_ += (target_db - gain_db_) * coeff;
+		if (std::fabs(target_db - gain_db_) < 0.01f) gain_db_ = target_db;
+		output[i] = in * DbToLinear(gain_db_);
 	}
 	return true;
 }

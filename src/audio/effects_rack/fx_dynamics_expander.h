@@ -24,6 +24,9 @@ private:
 	float threshold_db_;
 	float ratio_;
 	float range_db_;
+	// Envelope follower + log-domain gain smoothing state.
+	float env_ = 0.0f;
+	float gain_db_ = 0.0f;
 };
 
 }  // namespace XER::Audio::FX

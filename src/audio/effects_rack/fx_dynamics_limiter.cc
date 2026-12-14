@@ -22,12 +22,10 @@ DynamicsLimiter::DynamicsLimiter()
 DynamicsLimiter::~DynamicsLimiter() = default;
 
 void DynamicsLimiter::SetCeilingDb(float ceiling_db) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	ceiling_db_ = ceiling_db;
 }
 
 void DynamicsLimiter::SetRelease(float release) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	release_ = std::max(0.00001f, release);
 }
 
@@ -37,7 +35,6 @@ bool DynamicsLimiter::ProcessBlock(const float* input, size_t frame_count, float
 		return false;
 	}
 
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	const float ceiling_linear = DbToLinear(ceiling_db_);
 
 	// Fast ~1 ms attack on gain reduction, release-driven recovery —
