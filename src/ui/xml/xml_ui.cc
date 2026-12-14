@@ -650,6 +650,15 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["RangeGauge"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::RangeGauge::Create();
+            w->SetRange(PropF(n, "min", 0.0f, ctx), PropF(n, "max", 1.0f, ctx));
+            if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
+            if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption", ctx));
+            if (HasProp(n, "unit")) w->SetUnit(PropS(n, "unit", ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["Stepper"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::Stepper::Create();
             if (HasProp(n, "steps")) {
