@@ -650,6 +650,10 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["BarList"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(Widgets::BarList::Create());
+        });
+
         m["RangeGauge"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::RangeGauge::Create();
             w->SetRange(PropF(n, "min", 0.0f, ctx), PropF(n, "max", 1.0f, ctx));
