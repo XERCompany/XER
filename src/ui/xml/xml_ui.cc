@@ -85,6 +85,7 @@
 #include "../widgets/sheet.h"
 #include "../widgets/sidebar.h"
 #include "../widgets/skeleton.h"
+#include "../widgets/sortable_list.h"
 #include "../widgets/slider.h"
 #include "../widgets/spinner.h"
 #include "../widgets/switch.h"
@@ -630,6 +631,24 @@ m["DiffViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
         });
 
         // -- feedback / misc -------------------------------------------------------
+m["SortableList"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::SortableList::Create();
+    if (HasProp(n, "items")) {
+        const std::string spec = PropS(n, "items", ctx);
+        std::vector<std::string> items;
+        size_t pos = 0;
+        while (pos <= spec.size()) {
+            const size_t end = spec.find('|', pos);
+            items.push_back(spec.substr(
+                pos, end == std::string::npos ? std::string::npos : end - pos));
+            if (end == std::string::npos) break;
+            pos = end + 1;
+        }
+        w->SetItems(std::move(items));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
+
         m["Spinner"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(
                 std::make_shared<Widgets::Spinner>());
