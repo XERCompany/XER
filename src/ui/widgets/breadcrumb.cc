@@ -4,6 +4,7 @@
 #include <utility>
 
 #include "rendering/renderer.h"
+#include "widgets/text_truncation.h"
 #include "theme/tokens.h"
 
 namespace XER::UI::Widgets {
@@ -41,10 +42,30 @@ void Breadcrumb::Render(Rendering::Renderer& renderer, const Theme::Tokens& toke
     const float cy = bounds.y + bounds.height * 0.5f;
     painted_item_rects_.clear();
     painted_item_rects_.reserve(items_.size());
+    // Budget per item: when the trail overflows the width, middle-
+    // truncate each label rather than clipping the tail — the Apple
+    // HIG rule, since the end of a path segment is the unique part.
+    float natural = 0.0f;
+    for (const auto& item : items_) {
+        const bool last = &item == &items_.back();
+        natural += renderer.MeasureText(
+            item, last ? active_style : muted_style).width;
+    }
+    natural += static_cast<float>(items_.size() - 1) * 30.0f;  // separators
+    const float overflow = natural - bounds.width;
+    const float budget = items_.empty()
+        ? bounds.width
+        : (bounds.width - static_cast<float>(items_.size() - 1) * 30.0f) /
+              static_cast<float>(items_.size());
+
     for (std::size_t i = 0; i < items_.size(); ++i) {
         const bool last = i + 1 == items_.size();
         const auto& style = last ? active_style : muted_style;
-        const auto size = renderer.MeasureText(items_[i], style);
+        const std::string label =
+            overflow > 0.0f
+                ? TruncateMiddle(renderer, items_[i], budget, style)
+                : items_[i];
+        const auto size = renderer.MeasureText(label, style);
         const Layout::Rect text_rect{x, cy - size.height * 0.5f, size.width, size.height};
         painted_item_rects_.push_back(Layout::Rect{
             text_rect.x - 4.0f, bounds.y, text_rect.width + 8.0f, bounds.height});
@@ -56,7 +77,7 @@ void Breadcrumb::Render(Rendering::Renderer& renderer, const Theme::Tokens& toke
         if (!last && !IsEnabled()) {
             // disabled: no hover emphasis
         }
-        renderer.DrawText(items_[i], text_rect, style);
+        renderer.DrawText(label, text_rect, style);
         x += size.width;
 
         if (!last) {
