@@ -206,6 +206,33 @@ endif()
 # binary dependencies intentionally remain shared. Set globally before
 # subdirectory targets are created so tools and application targets use the
 # same runtime policy.
+if(MINGW OR WIN32)
+    # NOTE: these go into CMAKE_<LANG>_FLAGS rather than
+    # add_compile_definitions — the directory-property propagation of the
+    # latter empirically fails to reach targets in nested subdirectories
+    # of this project (definitions vanished from every target not created
+    # in the root CMakeLists). Plain variables inherit unconditionally.
+    foreach(_xer_lang CXX C)
+        string(APPEND CMAKE_${_xer_lang}_FLAGS
+            " /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A00000A /DWINVER=0x0A00"
+            " /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DCURL_STATICLIB /DLIBARCHIVE_STATIC")
+    endforeach()
+    add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A00000A WINVER=0x0A00)
+    # windows.h min/max macros collide with std::min/std::max across
+    # the tree; lean headers shrink every translation unit.
+    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
+    # NOTE: UNICODE is intentionally NOT defined globally — large parts
+    # of the tree use ANSI sdk types (char buffers into generic APIs).
+    # Wide-api call sites fix their macro usage locally instead.
+
+    # xersync prefix libs are static-only archives.
+    add_compile_definitions(CURL_STATICLIB LIBARCHIVE_STATIC)
+endif()
+
+# Target Windows 10 21H2+ for ALL translation units of EVERY Windows
+# toolchain — mingw-w64 and MSVC CRT alike gate sdk declarations
+# behind NTDDI_VERSION. Must live OUTSIDE the MINGW-only linker
+# block below: clang-cl builds are WIN32 but not MINGW.
 if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     # -lxml2 static only when libxml2 is NOT served by YA.LibXml2.dll —
     # the early archive would shadow the import lib and keep embedding
@@ -219,18 +246,6 @@ if(MINGW AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 # the llvm-mingw default target version predates them — undeclared identifiers
 # then cascade into nonsense type errors. Cache-independent, unlike the
 # toolchain-file INIT flags which only seed fresh build dirs.
-if(MINGW OR WIN32)
-    add_compile_definitions(_WIN32_WINNT=0x0A00 NTDDI_VERSION=0x0A00000A WINVER=0x0A00)
-    # windows.h min/max macros collide with std::min/std::max across
-    # the tree; lean headers shrink every translation unit.
-    add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN)
-    # NOTE: UNICODE is intentionally NOT defined globally — large parts
-    # of the tree use ANSI sdk types (char buffers into generic APIs).
-    # Wide-api call sites fix their macro usage locally instead.
-
-    # xersync prefix libs are static-only archives.
-    add_compile_definitions(CURL_STATICLIB LIBARCHIVE_STATIC)
-endif()
 
 set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-lz,-lbz2,-llzma,-lbrotlidec,-lbrotlienc,-lbrotlicommon,-lzstd,-lyuv,-lbcrypt")
     if(NOT TARGET YA_LibXml2)
