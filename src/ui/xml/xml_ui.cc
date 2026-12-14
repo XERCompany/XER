@@ -23,6 +23,7 @@
 #include "../widgets/accordion.h"
 #include "../widgets/drum_pads.h"
 #include "../widgets/envelope_editor.h"
+#include "../widgets/event_feed.h"
 #include "../widgets/knob.h"
 #include "../widgets/led_indicator.h"
 #include "../widgets/level_meter.h"
@@ -740,6 +741,46 @@ m["LogViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             s->Initialize(PropF(n, "sample_rate", 48000.0f, ctx));
             return std::shared_ptr<Widgets::Widget>(s);
         });
+
+m["EventFeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::EventFeed::Create();
+    // entries: "severity|title|detail|timestamp;..." severity in
+    // info/warn/critical/resolved
+    if (HasProp(n, "entries")) {
+        const std::string spec = PropS(n, "entries", ctx);
+        std::vector<Widgets::EventFeed::Entry> entries;
+        size_t pos = 0;
+        while (pos <= spec.size()) {
+            const size_t end = spec.find(';', pos);
+            std::string part = spec.substr(
+                pos, end == std::string::npos ? std::string::npos : end - pos);
+            std::vector<std::string> fields;
+            size_t fp = 0;
+            while (fp <= part.size()) {
+                const size_t fe = part.find('|', fp);
+                fields.push_back(part.substr(
+                    fp, fe == std::string::npos ? std::string::npos : fe - fp));
+                if (fe == std::string::npos) break;
+                fp = fe + 1;
+            }
+            if (fields.size() >= 2) {
+                using S = Widgets::EventFeed::Severity;
+                Widgets::EventFeed::Entry e;
+                e.severity = fields[0] == "critical" ? S::Critical
+                    : fields[0] == "warn" ? S::Warning
+                    : fields[0] == "resolved" ? S::Resolved : S::Info;
+                e.title = fields[1];
+                if (fields.size() > 2) e.detail = fields[2];
+                if (fields.size() > 3) e.timestamp = fields[3];
+                entries.push_back(std::move(e));
+            }
+            if (end == std::string::npos) break;
+            pos = end + 1;
+        }
+        w->SetEntries(std::move(entries));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
         m["EnvelopeEditor"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
