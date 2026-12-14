@@ -30,6 +30,82 @@ std::string StripComments(const std::string& css) {
 
 }  // namespace
 
+namespace {
+
+// Expands CSS shorthands into their longhands at parse time, so the
+// cascade/consumption layers only ever see canonical properties.
+//   border: <width> <style> <color>  — any order, any subset
+//   background: <color> ...          — color extraction only for now
+void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
+    std::vector<StyleDeclaration> out;
+    for (auto& d : *decls) {
+        if (d.property == "border") {
+            // Tokenize: a length token is the width, a color token the
+            // color, anything else the style keyword.
+            std::string width, color, style_kw;
+            std::size_t pos = 0;
+            while (pos < d.value.size()) {
+                while (pos < d.value.size() && d.value[pos] == ' ') ++pos;
+                std::size_t end = pos;
+                while (end < d.value.size() && d.value[end] != ' ') ++end;
+                const std::string tok = d.value.substr(pos, end - pos);
+                pos = end;
+                if (tok.empty()) continue;
+                const bool lengthy =
+                    std::isdigit(static_cast<unsigned char>(tok[0])) ||
+                    tok[0] == '.';
+                if (lengthy) {
+                    width = tok;
+                } else if (tok[0] == '#' || tok.rfind("rgb", 0) == 0) {
+                    color = tok;
+                } else {
+                    // Named colors land in style too rarely to matter;
+                    // known border-style keywords get priority.
+                    static const char* kStyles[] = {
+                        "solid", "dashed", "dotted", "none", "hidden",
+                        "double", "groove", "ridge", "inset", "outset"};
+                    bool is_style = false;
+                    for (const auto* s : kStyles)
+                        if (tok == s) { is_style = true; break; }
+                    if (is_style) style_kw = tok;
+                    else color = tok;  // named color
+                }
+            }
+            if (!width.empty())
+                out.push_back({"border-width", width, d.important});
+            if (!style_kw.empty())
+                out.push_back({"border-style", style_kw, d.important});
+            if (!color.empty())
+                out.push_back({"border-color", color, d.important});
+            continue;
+        }
+        if (d.property == "background") {
+            // First color-ish token becomes background-color; images/
+            // positions are dropped (no consumption path yet).
+            std::size_t pos = 0;
+            while (pos < d.value.size()) {
+                while (pos < d.value.size() && d.value[pos] == ' ') ++pos;
+                std::size_t end = pos;
+                while (end < d.value.size() && d.value[end] != ' ') ++end;
+                const std::string tok = d.value.substr(pos, end - pos);
+                pos = end;
+                if (tok.empty()) continue;
+                if (tok[0] == '#' || tok.rfind("rgb", 0) == 0 ||
+                    (std::isalpha(static_cast<unsigned char>(tok[0])) &&
+                     tok.find('(') == std::string::npos)) {
+                    out.push_back({"background-color", tok, d.important});
+                    break;
+                }
+            }
+            continue;
+        }
+        out.push_back(std::move(d));
+    }
+    *decls = std::move(out);
+}
+
+}  // namespace
+
 StyleSheet ParseStyleSheet(const std::string& css_text,
                            CascadeOrigin origin) {
     StyleSheet sheet;
@@ -77,6 +153,7 @@ StyleSheet ParseStyleSheet(const std::string& css_text,
                     {std::move(prop), std::move(val), important});
         }
         if (decls.empty()) continue;
+        ExpandShorthands(&decls);
 
         for (auto& sel : ParseSelectorList(selector_text)) {
             StyleRule rule;
@@ -88,5 +165,6 @@ StyleSheet ParseStyleSheet(const std::string& css_text,
     }
     return sheet;
 }
+
 
 }  // namespace XER::Content::CSS
