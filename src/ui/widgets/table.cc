@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <utility>
 
 #include "rendering/renderer.h"
@@ -28,7 +29,61 @@ void Table::SetRows(std::vector<std::vector<std::string>> rows) {
     selected_ = -1;
     hovered_ = -1;
     scroll_ = 0.0f;
+    RebuildViewOrder();
     RequestLayout();
+    Invalidate();
+}
+
+void Table::RebuildViewOrder() {
+    view_order_.resize(rows_.size());
+    for (size_t i = 0; i < rows_.size(); ++i) {
+        view_order_[i] = static_cast<int>(i);
+    }
+    if (sort_col_ < 0 || sort_dir_ == 0 ||
+        sort_col_ >= static_cast<int>(columns_.size())) {
+        return;
+    }
+    const size_t col = static_cast<size_t>(sort_col_);
+    // Numeric-aware comparison: values that both parse as numbers
+    // compare numerically — "9" must sort before "10" in a numeric
+    // column, not after it lexicographically. Mixed content falls back
+    // to text order.
+    auto numeric = [](const std::string& s, double& out) {
+        if (s.empty()) return false;
+        char* end = nullptr;
+        out = std::strtod(s.c_str(), &end);
+        return end != s.c_str() && *end == '\0';
+    };
+    const bool desc = sort_dir_ == 2;
+    std::stable_sort(view_order_.begin(), view_order_.end(),
+        [&](int a, int b) {
+            static const std::string empty;
+            const std::string& sa = col < rows_[a].size() ? rows_[a][col] : empty;
+            const std::string& sb = col < rows_[b].size() ? rows_[b][col] : empty;
+            double da = 0.0, db = 0.0;
+            const bool na = numeric(sa, da);
+            const bool nb = numeric(sb, db);
+            int cmp;
+            if (na && nb) {
+                cmp = da < db ? -1 : (da > db ? 1 : 0);
+            } else {
+                cmp = sa.compare(sb);
+            }
+            return desc ? cmp > 0 : cmp < 0;
+        });
+}
+
+void Table::CycleSort(int column) {
+    // WAI-APG cycle: none → ascending → descending → none, one column
+    // at a time — activating a new header resets the previous sort.
+    if (sort_col_ != column) {
+        sort_col_ = column;
+        sort_dir_ = 1;
+    } else {
+        sort_dir_ = (sort_dir_ + 1) % 3;
+    }
+    RebuildViewOrder();
+    scroll_ = 0.0f;  // sorting returns the user to the first row
     Invalidate();
 }
 
@@ -71,7 +126,11 @@ int Table::RowAtY(float y) const {
     const float header_h = show_header_ ? row_height_ : 0.0f;
     const int idx = static_cast<int>(std::floor((y - b.y - header_h + scroll_) /
                                               row_height_));
-    return (idx >= 0 && idx < static_cast<int>(rows_.size())) ? idx : -1;
+    if (idx < 0 || idx >= static_cast<int>(rows_.size())) {
+        return -1;
+    }
+    // Display position → data row through the sort view order.
+    return idx < static_cast<int>(view_order_.size()) ? view_order_[idx] : idx;
 }
 
 int Table::ColAtX(float x) const {
@@ -162,8 +221,13 @@ void Table::Render(Rendering::Renderer& renderer,
             Layout::Rect tr{cx + 8.0f,
                             b.y + std::max(0.0f, (header_h - th) * 0.5f),
                             std::max(0.0f, w - 16.0f), th + 1.0f};
+            std::string caption = columns_[i].header;
+            if (columns_[i].sortable && static_cast<int>(i) == sort_col_ &&
+                sort_dir_ != 0) {
+                caption += sort_dir_ == 1 ? " â" : " â";  // ↑ / ↓
+            }
             if (tr.width > 0.0f) {
-                renderer.DrawText(columns_[i].header, tr, hs);
+                renderer.DrawText(caption, tr, hs);
             }
             cx += w;
         }
@@ -172,9 +236,11 @@ void Table::Render(Rendering::Renderer& renderer,
     // Rows (clipped to the body area).
     renderer.PushClip({b.x, b.y + header_h, b.width,
                        b.height - header_h});
-    for (size_t r = 0; r < rows_.size(); ++r) {
+    for (size_t disp = 0; disp < rows_.size(); ++disp) {
+        const size_t r = disp < view_order_.size()
+            ? static_cast<size_t>(view_order_[disp]) : disp;
         const float ry = b.y + header_h + row_height_ *
-                                     static_cast<float>(r) - scroll_;
+                                     static_cast<float>(disp) - scroll_;
         if (ry + row_height_ < b.y + header_h || ry > b.y + b.height) continue;
         const bool sel = static_cast<int>(r) == selected_;
         const bool hov = static_cast<int>(r) == hovered_;
@@ -293,6 +359,17 @@ bool Table::HandleEvent(const Event& event) {
                 return true;
             }
             if (event.type == Event::Type::Click) {
+                // Header band: clicking a sortable column cycles its
+                // sort direction instead of hitting rows.
+                const float header_h = show_header_ ? row_height_ : 0.0f;
+                if (show_header_ && p.y >= GetBounds().y && p.y < GetBounds().y + header_h) {
+                    const int col = ColAtX(p.x);
+                    if (col >= 0 && col < static_cast<int>(columns_.size()) &&
+                        columns_[col].sortable) {
+                        CycleSort(col);
+                        return true;
+                    }
+                }
                 const int row = RowAtY(p.y);
                 const int col = ColAtX(p.x);
                 if (row >= 0) {

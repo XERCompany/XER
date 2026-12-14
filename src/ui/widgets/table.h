@@ -65,6 +65,14 @@ private:
     float scrollbar_drag_y_ = 0.0f;  // px grab offset inside the thumb
     std::function<void(int)> on_row_click_;
     std::function<void(int, int)> on_cell_click_;
+
+    // Sort state: view_order_ maps display position → data row index so
+    // selection and callbacks stay in data space; -1/0 = unsorted.
+    int sort_col_ = -1;
+    int sort_dir_ = 0;  // 0 none, 1 ascending, 2 descending
+    std::vector<int> view_order_;
+    void RebuildViewOrder();
+    void CycleSort(int column);
 };
 
 } // namespace XER::UI::Widgets
