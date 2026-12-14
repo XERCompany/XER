@@ -1508,7 +1508,6 @@ constexpr float kPaletteRowH = 30.0f;
 constexpr float kPaletteHeaderH = 40.0f;
 constexpr int kPaletteVisible = 14;
 constexpr float kPaletteBottomPad = 10.0f;
-constexpr float kScrollbarW = 10.0f;
 }
 
 float NodeGraphEditorWidget::MenuContentHeight() const {
