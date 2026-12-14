@@ -170,6 +170,25 @@ bool PianoRoll::HandleEvent(const Event& event) {
         }
         return false;
     }
+    case Event::Type::MouseWheel: {
+        if (!grid.Contains(event.position)) return false;
+        // Shift+wheel over a note steps its velocity one MIDI step per
+        // notch — the Nota/Cakewalk lane convention lifted onto the
+        // grid so a lane panel isn't required for the common tweak.
+        if (event.is_shift) {
+            bool on_edge = false;
+            const int hit = NoteAt(event.position, &on_edge);
+            if (hit >= 0) {
+                Note& n = notes_[hit];
+                const int delta = event.wheel_delta > 0 ? 1 : -1;
+                n.velocity = std::clamp(n.velocity + delta, 1, 127);
+                NotifyChanged();
+                return true;
+            }
+            return false;
+        }
+        return false;
+    }
     default:
         return false;
     }
