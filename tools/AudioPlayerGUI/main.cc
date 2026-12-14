@@ -352,26 +352,8 @@ public:
         // Repeat cycles all -> one -> off. "all" queues the following
         // track gapless, "one" re-queues the current file, "off" lets
         // playback end at the last track.
-        repeat_btn_->SetOnClick([this] {
-            repeat_mode_ = static_cast<RepeatMode>((repeat_mode_ + 1) % 3);
-            repeat_btn_->SetText(repeat_mode_ == kRepeatAll  ? "RPT all"
-                                 : repeat_mode_ == kRepeatOne ? "RPT one"
-                                                              : "RPT off");
-            SaveSettings(volume_knob_->GetValue(), repeat_mode_, shuffle_);
-            // Re-evaluate what should be queued behind the current track.
-            // (The engine owns pending-buffer lifetime; whatever was
-            // queued plays out at most once before the new mode applies.)
-            CancelDecodeQueue();
-            QueueNextDecode();
-        });
-        shuffle_btn_->SetOnClick([this] {
-            shuffle_ = !shuffle_;
-            shuffle_btn_->SetText(shuffle_ ? "SHF on" : "SHF off");
-            SaveSettings(volume_knob_->GetValue(), repeat_mode_, shuffle_);
-            if (shuffle_) BuildShuffleOrder();
-            CancelDecodeQueue();
-            QueueNextDecode();
-        });
+        repeat_btn_->SetOnClick([this] { CycleRepeat(); });
+        shuffle_btn_->SetOnClick([this] { ToggleShuffle(); });
 
         // Audio player.
         player_.Initialize(kSampleRate, 2);
@@ -626,6 +608,41 @@ public:
             StepTrack(-1);
         } else if (vk == 'O') {
             OpenFileDialog();
+        } else if (vk == 'M') {
+            ToggleMute();
+        } else if (vk == 'S') {
+            ToggleShuffle();
+        } else if (vk == 'R') {
+            CycleRepeat();
+        }
+    }
+
+    void CycleRepeat() {
+        repeat_mode_ = static_cast<RepeatMode>((repeat_mode_ + 1) % 3);
+        repeat_btn_->SetText(repeat_mode_ == kRepeatAll  ? "RPT all"
+                             : repeat_mode_ == kRepeatOne ? "RPT one"
+                                                          : "RPT off");
+        SaveSettings(volume_knob_->GetValue(), repeat_mode_, shuffle_);
+        CancelDecodeQueue();
+        QueueNextDecode();
+    }
+
+    void ToggleShuffle() {
+        shuffle_ = !shuffle_;
+        shuffle_btn_->SetText(shuffle_ ? "SHF on" : "SHF off");
+        SaveSettings(volume_knob_->GetValue(), repeat_mode_, shuffle_);
+        if (shuffle_) BuildShuffleOrder();
+        CancelDecodeQueue();
+        QueueNextDecode();
+    }
+
+    void ToggleMute() {
+        if (muted_) {
+            muted_ = false;
+            player_.SetVolume(volume_knob_->GetValue());
+        } else {
+            muted_ = true;
+            player_.SetVolume(0.0f);
         }
     }
 
@@ -637,22 +654,29 @@ public:
         if (event.type == Widgets::Event::Type::FileDrop) {
             std::istringstream stream(event.text);
             std::string line;
+            std::vector<std::string> dropped;
             while (std::getline(stream, line)) {
-                const std::string lower = [&] {
-                    std::string l = line;
-                    for (auto& c : l) c = static_cast<char>(tolower(c));
-                    return l;
-                }();
-                for (const char* ext : {".mp3", ".wav", ".flac", ".ogg",
-                                        ".m4a", ".aac", ".opus", ".wma"}) {
-                    if (lower.size() > 4 &&
-                        lower.compare(lower.size() - strlen(ext),
-                                      strlen(ext), ext) == 0) {
-                        LoadInitial(line);
-                        return true;
-                    }
+                if (!line.empty() && IsAudioFile(fs::path(line))) {
+                    dropped.push_back(line);
                 }
             }
+            if (dropped.empty()) return true;
+            if (dropped.size() == 1) {
+                LoadInitial(dropped.front());
+                return true;
+            }
+            // Multi-file drop: the dropped set IS the playlist — the
+            // folder-scan model would silently swap the user's explicit
+            // selection for whatever else the directory holds.
+            files_ = dropped;
+            std::sort(files_.begin(), files_.end());
+            std::vector<std::string> names;
+            for (const auto& f : files_) {
+                names.push_back(fs::path(f).filename().string());
+            }
+            playlist_->SetRows(std::move(names));
+            if (shuffle_) BuildShuffleOrder();
+            LoadTrack(0);
             return true;
         }
         return false;
@@ -699,19 +723,17 @@ public:
         playlist_->Layout({x, content_top + 22.0f, col_w,
                            content_bottom - content_top - 22.0f});
 
-        // Center column: waveform over spectrum, VU strip on the right.
+        // Center column: waveform over spectrum at full width. The VU
+        // is an analog needle gauge — it belongs in a square-ish region,
+        // not a vertical strip, so it lives in the transport row where
+        // the height budget matches its aspect.
         const float cx = x + col_w + pad;
         const float cw = bounds.Right() - pad - cx;
-        const float vu_w = 30.0f;
         const float wave_h =
             (content_bottom - content_top) * 0.55f;
-        waveform_->Layout(
-            {cx, content_top, cw - vu_w - 10.0f, wave_h});
-        spectrum_->Layout({cx, content_top + wave_h + 10.0f,
-                           cw - vu_w - 10.0f,
+        waveform_->Layout({cx, content_top, cw, wave_h});
+        spectrum_->Layout({cx, content_top + wave_h + 10.0f, cw,
                            content_bottom - content_top - wave_h - 10.0f});
-        vu_->Layout({cx + cw - vu_w, content_top, vu_w,
-                     content_bottom - content_top});
 
         // Transport row.
         const float ty = bounds.Bottom() - 118.0f + 12.0f;
@@ -723,11 +745,14 @@ public:
         repeat_btn_->Layout({x + 440.0f, ty, 74.0f, 30.0f});
         shuffle_btn_->Layout({x + 522.0f, ty, 74.0f, 30.0f});
 
-        // Volume cluster right-aligned.
+        // Volume cluster right-aligned, VU needle meter just left of it
+        // — the transport row's 118px band fits a proper square gauge.
         volume_knob_->Layout(
             {bounds.Right() - pad - 64.0f, ty - 8.0f, 52.0f, 52.0f});
         volume_caption_->Layout(
             {bounds.Right() - pad - 60.0f, ty + 44.0f, 48.0f, 16.0f});
+        vu_->Layout({bounds.Right() - pad - 64.0f - 118.0f, ty - 14.0f,
+                     108.0f, 100.0f});
 
         // Seek bar along the very bottom.
         seek_->Layout({x, bounds.Bottom() - 34.0f, w, 22.0f});
@@ -1094,6 +1119,7 @@ private:
     std::shared_ptr<Widgets::Label> track_label_;
     bool shuffle_ = false;
     std::vector<int> shuffle_order_;
+    bool muted_ = false;
 };
 
 // Defined AFTER WinMain below — see the note at the bottom.
