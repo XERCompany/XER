@@ -650,6 +650,12 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["VoiceOrb"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::VoiceOrb::Create();
+            if (HasProp(n, "hue")) w->SetHue(PropF(n, "hue", 0.58f, ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["VolumeHud"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(Widgets::VolumeHud::Create());
         });
