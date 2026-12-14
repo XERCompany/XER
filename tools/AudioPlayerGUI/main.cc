@@ -11,6 +11,8 @@
 // next/previous track, O open file.
 
 #include <algorithm>
+#include <sstream>
+#include <cstring>
 #include <atomic>
 #include <cmath>
 #include <filesystem>
@@ -130,7 +132,7 @@ public:
             Rendering::TextStyle empty;
             empty.size = 11.5f;
             empty.color = tokens.muted;
-            renderer.DrawText("Drop-free build: press O or pass a file",
+            renderer.DrawText("Drop audio files here, or press O",
                               {b.x + 12.0f, b.y + 14.0f, b.width - 24.0f,
                                60.0f},
                               empty);
@@ -351,8 +353,33 @@ public:
     }
 
     // Events are consumed by children; seek-drag state comes from
-    // Slider::IsDragging instead of manual tracking here.
-    bool HandleEvent(const Widgets::Event&) override { return false; }
+    // Slider::IsDragging instead of manual tracking here. The one
+    // panel-level concern is the OS file drop: anywhere in the window
+    // is a valid target, and the first audio file wins.
+    bool HandleEvent(const Widgets::Event& event) override {
+        if (event.type == Widgets::Event::Type::FileDrop) {
+            std::istringstream stream(event.text);
+            std::string line;
+            while (std::getline(stream, line)) {
+                const std::string lower = [&] {
+                    std::string l = line;
+                    for (auto& c : l) c = static_cast<char>(tolower(c));
+                    return l;
+                }();
+                for (const char* ext : {".mp3", ".wav", ".flac", ".ogg",
+                                        ".m4a", ".aac", ".opus", ".wma"}) {
+                    if (lower.size() > 4 &&
+                        lower.compare(lower.size() - strlen(ext),
+                                      strlen(ext), ext) == 0) {
+                        LoadInitial(line);
+                        return true;
+                    }
+                }
+            }
+            return true;
+        }
+        return false;
+    }
 
     void Render(Rendering::Renderer& renderer,
                 const Theme::Tokens& tokens) override {

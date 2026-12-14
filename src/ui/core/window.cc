@@ -194,6 +194,8 @@ public:
             window_                         // Creation parameter (this)
         );
 
+        DragAcceptFiles(hwnd_, TRUE);
+
         if (hwnd_ != nullptr) {
             // Dark title bar / caption buttons to match the studio theme.
             BOOL dark = TRUE;
@@ -795,6 +797,42 @@ public:
                     return 0;
                 }
                 return DefWindowProcW(message_hwnd, msg, wParam, lParam);
+            }
+
+            case WM_DROPFILES: {
+                // OS shell drop: collect the paths, join them newline-
+                // separated into Event::text, and route like any other
+                // input. Widgets opt in by handling FileDrop.
+                HDROP drop = reinterpret_cast<HDROP>(wParam);
+                const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+                std::string joined;
+                for (UINT i = 0; i < count; ++i) {
+                    const UINT len = DragQueryFileW(drop, i, nullptr, 0);
+                    std::wstring path(len + 1, L'\0');
+                    DragQueryFileW(drop, i, path.data(), len + 1);
+                    path.resize(len);
+                    if (!joined.empty()) joined += '\n';
+                    const int need = WideCharToMultiByte(
+                        CP_UTF8, 0, path.c_str(), static_cast<int>(path.size()),
+                        nullptr, 0, nullptr, nullptr);
+                    std::string utf8(static_cast<size_t>(need), '\0');
+                    WideCharToMultiByte(CP_UTF8, 0, path.c_str(),
+                                        static_cast<int>(path.size()),
+                                        utf8.data(), need, nullptr, nullptr);
+                    joined += utf8;
+                }
+                POINT pt{};
+                DragQueryPoint(drop, &pt);
+                DragFinish(drop);
+                Widgets::Event event;
+                event.type = Widgets::Event::Type::FileDrop;
+                event.text = joined;
+                const float scale = 96.0f / static_cast<float>(dpi_);
+                event.position = {static_cast<float>(pt.x) * scale,
+                                  static_cast<float>(pt.y) * scale};
+                widget_tree_.HandleEvent(event);
+                FlushDirtyState(message_hwnd);
+                return 0;
             }
 
             case WM_NCDESTROY: {

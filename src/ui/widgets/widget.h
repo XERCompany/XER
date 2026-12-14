@@ -194,7 +194,10 @@ struct Event {
         KeyUp,
         TextInput,
         Focus,
-        Blur
+        Blur,
+        // OS file drop (WM_DROPFILES): `text` carries the dropped paths
+        // joined by LF characters; position is the drop point in widget space.
+        FileDrop
     };
 
     Type type = Type::MouseMove;

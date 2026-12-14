@@ -117,6 +117,7 @@
 #include "../widgets/prompt_input.h"
 #include "../widgets/chat_message.h"
 #include "../widgets/typing_indicator.h"
+#include "../widgets/file_dropzone.h"
 #include "../widgets/volume_hud.h"
 #include "../widgets/waveform_widget.h"
 
@@ -842,6 +843,12 @@ m["ChatMessage"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     if (r == "assistant") role = Widgets::ChatMessage::Role::Assistant;
     else if (r == "system") role = Widgets::ChatMessage::Role::System;
     auto w = std::make_shared<Widgets::ChatMessage>(PropS(n, "text"), role);
+    return std::shared_ptr<Widgets::Widget>(w);
+});
+
+m["FileDropzone"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = std::make_shared<Widgets::FileDropzone>();
+    if (HasProp(n, "hint")) w->SetHint(PropS(n, "hint"));
     return std::shared_ptr<Widgets::Widget>(w);
 });
 
