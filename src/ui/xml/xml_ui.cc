@@ -639,6 +639,13 @@ std::unordered_map<std::string, BuildFn>& Registry() {
                         mo = std::stoi(parts[1]);
                         da = std::stoi(parts[2]);
                     } catch (...) { ok = false; }
+                    // Range-validate: a parseable but impossible date
+                    // (month 13, day 45) would otherwise flow into the
+                    // widget as silent corruption.
+                    if (ok && (mo < 1 || mo > 12 || da < 1 || da > 31 ||
+                               y < 1 || y > 9999)) {
+                        ok = false;
+                    }
                 }
                 if (ok) {
                     c->SetDate({y, mo, da});
