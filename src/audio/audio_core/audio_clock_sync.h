@@ -47,6 +47,16 @@ public:
     double GetDriftPercentage() const { return drift_percentage_; }
     bool CheckClockLock() const;
 
+    // Measured rate ratio (actual/nominal) from timestamped frame
+    // regression — 1.0 means no drift. This is what an adaptive
+    // resampler needs as its control input.
+    double GetMeasuredRateRatio() const { return measured_ratio_; }
+    // Continuous correction ratio for the resampling stage, driven by
+    // a PI controller over the position error in SyncToExternal —
+    // replacing hard position snaps (which are audible discontinuities)
+    // with the smooth micro-adjustment loop of the kokkinizita design.
+    double GetCorrectionRatio() const { return correction_ratio_; }
+
     // Sample rate conversion
     bool CalculateSampleRateRatio(int source_rate, int target_rate, double& ratio);
 
@@ -55,6 +65,14 @@ private:
     bool initialized_;
     double drift_percentage_;
     std::vector<int64_t> frame_history_;
+    // Timestamped pairs for regression drift estimation — frame
+    // counts alone cannot measure rate (the update cadence is unknown);
+    // only the slope of frame-position against wall time can.
+    std::vector<int64_t> timestamp_history_;
+    double measured_ratio_ = 1.0;
+    // PI controller state for continuous correction.
+    double correction_ratio_ = 1.0;
+    double pi_integral_ = 0.0;
     
     void UpdateDrift();
 };
