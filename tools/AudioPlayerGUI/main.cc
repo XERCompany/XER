@@ -15,9 +15,14 @@
 #include <cstring>
 #include <atomic>
 #include <cmath>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <windows.h>
@@ -27,6 +32,7 @@
 #include "audio_core/audio_source_loader.h"
 #include "content/audio/audio_player.h"
 #include "core/application.h"
+#include "platform/windows/os_integration.h"
 #include "rendering/renderer.h"
 #include "core/window.h"
 #include "widgets/button.h"
@@ -93,6 +99,26 @@ public:
         on_select_ = std::move(cb);
     }
 
+    // Rows scroll with the wheel; the offset lives in rows, not pixels,
+    // because the row height is fixed — scroll arithmetic stays exact.
+    void ScrollBy(int rows) {
+        const int max_offset =
+            std::max(0, static_cast<int>(rows_.size()) - VisibleRows());
+        scroll_ = std::clamp(scroll_ + rows, 0, max_offset);
+        Invalidate();
+    }
+    void EnsureVisible(int index) {
+        if (index < scroll_) {
+            scroll_ = index;
+        } else if (index >= scroll_ + VisibleRows()) {
+            scroll_ = index - VisibleRows() + 1;
+        }
+        Invalidate();
+    }
+    int VisibleRows() const {
+        return std::max(1, static_cast<int>((GetBounds().height - 12.0f) / 30.0f));
+    }
+
     void Render(Rendering::Renderer& renderer,
                 const Theme::Tokens& tokens) override {
         const auto b = GetBounds();
@@ -100,8 +126,9 @@ public:
         renderer.StrokeRect(b, tokens.border, 1.0f, tokens.radius_medium);
         renderer.PushClip(b);
         const float row_h = 30.0f;
-        for (int i = 0; i < static_cast<int>(rows_.size()); ++i) {
-            const float ry = b.y + 6.0f + static_cast<float>(i) * row_h;
+        for (int i = scroll_; i < static_cast<int>(rows_.size()); ++i) {
+            const float ry = b.y + 6.0f +
+                             static_cast<float>(i - scroll_) * row_h;
             if (ry + row_h > b.Bottom()) break;
             const Layout::Rect row{b.x + 4.0f, ry, b.width - 8.0f, row_h};
             if (i == selected_) {
@@ -145,8 +172,14 @@ public:
 
     bool HandleEvent(const XER::UI::Widgets::Event& event) override {
         const auto b = GetBounds();
+        if (event.type == XER::UI::Widgets::Event::Type::MouseWheel &&
+            b.Contains(event.position)) {
+            // Negative wheel delta scrolls up (content moves down).
+            ScrollBy(event.wheel_delta < 0 ? 3 : -3);
+            return true;
+        }
         if (event.type == XER::UI::Widgets::Event::Type::MouseMove) {
-            const int row =
+            const int row = scroll_ +
                 static_cast<int>((event.position.y - b.y - 6.0f) / 30.0f);
             const int hover =
                 row >= 0 && row < static_cast<int>(rows_.size()) ? row : -1;
@@ -158,7 +191,7 @@ public:
         }
         if (event.type == XER::UI::Widgets::Event::Type::Click &&
             b.Contains(event.position)) {
-            const int row =
+            const int row = scroll_ +
                 static_cast<int>((event.position.y - b.y - 6.0f) / 30.0f);
             if (row >= 0 && row < static_cast<int>(rows_.size())) {
                 if (on_select_) on_select_(row);
@@ -180,6 +213,7 @@ private:
     std::vector<std::string> rows_;
     int selected_ = -1;
     int hovered_ = -1;
+    int scroll_ = 0;
     std::function<void(int)> on_select_;
 };
 
@@ -211,6 +245,8 @@ public:
         time_label_ = std::make_shared<Label>("0:00 / 0:00");
         playlist_title_ = std::make_shared<Label>("PLAYLIST");
         volume_caption_ = std::make_shared<Label>("VOL");
+        repeat_btn_ = std::make_shared<Button>("RPT all");
+        track_label_ = std::make_shared<Label>("");
 
         for (const auto& w : {std::shared_ptr<Widget>(title_),
                               std::shared_ptr<Widget>(waveform_),
@@ -227,7 +263,9 @@ public:
                               std::shared_ptr<Widget>(playlist_),
                               std::shared_ptr<Widget>(time_label_),
                               std::shared_ptr<Widget>(playlist_title_),
-                              std::shared_ptr<Widget>(volume_caption_)}) {
+                              std::shared_ptr<Widget>(volume_caption_),
+                              std::shared_ptr<Widget>(repeat_btn_),
+                              std::shared_ptr<Widget>(track_label_)}) {
             AddChild(w);
         }
 
@@ -259,6 +297,25 @@ public:
                 }
             }
         });
+        // Waveform press/drag seeks directly — the widget converts x to
+        // time against the peaks duration it already knows.
+        waveform_->SetOnSeek([this](double time_s) {
+            player_.Seek(time_s);
+        });
+        // Repeat cycles all -> one -> off. "all" queues the following
+        // track gapless, "one" re-queues the current file, "off" lets
+        // playback end at the last track.
+        repeat_btn_->SetOnClick([this] {
+            repeat_mode_ = static_cast<RepeatMode>((repeat_mode_ + 1) % 3);
+            repeat_btn_->SetText(repeat_mode_ == kRepeatAll  ? "RPT all"
+                                 : repeat_mode_ == kRepeatOne ? "RPT one"
+                                                              : "RPT off");
+            // Re-evaluate what should be queued behind the current track.
+            // (The engine owns pending-buffer lifetime; whatever was
+            // queued plays out at most once before the new mode applies.)
+            CancelDecodeQueue();
+            QueueNextDecode();
+        });
 
         // Audio player.
         player_.Initialize(kSampleRate, 2);
@@ -268,6 +325,74 @@ public:
         player_.SetBlockProcessor([tap](std::vector<float>& block) {
             tap->Write(block);
         });
+        // Gapless advance: the engine promotes the pending buffer at the
+        // sample-exact end of the current one and reports its tag on the
+        // audio thread — the UI thread must never be woken from there, so
+        // the tag hops through an atomic and TickUi applies it.
+        player_.SetTrackAdvancedCallback([this](int64_t tag) {
+            advance_tag_.store(static_cast<int>(tag),
+                               std::memory_order_release);
+        });
+        decode_worker_ = std::thread([this] { DecodeWorkerLoop(); });
+
+        // OS integration: tray with transport menu, media-key hotkeys,
+        // taskbar progress. The window's WndProc is chained so the shell
+        // messages reach the integration object.
+        osi_ = std::make_unique<Platform::OsIntegration>(hwnd_);
+        osi_->TrayAdd(LoadIcon(nullptr, IDI_APPLICATION), L"XER Player");
+        osi_->TraySetMenu({{1, L"Play / Pause"},
+                           {2, L"Next track"},
+                           {3, L"Open..."},
+                           {4, L"Exit"}});
+        osi_->SetOnTrayCommand([this](int id) {
+            if (id == 1) TogglePlay();
+            if (id == 2) StepTrack(1);
+            if (id == 3) OpenFileDialog();
+            if (id == 4) {
+                exiting_ = true;
+                DestroyWindow(hwnd_);
+            }
+        });
+        osi_->SetOnHotkey([this](int id) {
+            if (id == hk_play_) TogglePlay();
+            if (id == hk_next_) StepTrack(1);
+            if (id == hk_prev_) StepTrack(-1);
+        });
+        hk_play_ = osi_->RegisterHotkey(0, VK_MEDIA_PLAY_PAUSE);
+        hk_next_ = osi_->RegisterHotkey(0, VK_MEDIA_NEXT_TRACK);
+        hk_prev_ = osi_->RegisterHotkey(0, VK_MEDIA_PREV_TRACK);
+        original_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
+            hwnd_, GWLP_WNDPROC,
+            reinterpret_cast<LONG_PTR>(&PlayerPanel::ChainedProc)));
+        // GWLP_USERDATA is owned by the XER Window itself (its WndProc
+        // resolves the instance through it) — the panel pointer lives in
+        // a plain static registry instead. One player window per process.
+        instance_ = this;
+    }
+
+    ~PlayerPanel() override {
+        {
+            std::lock_guard<std::mutex> lock(decode_mutex_);
+            decode_quit_ = true;
+        }
+        decode_cv_.notify_all();
+        if (decode_worker_.joinable()) decode_worker_.join();
+        if (osi_) osi_->TrayRemove();
+    }
+
+    inline static PlayerPanel* instance_ = nullptr;
+    static LRESULT CALLBACK ChainedProc(HWND hwnd, UINT msg, WPARAM wparam,
+                                        LPARAM lparam) {
+        auto* self = instance_;
+        if (self != nullptr && self->osi_ != nullptr &&
+            self->osi_->HandleMessage(msg, wparam, lparam)) {
+            return 0;
+        }
+        if (self != nullptr && self->original_proc_ != nullptr) {
+            return CallWindowProcW(self->original_proc_, hwnd, msg, wparam,
+                                   lparam);
+        }
+        return DefWindowProcW(hwnd, msg, wparam, lparam);
     }
 
     bool LoadInitial(const std::string& path) {
@@ -281,10 +406,90 @@ public:
 
     // Frame pump from the window callback.
     void TickUi() {
-        const double dur = player_.GetDuration();
-        const double pos = player_.GetCurrentTime();
-        const auto state = player_.GetState();
+        // A promoted gapless buffer was reported by the audio thread —
+        // adopt its pre-computed metadata and queue the following track.
+        const int advanced = advance_tag_.exchange(-1, std::memory_order_acquire);
+        if (advanced >= 0 && advanced < static_cast<int>(files_.size())) {
+            current_track_ = advanced;
+            playlist_->SetSelected(advanced);
+            playlist_->EnsureVisible(advanced);
+            ApplyDecodedMeta(advanced);
+            UpdateNowPlaying();
+            pending_submitted_ = false;
+            QueueNextDecode();
+        }
+        // Hand a decoded next track to the engine — once per track.
+        if (!pending_submitted_) {
+            std::lock_guard<std::mutex> lock(decode_mutex_);
+            if (decoded_.ready && decoded_.index == NextTrackIndex()) {
+                XER::Audio::Core::AudioSourceBuffer copy = decoded_.buffer;
+                player_.SetPendingBuffer(std::move(copy), decoded_.index);
+                pending_submitted_ = true;
+            }
+        }
+
+        double dur = player_.GetDuration();
+        double pos = player_.GetCurrentTime();
+        auto state = player_.GetState();
         playing_ = state == XER::Content::Audio::PlaybackState::kPlaying;
+
+        // Silent-clock fallback for device-less machines: WASAPI can
+        // never open a stream, so Play() has no effect and the state
+        // stays stopped. After a grace period the position is driven by
+        // wall clock — every UI path (seek, repeat, advance) exercises
+        // normally. Real playback outranks the fallback the moment the
+        // engine reports playing.
+        if (playing_) {
+            silent_mode_ = false;
+        } else if (player_.IsLoaded() && want_playing_ && !silent_mode_) {
+            if (std::chrono::steady_clock::now() - play_requested_at_ >
+                std::chrono::milliseconds(1500)) {
+                silent_mode_ = true;
+                silent_started_at_ = std::chrono::steady_clock::now();
+                silent_base_pos_ = player_.GetCurrentTime();
+            }
+        }
+        if (silent_mode_) {
+            if (state == XER::Content::Audio::PlaybackState::kPaused) {
+                silent_mode_ = false;
+            } else {
+                const double elapsed = std::chrono::duration<double>(
+                    std::chrono::steady_clock::now() - silent_started_at_)
+                                           .count();
+                pos = silent_base_pos_ + elapsed;
+                playing_ = true;
+                if (dur > 0.0 && pos >= dur) {
+                    // The wall-clock equivalent of the engine's track-end
+                    // advance: same repeat-mode decision, same LoadTrack.
+                    const int next = NextTrackIndex();
+                    silent_mode_ = false;
+                    if (next >= 0) {
+                        LoadTrack(next);
+                        pos = 0.0;
+                        dur = player_.GetDuration();
+                    } else {
+                        want_playing_ = false;
+                        pos = dur;
+                    }
+                }
+            }
+        }
+        static int dbg = 0;
+        if (++dbg % 30 == 0) {
+            fprintf(stderr, "tick pos=%.2f dur=%.2f state=%d loaded=%d pend=%d\n",
+                    pos, dur, static_cast<int>(state),
+                    player_.IsLoaded() ? 1 : 0, pending_submitted_ ? 1 : 0);
+            fflush(stderr);
+        }
+
+        // Taskbar progress mirrors playback position.
+        if (osi_ != nullptr && dur > 0.0) {
+            osi_->SetTaskbarProgress(
+                playing_ ? Platform::OsIntegration::ProgressState::Normal
+                         : Platform::OsIntegration::ProgressState::Paused,
+                static_cast<unsigned long long>(pos * 1000.0),
+                static_cast<unsigned long long>(dur * 1000.0));
+        }
 
         // Waveform progress + breathing.
         if (dur > 0.0) {
@@ -406,7 +611,9 @@ public:
         const float w = bounds.width - 2.0f * pad;
 
         // Header.
-        title_->Layout({x, bounds.y + 12.0f, 220.0f, 28.0f});
+        title_->Layout({x, bounds.y + 12.0f, 110.0f, 28.0f});
+        track_label_->Layout(
+            {x + 110.0f, bounds.y + 16.0f, w - 110.0f - 320.0f, 22.0f});
         open_btn_->Layout(
             {bounds.Right() - pad - 86.0f, bounds.y + 12.0f, 86.0f, 30.0f});
         speed_->Layout({bounds.Right() - pad - 86.0f - 70.0f,
@@ -441,6 +648,7 @@ public:
         stop_btn_->Layout({x + 160.0f, ty, 72.0f, 34.0f});
         next_btn_->Layout({x + 240.0f, ty, 52.0f, 34.0f});
         time_label_->Layout({x + 306.0f, ty + 4.0f, 140.0f, 24.0f});
+        repeat_btn_->Layout({x + 440.0f, ty, 74.0f, 30.0f});
 
         // Volume cluster right-aligned.
         volume_knob_->Layout(
@@ -522,17 +730,117 @@ private:
         }
         player_.Play();
         playing_ = true;
+        want_playing_ = true;
+        play_requested_at_ = std::chrono::steady_clock::now();
+        silent_mode_ = false;
+        // A manual load invalidates whatever was queued behind the old
+        // track — LoadFromBuffer clears the pending queue internally;
+        // flush our decode side and re-queue for the new position.
+        CancelDecodeQueue();
+        pending_submitted_ = false;
+        QueueNextDecode();
+        playlist_->EnsureVisible(index);
+        UpdateNowPlaying();
         Invalidate();
         return true;
     }
 
-    void ComputePeaks(const XER::Audio::Core::AudioSourceBuffer& buffer) {
-        // Min/max pairs per display column — the audiowaveform model.
+    void UpdateNowPlaying() {
+        if (current_track_ < 0 ||
+            current_track_ >= static_cast<int>(files_.size())) {
+            return;
+        }
+        const std::string name =
+            fs::path(files_[current_track_]).filename().string();
+        track_label_->SetText(name);
+        const std::wstring wide(name.begin(), name.end());
+        SetWindowTextW(hwnd_, (L"XER Player — " + wide).c_str());
+    }
+
+    // Which track should play after the current one, honoring the
+    // repeat mode. -1: nothing queued, playback ends with this track.
+    int NextTrackIndex() const {
+        if (files_.empty() || current_track_ < 0) return -1;
+        const int count = static_cast<int>(files_.size());
+        if (repeat_mode_ == kRepeatOne) return current_track_;
+        if (repeat_mode_ == kRepeatOff && current_track_ >= count - 1) {
+            return -1;
+        }
+        return (current_track_ + 1) % count;
+    }
+
+    void QueueNextDecode() {
+        const int next = NextTrackIndex();
+        if (next < 0) return;
+        std::lock_guard<std::mutex> lock(decode_mutex_);
+        decode_queue_.push_back({files_[next], next});
+        decode_cv_.notify_one();
+    }
+
+    void CancelDecodeQueue() {
+        std::lock_guard<std::mutex> lock(decode_mutex_);
+        decode_queue_.clear();
+        decoded_.ready = false;
+    }
+
+    // Worker thread: decodes the next track outside both the UI and
+    // audio threads, so a 100ms file decode never stalls either. Peaks
+    // are computed here too — the advance path then touches nothing
+    // but already-prepared data.
+    void DecodeWorkerLoop() {
+        for (;;) {
+            DecodeRequest request;
+            {
+                std::unique_lock<std::mutex> lock(decode_mutex_);
+                decode_cv_.wait(lock, [this] {
+                    return decode_quit_ || !decode_queue_.empty();
+                });
+                if (decode_quit_) return;
+                request = decode_queue_.front();
+                decode_queue_.pop_front();
+                // Stale entries (a newer manual load reset the queue)
+                // never reach here — the clear happens under the lock.
+            }
+            XER::Audio::Core::AudioSourceLoadOptions opts;
+            opts.input_path = request.path;
+            opts.raw_sample_rate = kSampleRate;
+            opts.target_sample_rate = kSampleRate;
+            opts.target_channels = 2;
+            XER::Audio::Core::AudioSourceBuffer buffer;
+            std::string error;
+            if (!XER::Audio::Core::AudioSourceLoader::Load(opts, &buffer,
+                                                           &error)) {
+                continue;
+            }
+            std::vector<std::pair<float, float>> peaks =
+                ComputePeaksData(buffer);
+            std::lock_guard<std::mutex> lock(decode_mutex_);
+            decoded_.index = request.index;
+            decoded_.peaks = std::move(peaks);
+            decoded_.duration = buffer.frame_count > 0
+                ? static_cast<float>(buffer.frame_count) /
+                      static_cast<float>(buffer.sample_rate)
+                : 0.0f;
+            decoded_.buffer = buffer;
+            decoded_.ready = true;
+        }
+    }
+
+    // After a gapless advance the waveform/title must reflect the NEW
+    // track — the worker prepared both before the engine switched.
+    void ApplyDecodedMeta(int index) {
+        std::lock_guard<std::mutex> lock(decode_mutex_);
+        if (decoded_.ready && decoded_.index == index) {
+            waveform_->SetPeaks(decoded_.peaks, decoded_.duration);
+        }
+    }
+
+    static std::vector<std::pair<float, float>> ComputePeaksData(
+        const XER::Audio::Core::AudioSourceBuffer& buffer) {
         constexpr size_t kColumns = 480;
         std::vector<std::pair<float, float>> peaks(kColumns, {0.0f, 0.0f});
         if (buffer.frame_count == 0 || buffer.samples.empty()) {
-            waveform_->SetPeaks(std::move(peaks), 1.0f);
-            return;
+            return peaks;
         }
         const size_t frames = buffer.frame_count;
         const int channels = std::max(1, buffer.channels);
@@ -552,8 +860,15 @@ private:
             }
             peaks[col] = {lo, hi};
         }
-        const double duration = static_cast<double>(frames) /
-                                buffer.sample_rate;
+        return peaks;
+    }
+
+    void ComputePeaks(const XER::Audio::Core::AudioSourceBuffer& buffer) {
+        // Min/max pairs per display column — the audiowaveform model.
+        auto peaks = ComputePeaksData(buffer);
+        const double duration = buffer.frame_count > 0
+            ? static_cast<double>(buffer.frame_count) / buffer.sample_rate
+            : 0.0;
         waveform_->SetPeaks(std::move(peaks),
                             static_cast<float>(duration));
     }
@@ -573,8 +888,13 @@ private:
         }
         if (playing_) {
             player_.Pause();
+            want_playing_ = false;
+            silent_mode_ = false;
         } else {
             player_.Play();
+            want_playing_ = true;
+            play_requested_at_ = std::chrono::steady_clock::now();
+            silent_mode_ = false;
         }
     }
 
@@ -625,6 +945,47 @@ private:
     int current_track_ = -1;
     bool playing_ = false;
     bool seek_sync_ = false;
+
+    // Repeat + gapless machinery.
+    enum RepeatMode { kRepeatAll = 0, kRepeatOne = 1, kRepeatOff = 2 };
+    int repeat_mode_ = kRepeatAll;
+    struct DecodeRequest {
+        std::string path;
+        int index;
+    };
+    struct DecodedTrack {
+        int index = -1;
+        bool ready = false;
+        float duration = 0.0f;
+        std::vector<std::pair<float, float>> peaks;
+        XER::Audio::Core::AudioSourceBuffer buffer;
+    };
+    std::thread decode_worker_;
+    std::mutex decode_mutex_;
+    std::condition_variable decode_cv_;
+    std::deque<DecodeRequest> decode_queue_;
+    DecodedTrack decoded_;
+    bool decode_quit_ = false;
+    std::atomic<int> advance_tag_{-1};
+    bool pending_submitted_ = false;
+
+    // Silent-clock fallback state.
+    bool silent_mode_ = false;
+    bool want_playing_ = false;
+    std::chrono::steady_clock::time_point play_requested_at_{};
+    std::chrono::steady_clock::time_point silent_started_at_{};
+    double silent_base_pos_ = 0.0;
+
+    // OS integration.
+    std::unique_ptr<Platform::OsIntegration> osi_;
+    WNDPROC original_proc_ = nullptr;
+    int hk_play_ = 0;
+    int hk_next_ = 0;
+    int hk_prev_ = 0;
+    bool exiting_ = false;
+
+    std::shared_ptr<Widgets::Button> repeat_btn_;
+    std::shared_ptr<Widgets::Label> track_label_;
 };
 
 // Defined AFTER WinMain below — see the note at the bottom.
