@@ -266,6 +266,14 @@ bool RtmpSession::SendMetadata(double width, double height, double fps,
     meta["framerate"] = Amf0Value::Number(fps);
     meta["videocodecid"] = Amf0Value::Number(video_codec_);
     meta["audiocodecid"] = Amf0Value::Number(audio_codec_);
+    // Extended info players read: duration for the seek bar, audio
+    // params for the stream info panel (0/unknown omitted).
+    if (duration_seconds_ > 0.0)
+        meta["duration"] = Amf0Value::Number(duration_seconds_);
+    if (audio_sample_rate_ > 0)
+        meta["audiosamplerate"] = Amf0Value::Number(audio_sample_rate_);
+    if (audio_channels_ > 0)
+        meta["audiochannels"] = Amf0Value::Number(audio_channels_);
 
     RtmpMessage msg;
     msg.type = static_cast<std::uint8_t>(RtmpMessageType::kDataAmf0);

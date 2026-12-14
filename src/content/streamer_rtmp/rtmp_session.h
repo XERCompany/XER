@@ -58,8 +58,16 @@ public:
     bool SendMedia(const RtmpMessage& msg, std::string* error);
 
     // onMetaData data message (spec 7.3.1: sent before the first media).
+    // duration/sample_rate/channels are what players show in their
+    // metadata panels — 0/unknown values are omitted from the object.
     bool SendMetadata(double width, double height, double fps,
                       std::string* error);
+    void SetMediaInfo(double duration_seconds, int audio_sample_rate,
+                      int audio_channels) {
+        duration_seconds_ = duration_seconds;
+        audio_sample_rate_ = audio_sample_rate;
+        audio_channels_ = audio_channels;
+    }
 
     bool connected() const { return connected_; }
     std::uint32_t publish_stream_id() const { return publish_stream_id_; }
@@ -83,6 +91,9 @@ private:
     std::uint32_t publish_stream_id_ = 1;
     int video_codec_ = 7;
     int audio_codec_ = 10;
+    double duration_seconds_ = 0.0;
+    int audio_sample_rate_ = 0;
+    int audio_channels_ = 0;
 };
 
 }  // namespace XER::Content::StreamerRtmp

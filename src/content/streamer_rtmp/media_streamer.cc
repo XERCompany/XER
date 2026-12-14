@@ -58,6 +58,8 @@ bool MediaFileStreamer::StreamFile(const std::string& file_path,
     session_ = std::make_unique<RtmpSession>(transport);
     const auto& config = source.config();
     session_->SetCodecs(config.video_codec, config.audio_codec);
+    session_->SetMediaInfo(config.duration_seconds, config.sample_rate,
+                           config.channels);
     if (!session_->ConnectPublish(url, error)) return false;
     if (!session_->SendMetadata(config.width, config.height, config.fps,
                                 error))
