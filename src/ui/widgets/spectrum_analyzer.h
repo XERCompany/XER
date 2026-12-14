@@ -66,6 +66,7 @@ private:
     // Smoothed magnitude per display bin + peak hold state, dB.
     std::vector<float> smooth_db_;
     std::vector<float> peak_db_;
+    std::vector<float> peak_hold_;  // per-bin seconds remaining before decay
     float floor_db_ = -90.0f;
     float ceiling_db_ = 0.0f;
     bool show_peaks_ = true;

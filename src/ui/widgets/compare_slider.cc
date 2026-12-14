@@ -43,7 +43,6 @@ void CompareSlider::Tick(double) {}
 
 bool CompareSlider::HandleEvent(const Event& event) {
     const auto b = GetBounds();
-    const float divider_x = b.x + position_ * b.width;
 
     switch (event.type) {
     case Event::Type::MouseDown: {

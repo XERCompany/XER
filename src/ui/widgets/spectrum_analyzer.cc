@@ -43,6 +43,7 @@ bool SpectrumAnalyzer::Initialize(float sample_rate, size_t fft_size) {
     feed_fill_ = 0;
     smooth_db_.assign(kDisplayBins, floor_db_);
     peak_db_.assign(kDisplayBins, floor_db_);
+    peak_hold_.assign(kDisplayBins, 0.0f);
     initialized_ = true;
     return true;
 }
@@ -105,8 +106,18 @@ void SpectrumAnalyzer::TransformFrame() {
         // step as the hop duration.
         const float dt = static_cast<float>(fft_size_ / 2) / sample_rate_;
         smooth_db_[d] += (db - smooth_db_[d]) * (1.0f - std::exp(-dt / tau));
-        // Peak hold with slow linear decay.
-        peak_db_[d] = std::max(db, peak_db_[d] - kPeakDecayDbPerSec * dt);
+        // True peak hold: a new peak re-arms the hold timer, the level
+        // pins for the hold time, THEN decays linearly. Decaying from
+        // the instant of the peak (the constant was previously unused)
+        // means nothing ever visibly holds.
+        if (db >= peak_db_[d]) {
+            peak_db_[d] = db;
+            peak_hold_[d] = kPeakHoldSeconds;
+        } else if (peak_hold_[d] > 0.0f) {
+            peak_hold_[d] -= dt;
+        } else {
+            peak_db_[d] = std::max(db, peak_db_[d] - kPeakDecayDbPerSec * dt);
+        }
     }
 }
 
