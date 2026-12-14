@@ -87,11 +87,14 @@ set(CMAKE_MODULE_LINKER_FLAGS_INIT "/machine:x64 ${_xer_libpath_flags}")
 # llvm-rc does not inherit /winsysroot — resource compiles (winver.h et
 # al.) need the CRT+SDK include paths handed over explicitly. The sdk
 # include root is derived from the lib dir: Lib/<ver> -> Include/<ver>.
-get_filename_component(_xer_crt_inc "${_xer_crt_lib}/../include" ABSOLUTE)
+get_filename_component(_xer_crt_inc "${_xer_crt_lib}/../../include" ABSOLUTE)
 get_filename_component(_xer_sdkvname "${_xer_sdkver}" NAME)
 get_filename_component(_xer_sdkroot "${_xer_sdkver}/../.." ABSOLUTE)
+# llvm-rc uses MSVC rc.exe flag syntax: /I <path> (space-separated,
+# uppercase) — lowercase -i is not parsed and the path would become a
+# positional input.
 set(CMAKE_RC_FLAGS_INIT
-    "-i \"${_xer_crt_inc}\" -i \"${_xer_sdkroot}/Include/${_xer_sdkvname}/ucrt\" -i \"${_xer_sdkroot}/Include/${_xer_sdkvname}/um\" -i \"${_xer_sdkroot}/Include/${_xer_sdkvname}/shared\"")
+    "/I \"${_xer_crt_inc}\" /I \"${_xer_sdkroot}/Include/${_xer_sdkvname}/ucrt\" /I \"${_xer_sdkroot}/Include/${_xer_sdkvname}/um\" /I \"${_xer_sdkroot}/Include/${_xer_sdkvname}/shared\"")
 
 # Try-compile must link full executables for MSVC ABI detection.
 set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)

@@ -21,6 +21,27 @@ $ToolchainFile = Join-Path $RepoRoot "cmake/platforms/windows-clangcl-x64.cmake"
 $Prefix = Join-Path $RepoRoot "third_party/.xersync-build/prefix-msvc"
 $BuildRoot = Join-Path $RepoRoot "third_party/.xersync-build/build-msvc"
 
+# Environment for non-cmake builds (openssl Configure et al.): clang-cl
+# reads INCLUDE/LIB exactly like MSVC cl. Forward slashes everywhere —
+# bash/cmd round-tripping mangles backslashes on this box.
+$Wsdk = Join-Path $RepoRoot "third_party/winsdk"
+$CrtVer = (Get-ChildItem "$Wsdk/VC/Tools/MSVC" -Directory | Sort-Object Name -Descending | Select-Object -First 1).Name
+$SdkVer = (Get-ChildItem "$Wsdk/Windows Kits/10/Include" -Directory | Sort-Object Name -Descending | Select-Object -First 1).Name
+$WsdkF = $Wsdk -replace "\\", "/"
+$env:INCLUDE = "$WsdkF/VC/Tools/MSVC/$CrtVer/include;$WsdkF/Windows Kits/10/Include/$SdkVer/ucrt;$WsdkF/Windows Kits/10/Include/$SdkVer/um;$WsdkF/Windows Kits/10/Include/$SdkVer/shared"
+$env:LIB = "$WsdkF/VC/Tools/MSVC/$CrtVer/lib/x64;$WsdkF/Windows Kits/10/Lib/$SdkVer/um/x64;$WsdkF/Windows Kits/10/Lib/$SdkVer/ucrt/x64"
+
+# MSVC-name shims: autotools/perl builds hardcode lib.exe/link.exe —
+# point them at the LLVM equivalents (created once, idempotent).
+$LlvmBin = Join-Path $RepoRoot "third_party/llvm-project/bin"
+if (-not (Test-Path "$LlvmBin/lib.exe")) {
+    Copy-Item "$LlvmBin/llvm-lib.exe" "$LlvmBin/lib.exe"
+}
+if (-not (Test-Path "$LlvmBin/link.exe")) {
+    Copy-Item "$LlvmBin/lld-link.exe" "$LlvmBin/link.exe"
+}
+$env:PATH = "$LlvmBin;$env:PATH"
+
 # Per-dep cmake configure args. Static-only everywhere: the MSVC
 # runtime is linked dynamically (/MD) but the deps themselves are
 # static archives — same shape the mingw prefix had.
