@@ -45,7 +45,26 @@ GitProbe ProbeRepo(const std::filesystem::path& dir) {
     const fs::path self = fs::weakly_canonical(dir, tec);
     if (tec || toplevel != self) {
         // Inside an outer worktree (vendored subtree): record the
-        // outer repo's last-touch commit as the honest revision.
+        // outer repo's last-touch commit as the honest revision — but
+        // only when the directory actually carries content. An empty
+        // directory inside the outer worktree is typically an
+        // uninitialized git submodule gitlink (actions/checkout leaves
+        // exactly those behind), and treating it as vendored means the
+        // dep never clones: the analyzer then generates empty source
+        // lists and every downstream configure fails with the
+        // misleading "No SOURCES given to target".
+        bool has_files = false;
+        std::error_code fec;
+        for (const auto& entry : fs::directory_iterator(dir, fec)) {
+            if (!entry.is_directory(fec) ||
+                entry.path().filename().string() != ".git") {
+                has_files = true;
+                break;
+            }
+        }
+        if (!has_files) {
+            return p;
+        }
         const std::string vd = VendoredDescribe(dir);
         if (!vd.empty()) {
             p.vendored = true;

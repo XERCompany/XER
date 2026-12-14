@@ -132,6 +132,20 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+      - name: Install ninja
+        shell: pwsh
+        run: |
+          # The windows-2025-vs2026 runner image does not ship ninja on
+          # PATH, and every dep mini-project configures with -G Ninja.
+          # Ninja is a host toolchain piece (like cmake/nasm), never a
+          # project library, so a direct download is appropriate.
+          $ninjaDir = "$env:RUNNER_TEMP\ninja-bin"
+          New-Item -ItemType Directory -Force -Path $ninjaDir | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip" -OutFile "$ninjaDir\ninja.zip"
+          Expand-Archive -Path "$ninjaDir\ninja.zip" -DestinationPath $ninjaDir -Force
+          "$ninjaDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          & "$ninjaDir\ninja.exe" --version
+
       - name: Sync third_party manifest
         shell: pwsh
         run: |

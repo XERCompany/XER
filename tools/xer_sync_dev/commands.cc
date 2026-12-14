@@ -330,7 +330,26 @@ SyncOutcome SyncGitDep(const Manifest& m, const Dependency& d,
     SyncOutcome r;
     const fs::path dir = DepDir(m, d);
     std::error_code ec;
-    const bool present = fs::is_directory(dir, ec);
+    bool present = fs::is_directory(dir, ec);
+
+    if (present) {
+        // An empty directory does not count as present: actions/checkout
+        // materializes uninitialized git submodule gitlinks as exactly
+        // that — an empty dir — and accepting it means the dep is never
+        // cloned while cmake-gen happily emits an empty source list,
+        // surfacing much later as "No SOURCES given to target". One
+        // entry is enough to call it content.
+        bool has_entries = false;
+        std::error_code itec;
+        for (const auto& ignored : fs::directory_iterator(dir, itec)) {
+            (void)ignored;
+            has_entries = true;
+            break;
+        }
+        if (!has_entries) {
+            present = false;
+        }
+    }
 
     if (!present) {
         if (o.check_only) {
