@@ -172,4 +172,84 @@ DocumentQuad SnapQuadToEdges(const GrayImage& edges, const DocumentQuad& user_qu
     return result;
 }
 
+namespace {
+
+void PlotThick(RgbaImage& image, int x, int y, int thickness, uint8_t r, uint8_t g, uint8_t b) {
+    const int half = thickness / 2;
+    for (int dy = -half; dy <= half; ++dy) {
+        for (int dx = -half; dx <= half; ++dx) {
+            const int px = x + dx, py = y + dy;
+            if (px >= 0 && py >= 0 && px < image.width && py < image.height) {
+                uint8_t* p = image.Pixel(px, py);
+                p[0] = r;
+                p[1] = g;
+                p[2] = b;
+                p[3] = 255;
+            }
+        }
+    }
+}
+
+void DrawLineSegment(RgbaImage& image, float x0, float y0, float x1, float y1,
+                     int thickness, uint8_t r, uint8_t g, uint8_t b) {
+    const float dx = x1 - x0, dy = y1 - y0;
+    const int steps = std::max(1, static_cast<int>(std::max(std::abs(dx), std::abs(dy))));
+    for (int i = 0; i <= steps; ++i) {
+        const float t = static_cast<float>(i) / steps;
+        PlotThick(image, static_cast<int>(std::lround(x0 + dx * t)),
+                  static_cast<int>(std::lround(y0 + dy * t)), thickness, r, g, b);
+    }
+}
+
+void FillDisc(RgbaImage& image, float cx, float cy, float radius, uint8_t r, uint8_t g, uint8_t b) {
+    const int x0 = static_cast<int>(cx - radius), x1 = static_cast<int>(cx + radius);
+    const int y0 = static_cast<int>(cy - radius), y1 = static_cast<int>(cy + radius);
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= radius * radius) {
+                if (x >= 0 && y >= 0 && x < image.width && y < image.height) {
+                    uint8_t* p = image.Pixel(x, y);
+                    p[0] = r;
+                    p[1] = g;
+                    p[2] = b;
+                    p[3] = 255;
+                }
+            }
+        }
+    }
+}
+
+}  // namespace
+
+void DrawPolyline(RgbaImage& image, const float points[][2], int count, bool closed,
+                  uint8_t r, uint8_t g, uint8_t b, int thickness) {
+    if (!image.Valid() || count < 2) {
+        return;
+    }
+    for (int i = 0; i + 1 < count; ++i) {
+        DrawLineSegment(image, points[i][0], points[i][1], points[i + 1][0], points[i + 1][1], thickness, r, g, b);
+    }
+    if (closed) {
+        DrawLineSegment(image, points[count - 1][0], points[count - 1][1], points[0][0], points[0][1], thickness, r, g, b);
+    }
+}
+
+void DrawDocumentFrame(RgbaImage& image, const DocumentQuad& quad,
+                       uint8_t r, uint8_t g, uint8_t b, int thickness, bool corner_handles) {
+    if (!image.Valid() || !quad.valid) {
+        return;
+    }
+    float pts[4][2];
+    for (int i = 0; i < 4; ++i) {
+        pts[i][0] = quad.corners[i].x;
+        pts[i][1] = quad.corners[i].y;
+    }
+    DrawPolyline(image, pts, 4, true, r, g, b, thickness);
+    if (corner_handles) {
+        for (int i = 0; i < 4; ++i) {
+            FillDisc(image, quad.corners[i].x, quad.corners[i].y, thickness * 2.5f, r, g, b);
+        }
+    }
+}
+
 }  // namespace XER::MVE

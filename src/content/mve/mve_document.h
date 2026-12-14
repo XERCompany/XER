@@ -49,4 +49,17 @@ GrayImage ExtractDocument(const GrayImage& src, const DocumentQuad& quad, int ou
 // corners stay as-is when no edge is nearby.
 DocumentQuad SnapQuadToEdges(const GrayImage& edges, const DocumentQuad& user_quad, float snap_radius = 24.0f);
 
+// Draw the document quad as a colored frame over an RGBA image (camera
+// preview overlay). `color` is user-selected per the MVE spec; thickness in
+// pixels. Corner handles drawn as filled discs for grab affordance.
+void DrawDocumentFrame(RgbaImage& image, const DocumentQuad& quad,
+                       uint8_t r, uint8_t g, uint8_t b, int thickness = 2, bool corner_handles = true);
+
+// Draw an arbitrary polyline overlay (used for tracked face boxes, detection
+// boxes, OCR line boxes).
+void DrawPolyline(RgbaImage& image, const float points[][2], int count, bool closed,
+                  uint8_t r, uint8_t g, uint8_t b, int thickness = 1);
+
 }  // namespace XER::MVE
+
+

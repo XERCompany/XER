@@ -86,7 +86,25 @@ public:
     // Grab and analyze one camera frame. Tracking state persists across calls.
     LiveFrame PumpCamera(bool extract_meshes = true, std::string* error_out = nullptr);
 
+    // ---- Preview overlays -------------------------------------------------
+    // User-selected document frame color (default cyan-green). Per the MVE
+    // spec the user picks the frame color; the camera pipeline snaps the
+    // frame to the detected sheet and renders it with these colors.
+    void SetDocumentFrameColor(uint8_t r, uint8_t g, uint8_t b) {
+        frame_r = r; frame_g = g; frame_b = b;
+    }
+    // Snap a user-dragged document frame to the nearest strong edges in the
+    // image — the camera/photo flow where the user roughly positions the
+    // colored frame and the system fits it precisely to the sheet.
+    DocumentQuad SnapUserQuad(const RgbaImage& image, const DocumentQuad& user_quad) const;
+
+    // Draw all overlays for a live frame into its image: document frame in
+    // the user color (snapped to edges), tracked face boxes with ids, mesh
+    // landmark points, detection boxes.
+    void DrawOverlays(LiveFrame& frame) const;
+
 private:
+    uint8_t frame_r = 0, frame_g = 230, frame_b = 180;
     ObjectDetector object_detector_;
     FaceDetector face_detector_;
     FaceMesh face_mesh_;

@@ -1,4 +1,5 @@
 #include "mve_engine.h"
+#include "mve_preprocess.h"
 
 namespace XER::MVE {
 
@@ -167,6 +168,42 @@ VisionEngine::LiveFrame VisionEngine::PumpCamera(bool extract_meshes, std::strin
     // Document detection on live frames is cheap enough at 720p.
     frame.document = DetectDocumentQuad(RgbaToGray(frame.image));
     return frame;
+}
+
+DocumentQuad VisionEngine::SnapUserQuad(const RgbaImage& image, const DocumentQuad& user_quad) const {
+    if (!image.Valid() || !user_quad.valid) {
+        return user_quad;
+    }
+    const GrayImage gray = RgbaToGray(image);
+    const GrayImage blurred = GaussianBlur(gray, 1.2f);
+    const GrayImage edges = CannyEdges(blurred, 40.0f, 100.0f);
+    return SnapQuadToEdges(edges, user_quad, 32.0f);
+}
+
+void VisionEngine::DrawOverlays(LiveFrame& frame) const {
+    if (!frame.valid) {
+        return;
+    }
+    if (frame.document.valid) {
+        DrawDocumentFrame(frame.image, frame.document, frame_r, frame_g, frame_b, 2, true);
+    }
+    for (const TrackedFace& face : frame.tracked_faces) {
+        float box[4][2] = {{face.box.x0, face.box.y0}, {face.box.x1, face.box.y0},
+                           {face.box.x1, face.box.y1}, {face.box.x0, face.box.y1}};
+        DrawPolyline(frame.image, box, 4, true, 60, 160, 255, 1);
+    }
+    for (const FaceMeshResult& mesh : frame.meshes) {
+        for (const FaceLandmark& lm : mesh.landmarks) {
+            const int x = static_cast<int>(lm.x);
+            const int y = static_cast<int>(lm.y);
+            if (x >= 0 && y >= 0 && x < frame.image.width && y < frame.image.height) {
+                uint8_t* p = frame.image.Pixel(x, y);
+                p[0] = 255;
+                p[1] = 120;
+                p[2] = 40;
+            }
+        }
+    }
 }
 
 }  // namespace XER::MVE
