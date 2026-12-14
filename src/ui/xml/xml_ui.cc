@@ -72,6 +72,7 @@
 #include "../widgets/input_group.h"
 #include "../widgets/item.h"
 #include "../widgets/kbd.h"
+#include "../widgets/kanban_board.h"
 #include "../widgets/label.h"
 #include "../widgets/marker.h"
 #include "../widgets/message.h"
@@ -500,6 +501,44 @@ m["DiffViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
                 BadgeVariantOf(PropS(n, "variant", "default")));
             return std::shared_ptr<Widgets::Widget>(b);
         });
+
+m["KanbanBoard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::KanbanBoard::Create();
+    // columns encoding: "Title1:card,card;Title2:card,card"
+    if (HasProp(n, "columns")) {
+        const std::string spec = PropS(n, "columns", ctx);
+        std::vector<Widgets::KanbanBoard::Column> columns;
+        size_t pos = 0;
+        while (pos <= spec.size()) {
+            const size_t end = spec.find(';', pos);
+            std::string part = spec.substr(
+                pos, end == std::string::npos ? std::string::npos : end - pos);
+            Widgets::KanbanBoard::Column col;
+            const auto colon = part.find(':');
+            col.title = colon == std::string::npos ? part : part.substr(0, colon);
+            if (colon != std::string::npos) {
+                std::string rest = part.substr(colon + 1);
+                size_t cp = 0;
+                int seq = 0;
+                while (cp <= rest.size()) {
+                    const size_t ce = rest.find(',', cp);
+                    std::string card = rest.substr(
+                        cp, ce == std::string::npos ? std::string::npos : ce - cp);
+                    if (!card.empty()) {
+                        col.cards.push_back({col.title + std::to_string(seq++), card});
+                    }
+                    if (ce == std::string::npos) break;
+                    cp = ce + 1;
+                }
+            }
+            columns.push_back(std::move(col));
+            if (end == std::string::npos) break;
+            pos = end + 1;
+        }
+        w->SetColumns(std::move(columns));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
         m["Kbd"] = Simple([](xmlNodePtr n, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(
