@@ -82,6 +82,11 @@ bool CompoundSelector::Matches(const CSSElement& el,
                 if (!MatchesNth(s.nth_a, s.nth_b, nth_index()))
                     return false;
                 break;
+            case SimpleSelector::Type::kRoot:
+                // :root — the tree-scope root element (no parent).
+                // Stateless, so no dynamic-pseudo bit.
+                if (el.Parent() != nullptr) return false;
+                break;
         }
     }
     return true;
@@ -115,7 +120,8 @@ bool ParsePseudo(CompoundSelector* comp, const std::string& tok,
     struct P { const char* name; T type; };
     static const P kSimple[] = {
         {":focus", T::kFocus}, {":hover", T::kHover},
-        {":active", T::kActive}, {":first-child", T::kFirstChild},
+        {":active", T::kActive}, {":root", T::kRoot},
+        {":first-child", T::kFirstChild},
         {":last-child", T::kLastChild},
     };
     for (const auto& p : kSimple) {

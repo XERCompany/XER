@@ -18,7 +18,7 @@ struct SimpleSelector {
     enum class Type : std::uint8_t {
         kTag, kId, kClass, kAttribute, kUniversal,
         kFocus, kHover, kActive,
-        kFirstChild, kLastChild, kNthChild,
+        kFirstChild, kLastChild, kNthChild, kRoot,
     };
     Type type = Type::kTag;
     std::string value;       // tag / id / class / attribute name

@@ -191,4 +191,30 @@ void ApplyComputedToTokens(const Content::CSS::ComputedStyle& style,
     len("font-title", &tokens->font_title);
 }
 
+CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
+    CssVisualOverrides out;
+    if (const std::string* v = style.Get("background-color")) {
+        if (const auto c = ParseColor(*v)) out.fill = *c;
+    }
+    if (const std::string* v = style.Get("border-color")) {
+        if (const auto c = ParseColor(*v)) out.stroke = *c;
+    }
+    if (const std::string* v = style.Get("color")) {
+        if (const auto c = ParseColor(*v)) out.text = *c;
+    }
+    if (const std::string* v = style.Get("border-radius")) {
+        if (const auto l = ParseLength(*v)) out.radius = *l;
+    }
+    if (const std::string* v = style.Get("border-width")) {
+        if (const auto l = ParseLength(*v)) out.stroke_width = *l;
+    }
+    if (const std::string* v = style.Get("font-size")) {
+        if (const auto l = ParseLength(*v)) out.font_size = *l;
+    }
+    if (const std::string* v = style.Get("padding")) {
+        if (const auto l = ParseLength(*v)) out.padding = *l;
+    }
+    return out;
+}
+
 }  // namespace XER::UI::CSS

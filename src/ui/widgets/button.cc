@@ -7,6 +7,7 @@
 #include "motion/motion.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 #include "widget_tree.h"
 
 namespace XER::UI::Widgets {
@@ -271,7 +272,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     Layout::Rect surface = bounds;
     surface.y += press * 1.5f;
     surface.height = std::max(1.0f, surface.height - press * 1.5f);
-    const float radius = tokens.radius_medium;
+    float radius = tokens.radius_medium;
 
     Theme::Color fill_color{};
     Theme::Color stroke_color{};
@@ -348,11 +349,32 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
         }
     }
 
+    // CSS bridge: explicit author properties win over theme/state
+    // colors. Pseudo-states need no special casing — the engine already
+    // recalculated this widget's style for :hover/:active/:focus.
+    float css_stroke_width = 1.0f;
+    float css_font_size = tokens.font_body;
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.fill) {
+            fill_color = *css.fill;
+            has_fill = true;
+        }
+        if (css.stroke) {
+            stroke_color = *css.stroke;
+            has_stroke = true;
+        }
+        if (css.text) text_color = *css.text;
+        if (css.radius) radius = *css.radius;
+        if (css.stroke_width) css_stroke_width = *css.stroke_width;
+        if (css.font_size) css_font_size = *css.font_size;
+    }
+
     if (has_fill) {
         renderer.FillRect(surface, fill_color, radius);
     }
     if (has_stroke) {
-        renderer.StrokeRect(surface, stroke_color, 1.0f, radius);
+        renderer.StrokeRect(surface, stroke_color, css_stroke_width, radius);
     }
     // Press shading: a faint foreground wash sells the depth without a shadow
     // primitive (works on both light and dark themes).
@@ -382,7 +404,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
             tokens.focus, 1.0f, radius + 2.0f);
     }
 
-    const Rendering::TextStyle style{text_color, tokens.font_body, 500};
+    const Rendering::TextStyle style{text_color, css_font_size, 500};
     const bool has_chevron = HasMenu();
     if (loading_) {
         // Loading shifts the label right so it clears the spinner; the preferred

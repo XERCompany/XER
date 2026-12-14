@@ -34,6 +34,28 @@ std::optional<float> ParseLength(std::string_view value,
 void ApplyComputedToTokens(const Content::CSS::ComputedStyle& style,
                            Theme::Tokens* tokens);
 
+// Per-widget visual overrides — the consumption half of the CSS bridge.
+// Widgets call this in Render after computing their state-driven colors;
+// explicit CSS properties then win over theme/state defaults. Pseudo-state
+// variants (:hover/:active) need no special handling here — the engine
+// already recalculates into a different ComputedStyle for those states.
+struct CssVisualOverrides {
+    std::optional<Theme::Color> fill;     // background-color
+    std::optional<Theme::Color> stroke;   // border-color
+    std::optional<Theme::Color> text;     // color
+    std::optional<float> radius;          // border-radius
+    std::optional<float> stroke_width;    // border-width
+    std::optional<float> font_size;       // font-size
+    std::optional<float> padding;         // padding (uniform shorthand)
+    bool any() const {
+        return fill || stroke || text || radius || stroke_width ||
+               font_size || padding;
+    }
+};
+// Reads the visual properties understood by widgets. Absent/unparsable
+// values stay nullopt so theme colors survive.
+CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style);
+
 }  // namespace XER::UI::CSS
 
 #endif  // XER_UI_STYLE_STYLE_VALUES_H
