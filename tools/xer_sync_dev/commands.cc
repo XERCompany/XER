@@ -569,7 +569,16 @@ SyncOutcome SyncBinaryDep(const Manifest& m, const Dependency& d,
     SyncOutcome r;
     const fs::path dir = DepDir(m, d);
     std::error_code ec;
-    if (fs::is_directory(dir, ec)) {
+    // Presence requires the extraction marker: several binary-dep dirs
+    // (llvm-mingw, onnxruntime, ...) exist in the outer repository as
+    // partial committed scaffolds — text configs and small support
+    // files tracked in git while the actual toolchain binaries are not.
+    // A bare is_directory check accepts that scaffold and the real
+    // payload is never downloaded, surfacing much later as a missing
+    // compiler. Only a dir that xsd itself finished extracting counts
+    // as present.
+    const fs::path marker = dir / ".xersync-binary-complete";
+    if (fs::is_directory(dir, ec) && fs::is_regular_file(marker, ec)) {
         state->SetString(d.name, "kind", "binary");
         state->SetString(d.name, "url", d.url);
         state->SetString(d.name, "last_check", NowIso8601());
@@ -706,6 +715,11 @@ SyncOutcome SyncBinaryDep(const Manifest& m, const Dependency& d,
             r.hard_error = true;
             return r;
         }
+    }
+
+    {
+        std::ofstream mmark(marker, std::ios::binary | std::ios::trunc);
+        mmark << d.url << "\n" << fname << "\n" << NowIso8601() << "\n";
     }
 
     std::string ver = fname;
