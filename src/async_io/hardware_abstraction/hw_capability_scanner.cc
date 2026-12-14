@@ -33,13 +33,26 @@ HwCapabilities HwCapabilityScanner::Scan() {
     caps.cpu_core_count = static_cast<int>(std::thread::hardware_concurrency());
 
 #if defined(_WIN32)
-    // SSE4 / AVX2 / AVX-512 via __cpuid.
+    // SSE4 / AVX2 / AVX-512 via cpuid. clang-cl ships the same
+    // cross-platform <cpuid.h> as every clang; only fall back to the
+    // MSVC-style __cpuid intrinsic when it is absent.
+    #if defined(__clang__) && __has_include(<cpuid.h>)
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    if (__get_cpuid(1, &eax, &ebx, &ecx, &edx)) {
+        caps.has_sse4 = (ecx & (1u << 20)) != 0;   // SSE4.2 in ECX
+    }
+    if (__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx)) {
+        caps.has_avx2   = (ebx & (1u << 5))  != 0;  // AVX2 in EBX
+        caps.has_avx512 = (ebx & (1u << 16)) != 0;  // AVX-512F in EBX
+    }
+    #else
     int regs[4] = {};
     __cpuid(regs, 1);
     caps.has_sse4 = (regs[2] & (1u << 20)) != 0;   // SSE4.2 in ECX
     __cpuid(regs, 7);
     caps.has_avx2   = (regs[1] & (1u << 5))  != 0;  // AVX2 in EBX
     caps.has_avx512 = (regs[1] & (1u << 16)) != 0;  // AVX-512F in EBX
+    #endif
 
     // Total RAM via GlobalMemoryStatusEx.
     MEMORYSTATUSEX mem_status{};

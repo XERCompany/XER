@@ -28,6 +28,7 @@ INCS = [
     f"/I{MP}/source/pdf",
     f"/I{TPD}/freetype/include",
     f"/I{TPD}/harfbuzz/src",
+    f"/I{TPD}/harfbuzz/src/hb-ucdn",
     f"/I{TPD}/jbig2dec",
     f"/I{TPD}/openjpeg/src/lib/openjp2",
     f"/I{TPD}/mujs",
@@ -43,11 +44,15 @@ INCS = [
 DEFS = [
     "/DWIN32", "/D_CRT_SECURE_NO_WARNINGS", "/D_CRT_NON_CONFORMING_SWPRINTFS",
     "/DHAVE_STDINT_H", "/DOPJ_STATIC", "/DFT2_BUILD_LIBRARY",
-    "/DFZ_ENABLE_JS=0",
+    "/DFZ_ENABLE_JS=0", "/DFZ_ENABLE_JBIG2DEC=1",
+    "/DHAVE_UCDN", "/DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR", "/DHB_NO_MT", "/DHAVE_FREETYPE",
 ]
 
 def ls_c(pattern):
     return sorted(glob.glob(pattern))
+
+INCS_CMARK = [f"/I{TPD}/cmark-gfm/src", f"/I{TPD}/cmark-gfm/extensions"] + [
+    x for x in [] ]
 
 def compile_set(name, srcs):
     objdir = os.path.join(OUT, name)
@@ -58,7 +63,12 @@ def compile_set(name, srcs):
         obj = os.path.join(objdir, os.path.basename(src)[:-2] + ".obj")
         if os.path.exists(obj):
             return None
-        cmd = [CLANGCL, "/nologo", "/O2", "/MT", "/c", src, "/Fo" + obj] + INCS + DEFS
+        incs = INCS
+        if name == "cmark":
+            # cmark's private <parser.h>/<utf8.h>/<render.h> must win
+            # over same-named headers in gumbo/harfbuzz.
+            incs = [f"/I{TPD}/cmark-gfm/src", f"/I{TPD}/cmark-gfm/extensions"] + INCS
+        cmd = [CLANGCL, "/nologo", "/O2", "/MT", "-msse4.1", "/c", src, "/Fo" + obj] + incs + DEFS
         r = subprocess.run(cmd, env=env, capture_output=True, text=True)
         if r.returncode != 0 or not os.path.exists(obj):
             return (os.path.basename(src), r.stderr or r.stdout)
@@ -76,20 +86,23 @@ def compile_set(name, srcs):
     return failed
 
 SETS = {
-    "fitz": ls_c(os.path.join(MP, "source", "fitz", "*.c")),
+    "fitz": [s for s in ls_c(os.path.join(MP, "source", "fitz", "*.c")) if os.path.basename(s) not in ("output-docx.c","output-pdfocr.c")],
     "pdf": ls_c(os.path.join(MP, "source", "pdf", "*.c")),
     "xps": ls_c(os.path.join(MP, "source", "xps", "*.c")),
     "svg": ls_c(os.path.join(MP, "source", "svg", "*.c")),
     "cbz": ls_c(os.path.join(MP, "source", "cbz", "*.c")),
     "html": ls_c(os.path.join(MP, "source", "html", "*.c")),
-    "freetype": ls_c(os.path.join(TPD, "freetype", "src", "*", "*.c")),
-    "harfbuzz": ls_c(os.path.join(TPD, "harfbuzz", "src", "*.c")),
-    "jbig2dec": ls_c(os.path.join(TPD, "jbig2dec", "*.c")),
-    "openjpeg": ls_c(os.path.join(TPD, "openjpeg", "src", "lib", "openjp2", "*.c")),
+    "freetype": [s for s in [os.path.join(TPD,"freetype","src","base","ftbase.c"),os.path.join(TPD,"freetype","src","base","ftbbox.c"),os.path.join(TPD,"freetype","src","base","ftbdf.c"),os.path.join(TPD,"freetype","src","base","ftbitmap.c"),os.path.join(TPD,"freetype","src","base","ftcid.c"),os.path.join(TPD,"freetype","src","base","ftdebug.c"),os.path.join(TPD,"freetype","src","base","ftfstype.c"),os.path.join(TPD,"freetype","src","base","ftgasp.c"),os.path.join(TPD,"freetype","src","base","ftglyph.c"),os.path.join(TPD,"freetype","src","base","ftgxval.c"),os.path.join(TPD,"freetype","src","base","ftinit.c"),os.path.join(TPD,"freetype","src","base","ftmm.c"),os.path.join(TPD,"freetype","src","base","ftpatent.c"),os.path.join(TPD,"freetype","src","base","ftpfr.c"),os.path.join(TPD,"freetype","src","base","ftstroke.c"),os.path.join(TPD,"freetype","src","base","ftsynth.c"),os.path.join(TPD,"freetype","src","base","ftsystem.c"),os.path.join(TPD,"freetype","src","base","fttype1.c"),os.path.join(TPD,"freetype","src","base","ftwinfnt.c"),os.path.join(TPD,"freetype","src","autofit","autofit.c"),os.path.join(TPD,"freetype","src","bdf","bdf.c"),os.path.join(TPD,"freetype","src","cache","ftcache.c"),os.path.join(TPD,"freetype","src","cff","cff.c"),os.path.join(TPD,"freetype","src","cid","type1cid.c"),os.path.join(TPD,"freetype","src","gzip","ftgzip.c"),os.path.join(TPD,"freetype","src","lzw","ftlzw.c"),os.path.join(TPD,"freetype","src","bzip2","ftbzip2.c"),os.path.join(TPD,"freetype","src","pcf","pcf.c"),os.path.join(TPD,"freetype","src","pfr","pfr.c"),os.path.join(TPD,"freetype","src","psaux","psaux.c"),os.path.join(TPD,"freetype","src","pshinter","pshinter.c"),os.path.join(TPD,"freetype","src","psnames","psnames.c"),os.path.join(TPD,"freetype","src","raster","raster.c"),os.path.join(TPD,"freetype","src","sfnt","sfnt.c"),os.path.join(TPD,"freetype","src","smooth","smooth.c"),os.path.join(TPD,"freetype","src","truetype","truetype.c"),os.path.join(TPD,"freetype","src","type1","type1.c"),os.path.join(TPD,"freetype","src","type42","type42.c"),os.path.join(TPD,"freetype","src","winfonts","winfnt.c")] if os.path.exists(s)],
+    "harfbuzz": [s for s in sorted(glob.glob(os.path.join(TPD, "harfbuzz", "src", "*.cc"))) if not os.path.basename(s).startswith((
+        "hb-coretext", "hb-directwrite", "hb-uniscribe", "hb-gdi",
+        "hb-glib", "hb-gobject", "hb-graphite2", "hb-icu",
+        "test-", "dump-")) and os.path.basename(s) not in ("main.cc", "test.cc")],
+    "jbig2dec": [s for s in ls_c(os.path.join(TPD, "jbig2dec", "*.c")) if os.path.basename(s) not in ("jbig2_image_png.c","jbig2dec.c","getopt.c","getopt1.c","sha1.c","test_jbig2dec.py","pbm2png.c")],
+    "openjpeg": [s for s in ls_c(os.path.join(TPD, "openjpeg", "src", "lib", "openjp2", "*.c")) if os.path.basename(s) not in ("bench_dwt.c","test_sparse_array.c","t1_generate_luts.c","opj_mkelement.c","cidx_manager.c","phix_manager.c","ppix_manager.c","thix_manager.c","tpix_manager.c")],
     "lcms2": ls_c(os.path.join(TPD, "lcms2", "src", "*.c")),
     "gumbo": ls_c(os.path.join(TPD, "gumbo-parser", "src", "*.c")),
     "zlib": ls_c(os.path.join(TPD, "zlib", "*.c")),
-    "libjpeg": ls_c(os.path.join(TPD, "libjpeg", "*.c")),
+    "libjpeg": [s for s in ls_c(os.path.join(TPD, "libjpeg", "*.c")) if os.path.basename(s) not in ("cjpeg.c","djpeg.c","jpegtran.c","rdjpgcom.c","wrjpgcom.c","cdjpeg.c","rdcolmap.c","rdbmp.c","rdgif.c","rdppm.c","rdrle.c","rdswitch.c","rdtarga.c","wrbmp.c","wrgif.c","wrppm.c","wrrle.c","wrtarga.c","ckconfig.c","example.c","jmemdos.c","jmemdosa.asm","ansi2knr.c","jmemmac.c","jmemname.c")],
     "mujs": ls_c(os.path.join(TPD, "mujs", "*.c")),
     "cmark": ls_c(os.path.join(TPD, "cmark-gfm", "src", "*.c")) + ls_c(os.path.join(TPD, "cmark-gfm", "extensions", "*.c")),
 }

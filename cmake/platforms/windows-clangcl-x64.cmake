@@ -52,8 +52,8 @@ set(CMAKE_RC_COMPILER  "${XER_LLVM_ROOT}/bin/llvm-rc.exe")
 # MSVC driver logic probes under that root. lld-link is selected with
 # -fuse-ld=lld since plain link.exe does not exist here.
 set(_xer_sysroot_flags "/winsysroot ${XER_WINSDK_ROOT}")
-set(CMAKE_C_FLAGS_INIT   "${_xer_sysroot_flags} -fuse-ld=lld")
-set(CMAKE_CXX_FLAGS_INIT "${_xer_sysroot_flags} /EHsc /std:c++20 -fuse-ld=lld")
+set(CMAKE_C_FLAGS_INIT   "${_xer_sysroot_flags} -fuse-ld=lld /DNOMINMAX /DWIN32_LEAN_AND_MEAN")
+set(CMAKE_CXX_FLAGS_INIT "${_xer_sysroot_flags} /EHsc /std:c++20 -fuse-ld=lld /DNOMINMAX /DWIN32_LEAN_AND_MEAN")
 
 # x86_64 target triple for the MSVC ABI.
 set(CMAKE_C_COMPILER_TARGET   x86_64-pc-windows-msvc)
