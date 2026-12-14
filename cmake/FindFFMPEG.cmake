@@ -11,6 +11,55 @@
 # Honors COMPONENTS: libavdevice libavfilter libavformat libavcodec
 # libswresample libswscale libavutil (the set the project actually uses).
 
+# --- MSVC/clang-cl branch ------------------------------------------------
+# The pure llvm-project toolchain consumes the prebuilt xersync ffmpeg
+# distribution directly: C-ABI DLLs plus MSVC-compatible import libraries
+# (avformat.lib et al). No pkg-config, no .dll.a, no GNU link flags.
+if(MSVC)
+    set(FFMPEG_LIBRARIES)
+    set(FFMPEG_INCLUDE_DIRS)
+    set(FFMPEG_LIBRARY_DIRS)
+    set(FFMPEG_VERSION "")
+    set(_ff_msvc_missing "")
+    if(NOT FFmpeg_FIND_COMPONENTS)
+        set(FFmpeg_FIND_COMPONENTS
+            libavdevice libavfilter libavformat libavcodec
+            libswresample libswscale libavutil)
+    endif()
+    find_path(_ff_msvc_inc libavformat/avformat.h
+        PATHS "${XER_XERSYNC_PREFIX}/include" ${CMAKE_PREFIX_PATH}
+        NO_DEFAULT_PATH)
+    foreach(_comp IN LISTS FFmpeg_FIND_COMPONENTS)
+        string(REPLACE "lib" "" _ff_short "${_comp}")
+        find_library(_ff_msvc_lib_${_ff_short}
+            NAMES ${_ff_short} lib${_ff_short}
+            PATHS "${XER_XERSYNC_PREFIX}/lib" ${CMAKE_PREFIX_PATH}
+            NO_DEFAULT_PATH)
+        if(_ff_msvc_lib_${_ff_short})
+            list(APPEND FFMPEG_LIBRARIES "${_ff_msvc_lib_${_ff_short}}")
+        else()
+            list(APPEND _ff_msvc_missing ${_comp})
+        endif()
+    endforeach()
+    if(_ff_msvc_inc)
+        list(APPEND FFMPEG_INCLUDE_DIRS "${_ff_msvc_inc}")
+    else()
+        list(APPEND _ff_msvc_missing headers)
+    endif()
+    get_filename_component(FFMPEG_LIBRARY_DIRS "${XER_XERSYNC_PREFIX}/lib" ABSOLUTE)
+
+    include(FindPackageHandleStandardArgs)
+    find_package_handle_standard_args(FFMPEG
+        FOUND_VAR FFMPEG_FOUND
+        REQUIRED_VARS FFMPEG_LIBRARIES FFMPEG_INCLUDE_DIRS
+        HANDLE_COMPONENTS)
+    if(FFMPEG_FOUND)
+        message(STATUS "FFMPEG: MSVC import libs (${_ff_msvc_inc})")
+    endif()
+    return()
+endif()
+# --- end MSVC branch ------------------------------------------------------
+
 include(CMakeFindDependencyMacro)
 find_dependency(PkgConfig)
 

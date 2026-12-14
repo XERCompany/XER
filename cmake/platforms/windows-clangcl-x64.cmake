@@ -15,6 +15,7 @@
 #     --preserve-ms-arch-notation` output (VC/ + Windows Kits/ trees)
 
 set(CMAKE_SYSTEM_NAME Windows)
+set(CMAKE_SYSTEM_PROCESSOR AMD64)
 
 get_filename_component(_xer_repo_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(XER_LLVM_ROOT "${_xer_repo_root}/third_party/llvm-project"
