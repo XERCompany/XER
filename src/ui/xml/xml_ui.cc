@@ -650,6 +650,10 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["Toast"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(Widgets::Toast::Create());
+        });
+
         m["ActivityHeatmap"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(Widgets::ActivityHeatmap::Create());
         });
