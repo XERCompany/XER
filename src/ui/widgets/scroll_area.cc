@@ -144,12 +144,41 @@ void ScrollArea::SetContent(std::shared_ptr<Widget> content) {
 
 void ScrollArea::ScrollTo(float y) {
     const float clamped = std::clamp(y, 0.0f, scroll_range_);
+    // Direct manipulation (scrollbar drag, keyboard, programmatic)
+    // snaps — animation is only for wheel input, where the input
+    // itself is discrete but the eye tracks continuous motion.
+    wheel_target_ = clamped;
     if (clamped == scroll_y_) {
         return;
     }
     scroll_y_ = clamped;
     RelayoutContent();
     Invalidate();
+}
+
+void ScrollArea::Tick(double dt_seconds) {
+    if (wheel_target_.has_value()) {
+        // Exponential approach, tau tuned so a notch settles in ~200ms:
+        // short enough that stopping feels immediate (scrolljacking
+        // research: inertia must never outlive the user's input),
+        // long enough that motion is continuous rather than stepped.
+        constexpr double kTau = 0.07;
+        const float target = std::clamp(*wheel_target_, 0.0f, scroll_range_);
+        const float diff = target - scroll_y_;
+        if (std::fabs(diff) < 0.5f) {
+            wheel_target_.reset();
+            if (scroll_y_ != target) {
+                scroll_y_ = target;
+                RelayoutContent();
+                Invalidate();
+            }
+        } else {
+            scroll_y_ += diff * static_cast<float>(1.0 - std::exp(-dt_seconds / kTau));
+            RelayoutContent();
+            Invalidate();
+        }
+    }
+    Widget::Tick(dt_seconds);
 }
 
 void ScrollArea::Render(Rendering::Renderer&, const Theme::Tokens&) {
@@ -277,8 +306,16 @@ bool ScrollArea::HandleEvent(const Event& event) {
     }
     if (event.type == Event::Type::MouseWheel && scroll_range_ > 0.0f) {
         // One notch ≈ 12% of the viewport, clamped to a sane minimum.
+        // Wheel input accumulates into a target animated in Tick —
+        // discrete wheel steps must not produce discrete visual jumps
+        // (continuous-motion scrolling research); rapid notches sum
+        // naturally because the target moves while the animation runs.
         const float step = std::max(48.0f, viewport_height_ * 0.12f);
-        ScrollTo(scroll_y_ - static_cast<float>(event.wheel_delta) / 120.0f * step);
+        const float base = wheel_target_.value_or(scroll_y_);
+        wheel_target_ = std::clamp(
+            base - static_cast<float>(event.wheel_delta) / 120.0f * step,
+            0.0f, scroll_range_);
+        Invalidate();
         return true;
     }
     return false;

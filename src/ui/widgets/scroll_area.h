@@ -2,6 +2,7 @@
 #define XER_UI_WIDGETS_SCROLL_AREA_H
 
 #include <memory>
+#include <optional>
 
 #include "theme/tokens.h"
 #include "widgets/widget.h"
@@ -18,6 +19,7 @@ public:
     explicit ScrollBarWidget(ScrollArea* owner);
 
     void Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) override;
+    void Tick(double dt_seconds) override;
     void Layout(const Layout::Rect& bounds) override;
     using Widget::Layout;
     bool HandleEvent(const Event& event) override;
@@ -46,6 +48,7 @@ public:
     float GetScrollRange() const { return scroll_range_; }
 
     void Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) override;
+    void Tick(double dt_seconds) override;
     void Layout(const Layout::Rect& bounds) override;
     void Layout(const Layout::Rect& bounds, const Theme::Tokens& tokens) override;
     bool HandleEvent(const Event& event) override;
@@ -84,6 +87,7 @@ private:
     std::shared_ptr<ScrollBarWidget> scrollbar_;
 
     float scroll_y_ = 0.0f;
+    std::optional<float> wheel_target_;  // animated wheel destination
     float scroll_range_ = 0.0f;
     float content_height_ = 0.0f;
     float viewport_height_ = 0.0f;
