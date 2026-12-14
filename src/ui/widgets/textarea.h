@@ -23,6 +23,10 @@ public:
     void SetPlaceholder(std::string placeholder);
     void SetReadOnly(bool read_only);
     void SetOnChanged(std::function<void(const std::string&)> callback);
+    // Codepoint cap on the content; insertions truncate at the budget.
+    void SetMaxLength(std::size_t max_length);
+    // Character counter bottom-right; automatic once max length is set.
+    void SetShowCount(bool show);
 
     void Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) override;
     void Layout(const Layout::Rect& bounds) override;
@@ -36,7 +40,10 @@ public:
 
 private:
     bool CaretVisible() const;
+    static std::size_t CountCodepoints(const std::string& s);
     double blink_clock_ = 0.0;
+    std::size_t max_length_ = 0;
+    bool show_count_ = false;
     void InsertText(const std::string& text);
     void InsertBytes(std::string_view bytes);
     void InsertNewline();

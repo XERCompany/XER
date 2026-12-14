@@ -163,6 +163,40 @@ void Textarea::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         }
     }
     renderer.PopClip();
+
+    // Character counter, bottom-right inside the field: appears once a
+    // max length is set (or explicitly enabled), warns at 80% and turns
+    // danger at the cap — the GetUrUI textarea consensus.
+    if (max_length_ > 0 || show_count_) {
+        const std::size_t count = CountCodepoints(text_);
+        char buf[40];
+        if (max_length_ > 0) {
+            std::snprintf(buf, sizeof(buf), "%zu/%zu", count, max_length_);
+        } else {
+            std::snprintf(buf, sizeof(buf), "%zu", count);
+        }
+        Rendering::TextStyle count_style;
+        count_style.size = 10.5f;
+        const bool at_cap = max_length_ > 0 && count >= max_length_;
+        const bool warning = max_length_ > 0 &&
+            count >= static_cast<std::size_t>(
+                static_cast<double>(max_length_) * 0.8);
+        count_style.color = at_cap
+            ? Theme::Color{0.85f, 0.25f, 0.2f, 1.0f}
+            : warning
+                ? Theme::Color{0.9f, 0.65f, 0.1f, 1.0f}
+                : tokens.muted;
+        const float cw = renderer.MeasureText(buf, count_style).width;
+        const float cx = bounds.Right() - cw - 8.0f;
+        const float cy = bounds.Bottom() - 14.0f;
+        // Subtle backing so the count stays legible over scrolled text.
+        Theme::Color backing = tokens.input;
+        backing.a *= 0.85f;
+        renderer.FillRect({cx - 4.0f, cy - 1.0f, cw + 8.0f, 13.0f},
+                          backing, 3.0f);
+        renderer.DrawText(buf, {cx, cy, cw + 1.0f, 12.0f}, count_style);
+    }
+
     RenderFocusRing(renderer, tokens, tokens.radius_medium);
 }
 
@@ -216,6 +250,25 @@ bool Textarea::HandleEvent(const Event& event) {
     }
 }
 
+std::size_t Textarea::CountCodepoints(const std::string& s) {
+    std::size_t count = 0;
+    for (unsigned char c : s) {
+        // Continuation bytes (10xxxxxx) don't start a codepoint.
+        if ((c & 0xC0) != 0x80) ++count;
+    }
+    return count;
+}
+
+void Textarea::SetMaxLength(std::size_t max_length) {
+    max_length_ = max_length;
+    Invalidate();
+}
+
+void Textarea::SetShowCount(bool show) {
+    show_count_ = show;
+    Invalidate();
+}
+
 void Textarea::InsertText(const std::string& text) {
     // Walk the UTF-8 input: control characters become editing ops, all
     // other bytes (including multi-byte sequences) are inserted verbatim
@@ -246,6 +299,23 @@ void Textarea::InsertText(const std::string& text) {
 void Textarea::InsertBytes(std::string_view bytes) {
     if (bytes.empty()) {
         return;
+    }
+    if (max_length_ > 0) {
+        // Enforce the cap in codepoints: truncate the incoming insertion
+        // at the remaining budget, never splitting a multi-byte sequence.
+        const std::size_t current = CountCodepoints(text_);
+        if (current >= max_length_) return;
+        std::size_t budget = max_length_ - current;
+        std::size_t byte_end = 0;
+        while (byte_end < bytes.size() && budget > 0) {
+            const auto c = static_cast<unsigned char>(bytes[byte_end]);
+            const std::size_t seq =
+                c < 0x80 ? 1 : (c < 0xE0 ? 2 : (c < 0xF0 ? 3 : 4));
+            byte_end += seq;
+            --budget;
+        }
+        bytes = bytes.substr(0, byte_end);
+        if (bytes.empty()) return;
     }
     text_.insert(CaretByteOffset(), bytes);
     cursor_col_ += static_cast<int>(bytes.size());
