@@ -26,6 +26,8 @@ void Toast::Push(std::string title, std::string message, Options options) {
     e.title = std::move(title);
     e.message = std::move(message);
     e.severity = options.severity;
+    e.action_label = options.action_label;
+    e.on_action = std::move(options.on_action);
     if (options.lifetime != 0.0) {
         e.lifetime = options.lifetime;
     } else {
@@ -96,7 +98,17 @@ bool Toast::HandleEvent(const Event& event) {
             if (r.Contains(event.position)) {
                 hover_index_ = i;
                 if (event.type == Event::Type::Click) {
-                    // Click dismisses — the universal gesture.
+                    // Action button strip at the right edge: clicking it
+                    // invokes the action and dismisses; anywhere else
+                    // just dismisses — the universal gesture.
+                    bool action_hit = false;
+                    if (!visible_[i].action_label.empty()) {
+                        const Layout::Rect ar{r.x + r.width - 72.0f, r.y, 72.0f, r.height};
+                        action_hit = ar.Contains(event.position);
+                    }
+                    if (action_hit && visible_[i].on_action) {
+                        visible_[i].on_action();
+                    }
                     visible_.erase(visible_.begin() + i);
                     Invalidate();
                 }
@@ -153,6 +165,20 @@ void Toast::Render(Rendering::Renderer& renderer,
             msg_style.color = tokens.muted;
             renderer.DrawText(e.message, {r.x + kPadding, r.y + 26.0f,
                                           r.width - kPadding * 2.0f, 14.0f}, msg_style);
+        }
+
+        // Inline action at the right edge — accent-colored, underlined
+        // weight as the single action of a snackbar.
+        if (!e.action_label.empty()) {
+            Rendering::TextStyle action_style;
+            action_style.size = 11.0f;
+            action_style.weight = 600;
+            action_style.color = tokens.accent;
+            const auto am = renderer.MeasureText(e.action_label, action_style);
+            renderer.DrawText(e.action_label,
+                              {r.x + r.width - am.width - 14.0f,
+                               r.y + (r.height - am.height) * 0.5f,
+                               am.width + 1.0f, am.height + 1.0f}, action_style);
         }
 
         // Lifetime progress drain along the bottom — visible time

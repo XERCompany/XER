@@ -2,6 +2,7 @@
 #define XER_UI_WIDGETS_TOAST_H
 
 #include <deque>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -36,6 +37,12 @@ public:
         // Negative means sticky (close button only) — use for errors
         // that demand action.
         double lifetime = 0.0;
+        // Single inline action ("Undo" being the canonical case —
+        // "never use a warning when you mean undo": reversible actions
+        // fire immediately and offer reversal here instead of blocking
+        // with a confirmation dialog).
+        std::string action_label;
+        std::function<void()> on_action;
     };
 
     static std::shared_ptr<Toast> Create();
@@ -62,6 +69,8 @@ private:
         double lifetime = 5.0;   // negative = sticky
         double age = 0.0;
         double enter = 0.0;      // slide-in progress 0..1
+        std::string action_label;
+        std::function<void()> on_action;
     };
 
     static constexpr int kMaxVisible = 3;
