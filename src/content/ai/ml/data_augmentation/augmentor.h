@@ -38,7 +38,7 @@ protected:
 /// @brief Random rotation augmentor using OpenCV
 /// 
 /// Applies random rotation in range [-angle_range, angle_range]
-/// Uses cv::warpAffine for efficient GPU-accelerated transformation
+/// Affine warp implemented in project-native pixel ops
 class RotationAugmentor : public Augmentor {
 public:
     /// Create rotation augmentor

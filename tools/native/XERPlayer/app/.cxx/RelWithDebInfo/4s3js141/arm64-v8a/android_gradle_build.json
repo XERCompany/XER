@@ -1,0 +1,53 @@
+{
+  "buildFiles": [
+    "C:\\Users\\Administrator\\repos\\XER\\src\\jni\\CMakeLists.txt",
+    "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\xer_android\\CMakeLists.txt",
+    "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\XERPlayer\\app\\src\\main\\cpp\\CMakeLists.txt"
+  ],
+  "cleanCommandsComponents": [
+    [
+      "C:\\Android\\sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+      "-C",
+      "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\XERPlayer\\app\\.cxx\\RelWithDebInfo\\4s3js141\\arm64-v8a",
+      "clean"
+    ]
+  ],
+  "buildTargetsCommandComponents": [
+    "C:\\Android\\sdk\\cmake\\3.22.1\\bin\\ninja.exe",
+    "-C",
+    "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\XERPlayer\\app\\.cxx\\RelWithDebInfo\\4s3js141\\arm64-v8a",
+    "{LIST_OF_TARGETS_TO_BUILD}"
+  ],
+  "libraries": {
+    "xer_android_sdk::@9464c6e3ac251f613f8f": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "xer_android_sdk",
+      "output": "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\XERPlayer\\app\\.cxx\\RelWithDebInfo\\4s3js141\\arm64-v8a\\xer_android_sdk\\libxer_android_sdk.a"
+    },
+    "xer_native_app::@6890427a1f51a3e7e1df": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "xer_native_app",
+      "output": "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\XERPlayer\\app\\build\\intermediates\\cxx\\RelWithDebInfo\\4s3js141\\obj\\arm64-v8a\\libxer_native_app.so",
+      "runtimeFiles": []
+    },
+    "xer_native_audio::@effc472d9880110f976c": {
+      "toolchain": "toolchain",
+      "abi": "arm64-v8a",
+      "artifactName": "xer_native_audio",
+      "output": "C:\\Users\\Administrator\\repos\\XER\\tools\\native\\XERPlayer\\app\\.cxx\\RelWithDebInfo\\4s3js141\\arm64-v8a\\xer_android_sdk\\xer_native_audio\\libxer_native_audio.a"
+    }
+  },
+  "toolchains": {
+    "toolchain": {
+      "cCompilerExecutable": "C:\\Android\\sdk\\ndk\\27.0.12077973\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang.exe",
+      "cppCompilerExecutable": "C:\\Android\\sdk\\ndk\\27.0.12077973\\toolchains\\llvm\\prebuilt\\windows-x86_64\\bin\\clang++.exe"
+    }
+  },
+  "cFileExtensions": [],
+  "cppFileExtensions": [
+    "cc",
+    "cpp"
+  ]
+}

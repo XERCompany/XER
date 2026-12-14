@@ -1,8 +1,10 @@
 -- format: json
--- Minimal dependency inventory: only the libraries the project actually
--- needs — zlib, libxml2, ffmpeg, abseil-cpp, fmt, openssl, fftw3.
--- Everything else (transitives of dropped prebuilt sets, dead codec
--- stacks, unused image/font/ai deps) is removed.
+-- Dependency inventory: ONLY what the project's sources actually
+-- include (audited 2026-12-14 against every #include in src/ + tools/)
+-- plus the toolchain packages needed to build them. opencv was removed
+-- project-wide; dead transitive trees (gnutls/glib/icu/cairo/pango,
+-- codec chains carried inside the prebuilt ffmpeg, unused image/font
+-- libs) stay out.
 {
     "automatic_update": true,
     "automatic_update_interval_days": 7,
@@ -23,7 +25,7 @@
         {
             "name": "ffmpeg",
             "url": "https://git.ffmpeg.org/ffmpeg.git",
-            "notes": "H: autotools-only (configure+make) — cmake-gen emits XER_FFMPEG_REQUIRES_CONFIGURE; real route is the ffmpeg-builds prebuilt dep"
+            "notes": "H: autotools-only — real route is the ffmpeg-builds prebuilt dep below"
         },
         {
             "name": "zlib",
@@ -37,6 +39,129 @@
             "name": "openssl",
             "url": "https://github.com/openssl/openssl",
             "notes": "H: perl Configure + make — strawberry-perl toolchain dep below"
+        },
+        {
+            "name": "jsoncpp",
+            "url": "https://github.com/open-source-parsers/jsoncpp"
+        },
+        {
+            "name": "libyuv",
+            "url": "https://chromium.googlesource.com/libyuv/libyuv",
+            "notes": "used by the ffmpeg bridge video path"
+        },
+        {
+            "name": "lz4",
+            "url": "https://github.com/lz4/lz4",
+            "notes": "upstream cmake lives in build/cmake"
+        },
+        {
+            "name": "zstd",
+            "url": "https://github.com/facebook/zstd",
+            "notes": "upstream cmake lives in build/cmake"
+        },
+        {
+            "name": "snappy",
+            "url": "https://github.com/google/snappy"
+        },
+        {
+            "name": "pugixml",
+            "url": "https://github.com/zeux/pugixml"
+        },
+        {
+            "name": "yaml-cpp",
+            "url": "https://github.com/jbeder/yaml-cpp"
+        },
+        {
+            "name": "eigen3",
+            "url": "https://gitlab.com/libeigen/eigen",
+            "notes": "header-only usage — INTERFACE patch"
+        },
+        {
+            "name": "range-v3",
+            "url": "https://github.com/ericniebler/range-v3",
+            "notes": "header-only usage"
+        },
+        {
+            "name": "libuv",
+            "url": "https://github.com/libuv/libuv"
+        },
+        {
+            "name": "curl",
+            "url": "https://github.com/curl/curl",
+            "notes": "configure with schannel — no gnutls tree"
+        },
+        {
+            "name": "assimp",
+            "url": "https://github.com/assimp/assimp"
+        },
+        {
+            "name": "libarchive",
+            "url": "https://github.com/libarchive/libarchive"
+        },
+        {
+            "name": "libjpeg-turbo",
+            "url": "https://github.com/libjpeg-turbo/libjpeg-turbo"
+        },
+        {
+            "name": "ggml",
+            "url": "https://github.com/ggml-org/ggml",
+            "notes": "AI tensor runtime — sd_base/whisper inference"
+        },
+        {
+            "name": "whisper-cpp",
+            "url": "https://github.com/ggml-org/whisper.cpp",
+            "notes": "audio transcription"
+        },
+        {
+            "name": "xnnpack",
+            "url": "https://github.com/google/XNNPACK",
+            "notes": "CPU inference backend"
+        },
+        {
+            "name": "pthreadpool",
+            "url": "https://github.com/Maratyszcza/pthreadpool",
+            "ref": "a56dcd79c699366e7ac6466792c3025883ff7704",
+            "notes": "xnnpack companion; pinned to vcpkg port ref"
+        },
+        {
+            "name": "fp16",
+            "url": "https://github.com/Maratyszcza/fp16",
+            "ref": "4dfe081cf6bcd15db339cf2680b9281b8451eeb3",
+            "notes": "xnnpack companion, header-only; pinned to vcpkg port ref"
+        },
+        {
+            "name": "fxdiv",
+            "url": "https://github.com/Maratyszcza/FXdiv",
+            "ref": "63058eff77e11aa15bf531df5dd34395ec3017c8",
+            "notes": "xnnpack companion, header-only; pinned to vcpkg port ref"
+        },
+        {
+            "name": "vulkan-headers",
+            "url": "https://github.com/KhronosGroup/Vulkan-Headers"
+        },
+        {
+            "name": "vulkan-loader",
+            "url": "https://github.com/KhronosGroup/Vulkan-Loader"
+        },
+        {
+            "name": "skia",
+            "url": "https://github.com/google/skia",
+            "notes": "H: gn/ninja build — raster backend for ui/image"
+        },
+        {
+            "name": "cereal",
+            "url": "https://github.com/USCILab/cereal",
+            "notes": "header-only — serialization in ai training/cache"
+        },
+        {
+            "name": "icu",
+            "url": "https://github.com/unicode-org/icu",
+            "notes": "H: autotools-only (icu4c/source) — unicode normalization used by helper/javascript text paths"
+        },
+        {
+            "name": "v8",
+            "url": "https://github.com/v8/v8",
+            "notes": "H: gn/ninja build — javascript engine"
         }
     ],
     "dependencies-opensource": [
@@ -73,7 +198,38 @@
             "mirrors": [
                 "https://github.com/BtbN/FFmpeg-Builds/releases/latest/download/ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip"
             ],
-            "notes": "P: BtbN win64-gpl-shared (mingw .dll.a implibs) — the ffmpeg route; codecs built in, no separate codec deps needed"
+            "notes": "P: BtbN win64-gpl-shared — the ffmpeg route; codecs built in, no separate codec deps needed"
+        },
+        {
+            "package_name": "sqlite3",
+            "url": "https://sqlite.org/2025/sqlite-amalgamation-3500400.zip",
+            "mirrors": [
+                "https://www.sqlite.org/2025/sqlite-amalgamation-3500400.zip"
+            ],
+            "notes": "source amalgamation (sqlite3.c/.h) — cmake-gen static skeleton"
+        },
+        {
+            "package_name": "boost",
+            "url": "https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz",
+            "mirrors": [
+                "https://downloads.sourceforge.net/project/boost/boost/1.88.0/boost_1_88_0.tar.gz"
+            ],
+            "notes": "headers only (random/accumulators used in ai training)"
+        },
+        {
+            "package_name": "lame",
+            "url": "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz",
+            "notes": "H: autotools — mp3 encoder used by audio export"
+        },
+        {
+            "package_name": "onnxruntime",
+            "platforms": ["windows"],
+            "url": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.32.0/microsoft.ml.onnxruntime.1.32.0.nupkg",
+            "extract_map": [
+                {"from": "runtimes/win-x64/native/", "to": "win-x64/"},
+                {"from": "build/native/include/", "to": "include/"}
+            ],
+            "notes": "prebuilt ORT runtime — the ONNX inference backend"
         }
     ]
 }

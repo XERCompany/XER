@@ -1,0 +1,5 @@
+ninja: Entering directory `C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\.cxx\RelWithDebInfo\4s3js141\arm64-v8a'
+[1/4] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/dsp_algorithms/dsp_oversampler.cc.o
+[2/4] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/audio_core/audio_bit_depth_converter.cc.o
+[3/4] Linking CXX static library xer_android_sdk\xer_native_audio\libxer_native_audio.a
+[4/4] Linking CXX shared library C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\intermediates\cxx\RelWithDebInfo\4s3js141\obj\arm64-v8a\libxer_native_app.so

@@ -1,18 +1,15 @@
 #include "loader_image.h"
 
 #include "helper/string_utils.h"
+#include "image/decoding/decoder_factory.h"
+#include "image/core/image_buffer.h"
+#include "image/core/image_descriptor.h"
 
 #include <absl/strings/str_format.h>
 #include <absl/strings/string_view.h>
 #include <range/v3/view.hpp>
 
-#if __has_include(<opencv2/imgcodecs.hpp>)
-#  include <opencv2/core.hpp>
-#  include <opencv2/imgcodecs.hpp>
-#  define LOADER_IMAGE_HAS_OPENCV 1
-#endif
-
-// tinyexr: HDR EXR loading (OpenCV does not decode EXR reliably).
+// tinyexr: HDR EXR loading.
 #if __has_include(<tinyexr.h>)
 #  include <tinyexr.h>
 #  define LOADER_IMAGE_HAS_TINYEXR 1
@@ -64,31 +61,40 @@ Dataset LoaderImage::Load(const std::string& path) {
     }
 #endif
 
-#ifdef LOADER_IMAGE_HAS_OPENCV
+    // Project-native decoding: the image pipeline's DecoderFactory
+    // handles png/jpeg/webp/tiff/gif/heif/psd/svg/raw by extension and
+    // magic bytes — opencv was removed project-wide and is no longer
+    // needed here.
     Dataset cached;
     if (TryLoadCachedDataset(Name(), path, &cached)) {
         return cached;
     }
 
-    cv::Mat img = cv::imread(path, cv::IMREAD_UNCHANGED);
-    if (img.empty())
+    image::ImageDescriptor desc;
+    const auto img =
+        image::DecoderFactory::Instance().Decode(path, desc);
+    if (!img || !img->IsValid()) {
         throw std::runtime_error("ImageLoader: cannot read " + path);
+    }
 
-    cv::Mat fimg;
-    img.convertTo(fimg, CV_32F, 1.0 / 255.0);
-
-    // Flatten HxWxC into a single feature row
-    const size_t total = fimg.total() * static_cast<size_t>(fimg.channels());
-    std::vector<float> row(total);
-    std::memcpy(row.data(), fimg.ptr<float>(), total * sizeof(float));
+    // Flatten HxWxC into a single feature row, normalized to [0,1].
+    // Prefer the HDR float plane when the decoder produced one;
+    // otherwise convert the packed RGBA8 bytes.
+    std::vector<float> row;
+    if (!img->FloatData().empty()) {
+        row = img->FloatData();
+    } else {
+        const std::size_t total = img->DataSize();
+        row.resize(total);
+        const uint8_t* src = img->Data();
+        for (std::size_t i = 0; i < total; ++i) {
+            row[i] = static_cast<float>(src[i]) * (1.0f / 255.0f);
+        }
+    }
 
     Dataset ds{{{std::move(row)}}, {}};
     StoreCachedDataset(Name(), path, ds);
     return ds;
-#else
-    (void)path;
-    return Dataset{};
-#endif
 }
 
 }  // namespace XER::ML::Loaders

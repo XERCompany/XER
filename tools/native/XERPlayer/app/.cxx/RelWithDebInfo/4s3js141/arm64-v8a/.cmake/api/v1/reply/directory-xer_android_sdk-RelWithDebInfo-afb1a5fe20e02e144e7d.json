@@ -1,0 +1,14 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : [],
+		"nodes" : []
+	},
+	"installers" : [],
+	"paths" : 
+	{
+		"build" : "xer_android_sdk",
+		"source" : "C:/Users/Administrator/repos/XER/src/jni"
+	}
+}

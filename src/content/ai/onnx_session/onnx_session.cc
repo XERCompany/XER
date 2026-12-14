@@ -14,14 +14,8 @@
 #if !defined(XER_AI_ONNX_ONNXRUNTIME) && defined(XER_AI_FO_ONNXRUNTIME)
 #define XER_AI_ONNX_ONNXRUNTIME 1
 #endif
-#if !defined(XER_AI_ONNX_OPENCV) && defined(XER_AI_FO_OPENCV)
-#define XER_AI_ONNX_OPENCV 1
-#endif
 #if !defined(XER_AI_ONNX_ORT_DLLS) && defined(XER_AI_FO_ORT_DLLS)
 #define XER_AI_ONNX_ORT_DLLS XER_AI_FO_ORT_DLLS
-#endif
-#if !defined(XER_AI_ONNX_OPENCV_DLLS) && defined(XER_AI_FO_OPENCV_DLLS)
-#define XER_AI_ONNX_OPENCV_DLLS XER_AI_FO_OPENCV_DLLS
 #endif
 
 #include "onnx_session.h"
@@ -49,10 +43,6 @@
 #include <onnxruntime_c_api.h>
 #endif
 
-#if defined(XER_AI_ONNX_OPENCV)
-#include <opencv2/dnn.hpp>
-#include <opencv2/imgproc.hpp>
-#endif
 
 namespace XER::AI::Onnx {
 namespace {
@@ -63,9 +53,6 @@ namespace {
 // xer_collect_delayload_dlls() and injected as compile defines.
 #ifndef XER_AI_ONNX_ORT_DLLS
 #define XER_AI_ONNX_ORT_DLLS ""
-#endif
-#ifndef XER_AI_ONNX_OPENCV_DLLS
-#define XER_AI_ONNX_OPENCV_DLLS ""
 #endif
 
 #if defined(_WIN32)
@@ -141,9 +128,8 @@ std::string FirstProbeFailure(const char* dlls) {
 // Minimal protobuf-wire walk of the .onnx header to recover the
 // declared input shape: ModelProto.graph (field 7) ->
 // GraphProto.input (field 11) -> ValueInfoProto.type.tensor_type.shape
-// -> dim_value entries. cv::dnn cannot report the declared shape
-// portably, and ORT reports symbolic dims as unusable values, so both
-// backends share this probe.
+// -> dim_value entries. ORT reports symbolic dims as unusable
+// values, so the session uses this probe instead.
 
 bool PbReadVarint(const std::uint8_t*& p, const std::uint8_t* end,
                   std::uint64_t* out) {
@@ -609,117 +595,6 @@ std::unique_ptr<SessionImpl> MakeOrtSession(
 }
 #endif  // XER_AI_ONNX_ONNXRUNTIME
 
-#if defined(XER_AI_ONNX_OPENCV)
-struct CvSession final : SessionImpl {
-    cv::dnn::Net net;
-    std::vector<std::string> out_names;
-    std::vector<cv::Mat> outs;
-    bool Run(const std::vector<Input>& inputs,
-             std::vector<TensorView>* outs_out,
-             std::string* error_out) override {
-        try {
-            std::vector<std::string> resolved;
-            if (!ResolveInputNames(*this, inputs, &resolved,
-                                   error_out)) {
-                return false;
-            }
-            for (std::size_t i = 0; i < inputs.size(); ++i) {
-                const Input& in = inputs[i];
-                if ((in.data == nullptr && in.data_i64 == nullptr) ||
-                    in.dims.empty()) {
-                    if (error_out) *error_out = "bad input tensor";
-                    return false;
-                }
-                std::vector<int> sz(in.dims.size());
-                for (std::size_t d = 0; d < in.dims.size(); ++d) {
-                    sz[d] = static_cast<int>(in.dims[d]);
-                }
-                cv::Mat blob;
-                if (in.data_i64 != nullptr) {
-                    // Integer graph inputs (silero `sr` and friends)
-                    // feed as CV_64S; cv::dnn layers that cannot take
-                    // integers report a normal forward() error.
-                    blob = cv::Mat(static_cast<int>(sz.size()),
-                                   sz.data(), CV_64S,
-                                   const_cast<std::int64_t*>(
-                                       in.data_i64));
-                } else {
-                    blob = cv::Mat(static_cast<int>(sz.size()),
-                                   sz.data(), CV_32F,
-                                   const_cast<float*>(in.data));
-                }
-                if (inputs.size() == 1) {
-                    net.setInput(blob);
-                } else {
-                    net.setInput(blob, resolved[i]);
-                }
-            }
-            outs.clear();
-            net.forward(outs, out_names);
-            outs_out->clear();
-            outs_out->reserve(outs.size());
-            for (std::size_t i = 0; i < outs.size(); ++i) {
-                const cv::Mat& o = outs[i];
-                if (o.empty() || o.type() != CV_32F) continue;
-                TensorView view;
-                view.name =
-                    i < out_names.size() ? out_names[i] : std::string();
-                view.dims.assign(o.dims, 0);
-                for (int d = 0; d < o.dims; ++d) {
-                    view.dims[static_cast<std::size_t>(d)] = o.size[d];
-                }
-                view.data = reinterpret_cast<const float*>(o.data);
-                outs_out->push_back(std::move(view));
-            }
-            if (outs_out->empty()) {
-                if (error_out) *error_out = "forward produced no f32 output";
-                return false;
-            }
-            return true;
-        } catch (const cv::Exception& e) {
-            if (error_out)
-                *error_out = std::string("cv::dnn: ") + e.what();
-            return false;
-        }
-    }
-};
-
-std::unique_ptr<SessionImpl> MakeCvSession(
-    const std::string& model_path, std::string* error_out) {
-    auto s = std::make_unique<CvSession>();
-    try {
-        s->net = cv::dnn::readNetFromONNX(model_path);
-        s->net.setPreferableBackend(cv::dnn::DNN_BACKEND_OPENCV);
-        s->net.setPreferableTarget(cv::dnn::DNN_TARGET_CPU);
-        s->out_names = s->net.getUnconnectedOutLayersNames();
-        if (s->out_names.empty()) {
-            if (error_out) *error_out = "model exposes no output layers";
-            return nullptr;
-        }
-        // Input names are best-effort: cv::dnn has no portable
-        // declared-shape API, so input_dims stays empty (callers fall
-        // back to ProbeInputSquare / model contracts).
-#if CV_VERSION_MAJOR < 5
-        // OpenCV 5 removed Net::getInputNames outright — a compile-time
-        // absence no runtime try/catch can cover.
-        try {
-            for (const cv::String& n : s->net.getInputNames()) {
-                s->input_names.emplace_back(n);
-            }
-        } catch (const cv::Exception&) {
-            // Older dnn builds lack getInputNames — single-input
-            // models still work via the unnamed setInput path.
-        }
-#endif
-        s->output_names = s->out_names;
-        return s;
-    } catch (const cv::Exception& e) {
-        if (error_out)
-            *error_out = std::string("readNetFromONNX: ") + e.what();
-        return nullptr;
-    }
-}
-#endif  // XER_AI_ONNX_OPENCV
 
 }  // namespace
 
@@ -747,28 +622,6 @@ std::vector<BackendInfo> Backends() {
         }
 #else
         b.detail = "not linked — onnxruntime not found at configure time";
-#endif
-        rows.push_back(std::move(b));
-    }
-    {
-        BackendInfo b;
-        b.id = "opencv_dnn";
-#if defined(XER_AI_ONNX_OPENCV)
-        b.linked = true;
-        b.loadable = BackendLoadable(XER_AI_ONNX_OPENCV_DLLS);
-        if (b.loadable) {
-            b.detail = "cv::dnn::readNetFromONNX; libopencv_*-*.dll "
-                       "delay-loaded + LoadLibrary-probed";
-        } else {
-            const std::string miss =
-                FirstProbeFailure(XER_AI_ONNX_OPENCV_DLLS);
-            b.detail = "runtime probe failed" +
-                       (miss.empty() ? std::string()
-                                     : ": cannot load " + miss);
-        }
-#else
-        b.detail = "not linked — OpenCV dnn module not found at "
-                   "configure time";
 #endif
         rows.push_back(std::move(b));
     }
@@ -881,11 +734,6 @@ bool Session::Load(const std::string& utf8_model_path,
             return MakeOrtSession(utf8_model_path, try_err);
         }
 #endif
-#if defined(XER_AI_ONNX_OPENCV)
-        if (std::strcmp(id, "opencv_dnn") == 0) {
-            return MakeCvSession(utf8_model_path, try_err);
-        }
-#endif
         (void)id;
         return nullptr;
     };
@@ -920,7 +768,7 @@ bool Session::Load(const std::string& utf8_model_path,
         if (error_out != nullptr) {
             if (!named_backend_seen) {
                 *error_out = "no ONNX backend available "
-                             "(ORT/OpenCV runtimes missing)";
+                             "(onnxruntime missing)";
             } else {
                 *error_out =
                     last_err.empty()

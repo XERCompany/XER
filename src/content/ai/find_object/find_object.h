@@ -8,10 +8,8 @@
 //     delay-loaded and LoadLibrary-probed before first use — a missing
 //     or unloadable DLL (broken dependency closure) reports
 //     `loadable:false`, it never reaches the delay-load binder.
-//   * OpenCV DNN (XER_AI_FO_OPENCV) — cv::dnn::readNetFromONNX; works
-//     with just an .onnx file, no ORT needed. Same Detect contract.
-//   Backend pick order is ORT first, OpenCV DNN second; Detector::Load
-//   accepts an explicit backend id to override.
+//   Backend is onnxruntime; OpenCV support was removed project-wide
+//   (opencv is no longer a project dependency).
 //
 // Model contract — two detector families are decoded:
 //   1. YOLO-style single-shot exports (YOLOv8n / YOLO11n reference):
@@ -72,7 +70,7 @@ struct Options {
 // non-Windows targets loadable == linked). `detail` carries the wiring
 // story or the failure reason.
 struct BackendInfo {
-    const char* id;   // "onnxruntime" | "opencv_dnn"
+    const char* id;   // "onnxruntime"
     bool linked = false;
     bool loadable = false;
     std::string detail;

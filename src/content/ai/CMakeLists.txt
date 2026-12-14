@@ -70,11 +70,12 @@ target_link_libraries(XER_ContentAI
         XER_AudioCore
         XER_FFmpeg
         XER_Helper
+        XER_Image
 )
 
 # GPU/CV availability bridges probed by sd_gpu_dispatch capability detection.
 # Targets may be defined after this directory in some configure orders.
-foreach(_bridge IN ITEMS XER_BridgeCuda XER_BridgeOpenCV)
+foreach(_bridge IN ITEMS XER_BridgeCuda)
     if(TARGET ${_bridge})
         target_link_libraries(XER_ContentAI PUBLIC ${_bridge})
     endif()
@@ -165,13 +166,6 @@ if(TARGET libuv::uv_a OR TARGET libuv::uv)
 endif()
 
 # OpenCV is used by the image/video loaders and a few trainers.
-find_package(OpenCV QUIET)
-if(OpenCV_FOUND)
-    target_include_directories(XER_ContentAI PUBLIC ${OpenCV_INCLUDE_DIRS})
-    target_link_libraries(XER_ContentAI PUBLIC ${OpenCV_LIBS})
-    target_compile_definitions(XER_ContentAI PUBLIC XER_AI_HAS_OPENCV=1)
-endif()
-
 # ---------------------------------------------------------------------------
 # Additional AI/ML backends. All optional: each block only activates when the
 # vcpkg port is installed, and publishes a XER_AI_HAS_<NAME> definition that
@@ -503,18 +497,14 @@ endif()
 #
 # Kept OUT of XER_ContentAI on purpose: the video editor consumes it as
 # a small standalone module whose own delay-loaded runtime deps
-# (onnxruntime.dll / libopencv_*-*.dll) are LoadLibrary-probed before
+# (onnxruntime.dll) is LoadLibrary-probed before
 # first call, so a missing or unloadable backend reports
 # available:false instead of killing the process at the delay-load
 # binder.
 #
-# Backends (both optional, discovered above in this file):
-#   * onnxruntime::onnxruntime -> XER_AI_FO_ONNXRUNTIME (ORT C API,
-#     CPU EP — MSYS2 ORT carries no DirectML provider)
-#   * opencv_dnn + opencv_imgproc + opencv_core -> XER_AI_FO_OPENCV
-#     (cv::dnn::readNetFromONNX fallback, needs no ORT)
-# With neither, the module still builds and reports every backend
-# unavailable.
+# Backend: onnxruntime::onnxruntime -> XER_AI_FO_ONNXRUNTIME (ORT C API,
+# CPU EP). OpenCV support was removed project-wide — opencv is no
+# longer a project dependency.
 # ---------------------------------------------------------------------------
 set(_fo_libs "")
 set(_fo_defs "")
@@ -528,17 +518,6 @@ elseif(TARGET ONNX::onnxruntime)
     list(APPEND _fo_libs ONNX::onnxruntime)
     list(APPEND _fo_defs XER_AI_FO_ONNXRUNTIME=1)
 endif()
-# Only the modules find_object.cc actually includes — the imported
-# targets still pull their own dependency chain transitively.
-foreach(_fo_cv IN ITEMS opencv_dnn opencv_imgproc opencv_core)
-    if(TARGET ${_fo_cv})
-        list(APPEND _fo_libs ${_fo_cv})
-    endif()
-endforeach()
-if(TARGET opencv_dnn)
-    list(APPEND _fo_defs XER_AI_FO_OPENCV=1)
-endif()
-
 if(XER_YA_DLLS)
     xer_ya_module(YA_AIFindObject EXPORT_NAME YA.AIFindObject
         SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/find_object/find_object.cc
@@ -599,13 +578,6 @@ if(MINGW AND _fo_libs)
             endif()
         endforeach()
     endif()
-    set(_fo_cv_probe "")
-    foreach(_fo_cv IN ITEMS opencv_dnn opencv_imgproc opencv_core)
-        if(TARGET ${_fo_cv})
-            xer_collect_delayload_dlls(_d ${_fo_cv})
-            list(APPEND _fo_cv_probe ${_d})
-        endif()
-    endforeach()
     if(_fo_ort_dlls)
         list(JOIN _fo_ort_dlls "|" _fo_ort_s)
         target_compile_definitions(${_fo_defs_target} PRIVATE
@@ -615,17 +587,7 @@ if(MINGW AND _fo_libs)
                 "XER_AI_FO_ORT_DLLS=\"${_fo_ort_s}\"")
         endif()
     endif()
-    if(_fo_cv_probe)
-        list(REMOVE_DUPLICATES _fo_cv_probe)
-        list(JOIN _fo_cv_probe "|" _fo_cv_s)
-        target_compile_definitions(${_fo_defs_target} PRIVATE
-            "XER_AI_FO_OPENCV_DLLS=\"${_fo_cv_s}\"")
-        if(NOT XER_YA_DLLS)
-            target_compile_definitions(XER_AIFindObject PUBLIC
-                "XER_AI_FO_OPENCV_DLLS=\"${_fo_cv_s}\"")
-        endif()
-    endif()
-    set(_fo_dl ${_fo_ort_dlls} ${_fo_cv_probe})
+    set(_fo_dl ${_fo_ort_dlls})
     if(_fo_dl)
         list(REMOVE_DUPLICATES _fo_dl)
         xer_delayload(${_fo_link_target} ${_fo_dl})

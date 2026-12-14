@@ -1,0 +1,45 @@
+ninja: Entering directory `C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\.cxx\RelWithDebInfo\4s3js141\armeabi-v7a'
+[1/44] Building CXX object CMakeFiles/xer_native_app.dir/native_bridge.cpp.o
+[2/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/async_io/sync_primitives/mutex_wrapper.cc.o
+[3/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/dsp_algorithms/dsp_oversampler.cc.o
+[4/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/audio_core/audio_bit_depth_converter.cc.o
+[5/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/dsp_algorithms/dsp_delay_line_circular.cc.o
+[6/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/dsp_algorithms/dsp_biquad_processor.cc.o
+[7/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/458ef72c2b682ea2192090c451f10c36/spatial_panorama/spatial_panorama_types.cc.o
+[8/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/dsp_algorithms/dsp_windowing_functions.cc.o
+[9/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/effects_rack/fx_dynamics_compressor.cc.o
+[10/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/spatial_panorama/spatial_hrtf_model.cc.o
+[11/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_dynamics_limiter.cc.o
+[12/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_dynamics_expander.cc.o
+[13/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_dynamics_gate.cc.o
+[14/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/effects_rack/fx_distortion_bitcrush.cc.o
+[15/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_distortion_tube.cc.o
+[16/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/458ef72c2b682ea2192090c451f10c36/dsp_algorithms/dsp_pitch_shifter_granular.cc.o
+[17/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/async_io/log_and_debug/io_dump_helper.cc.o
+[18/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_fx_lab.cc.o
+[19/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_mod_extra.cc.o
+[20/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_voice_transformer.cc.o
+[21/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_voice_transform.cc.o
+[22/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_mod_chorus.cc.o
+[23/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_eq_graphic.cc.o
+[24/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/458ef72c2b682ea2192090c451f10c36/effects_rack/fx_pitch_auto_tune_correct.cc.o
+[25/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_mod_flanger.cc.o
+[26/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_reverb_algorithmic.cc.o
+[27/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_mod_phaser.cc.o
+[28/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_audio_file.cc.o
+[29/44] Building CXX object CMakeFiles/xer_native_app.dir/C_/Users/Administrator/repos/XER/src/jni/xer_jni_api.cc.o
+[30/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_spatial_audio.cc.o
+[31/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/async_io/log_and_debug/io_perf_counter.cc.o
+[32/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/effects_rack/fx_eq_parametric.cc.o
+[33/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_audio_player.cc.o
+[34/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_audio_analyzer.cc.o
+[35/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/d12b4a5a957fcd0585b7a61a2affa233/audio/spatial_panorama/fx_spatial_panorama.cc.o
+[36/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/file_io_codecs/codec_wav_pcm.cc.o
+[37/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/458ef72c2b682ea2192090c451f10c36/spatial_panorama/spatial_binaural_panner.cc.o
+[38/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/file_io_codecs/pcm_format.cc.o
+[39/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/C_/Users/Administrator/repos/XER/src/audio/spatial_panorama/spatial_depth_map.cc.o
+[40/44] Building CXX object xer_android_sdk/CMakeFiles/xer_android_sdk.dir/xer_effect_chain.cc.o
+[41/44] Building CXX object xer_android_sdk/xer_native_audio/CMakeFiles/xer_native_audio.dir/458ef72c2b682ea2192090c451f10c36/spatial_panorama/spatial_panorama_renderer.cc.o
+[42/44] Linking CXX static library xer_android_sdk\xer_native_audio\libxer_native_audio.a
+[43/44] Linking CXX static library xer_android_sdk\libxer_android_sdk.a
+[44/44] Linking CXX shared library C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\intermediates\cxx\RelWithDebInfo\4s3js141\obj\armeabi-v7a\libxer_native_app.so

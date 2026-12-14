@@ -1,0 +1,7 @@
+com.xer.xerplayer.app-pngs-0 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\generated\res\pngs\release
+com.xer.xerplayer.app-resValues-1 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\generated\res\resValues\release
+com.xer.xerplayer.app-packageReleaseResources-2 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
+com.xer.xerplayer.app-packageReleaseResources-3 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
+com.xer.xerplayer.app-release-4 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\build\intermediates\merged_res\release\mergeReleaseResources
+com.xer.xerplayer.app-main-5 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\res
+com.xer.xerplayer.app-release-6 C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\release\res

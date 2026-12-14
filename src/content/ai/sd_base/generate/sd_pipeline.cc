@@ -137,7 +137,6 @@ SdGenerationResult SdPipeline::Generate(const SdGenerationRequest& request) {
     result.metadata["onnx_proto"] = caps.onnx_proto_available ? "true" : "false";
     result.metadata["tensorflow"] = caps.tensorflow_available ? "true" : "false";
     result.metadata["cuda"] = caps.cuda_available ? "true" : "false";
-    result.metadata["opencv"] = caps.opencv_available ? "true" : "false";
     result.metadata["ffmpeg"] = caps.ffmpeg_available ? "true" : "false";
     result.metadata["eigen"] = caps.eigen_available ? "true" : "false";
     result.metadata["xnnpack"] = caps.xnnpack_available ? "true" : "false";

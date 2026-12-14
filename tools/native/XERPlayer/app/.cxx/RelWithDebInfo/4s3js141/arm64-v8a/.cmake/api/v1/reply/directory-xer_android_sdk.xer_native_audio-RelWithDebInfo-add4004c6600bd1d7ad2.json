@@ -1,0 +1,14 @@
+{
+	"backtraceGraph" : 
+	{
+		"commands" : [],
+		"files" : [],
+		"nodes" : []
+	},
+	"installers" : [],
+	"paths" : 
+	{
+		"build" : "xer_android_sdk/xer_native_audio",
+		"source" : "C:/Users/Administrator/repos/XER/tools/native/xer_android"
+	}
+}

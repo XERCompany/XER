@@ -1,6 +1,6 @@
 // Implementation of find_object.h — see the header for the backend and
-// model contracts. The dual-backend ONNX session machinery (ORT
-// delay-load-probed + cv::dnn fallback, runtime-DLL probes, ONNX
+// model contracts. The ONNX session machinery (ORT
+// delay-load-probed, runtime-DLL probes, ONNX
 // header shape probe) lives in the shared
 // src/content/ai/onnx_session helper — this TU keeps only the
 // detection-specific parts: BGRA->letterboxed NCHW preprocessing, the
@@ -383,7 +383,7 @@ bool Detector::Load(const std::string& utf8_model_path,
     }
 
     // Input square: backend-reported static dims first (ORT sees them
-    // when the export pins H=W; cv::dnn never reports dims), then the
+    // when the export pins H=W), then the
     // ONNX header probe; when the model itself declares dynamic dims,
     // fall back per family: multi-output DETR exports feed their
     // trained resolution (RF-DETR-N 384), single-output YOLO exports

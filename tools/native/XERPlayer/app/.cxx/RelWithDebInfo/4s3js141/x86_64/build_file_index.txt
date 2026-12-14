@@ -1,0 +1,3 @@
+C:\Users\Administrator\repos\XER\src\jni\CMakeLists.txt
+C:\Users\Administrator\repos\XER\tools\native\xer_android\CMakeLists.txt
+C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\cpp\CMakeLists.txt

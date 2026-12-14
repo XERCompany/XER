@@ -17,7 +17,6 @@ struct ExternalLibraryAvailability {
     bool has_cudnn = false;
     bool has_cutlass = false;
     bool has_eigen = false;
-    bool has_opencv = false;
     bool has_xnnpack = false;
     bool has_flatbuffers = false;
     bool has_openvino = false;

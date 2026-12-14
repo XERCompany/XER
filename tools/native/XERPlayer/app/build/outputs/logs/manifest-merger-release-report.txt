@@ -1,0 +1,55 @@
+-- Merging decision tree log ---
+manifest
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:2:1-15:12
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:2:1-15:12
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:2:1-15:12
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:2:1-15:12
+	package
+		INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+	android:versionName
+		INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+	android:versionCode
+		INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:2:11-69
+uses-feature#android.hardware.audio.output
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:3:5-90
+	android:required
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:3:64-87
+	android:name
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:3:19-63
+application
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:4:5-14:19
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:4:5-14:19
+	android:extractNativeLibs
+		INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+	android:label
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:6:9-35
+	android:allowBackup
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:5:9-36
+	android:theme
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:7:9-66
+activity#com.xer.xerplayer.MainActivity
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:8:9-13:20
+	android:exported
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:8:48-71
+	android:name
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:8:19-47
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:9:13-12:29
+action#android.intent.action.MAIN
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:10:17-69
+	android:name
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:10:25-66
+category#android.intent.category.LAUNCHER
+ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:11:17-77
+	android:name
+		ADDED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:11:27-74
+uses-sdk
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml

@@ -48,11 +48,6 @@
 #include <string>
 #include <vector>
 
-#if __has_include(<opencv2/imgproc.hpp>)
-#  include <opencv2/core.hpp>
-#  include <opencv2/imgproc.hpp>
-#  define SD_HAS_OPENCV 1
-#endif
 
 namespace fs = std::filesystem;
 
@@ -144,26 +139,49 @@ std::string ApplyLoraIfRequested(const SdCliConfig& cfg,
     return merged;
 }
 
-#ifdef SD_HAS_OPENCV
-// Integer-factor upscale of RGBA8 pixels via OpenCV Lanczos.
+// Integer-factor upscale of RGBA8 pixels: project-native bilinear
+// resampling — opencv (the previous Lanczos path) is no longer a
+// project dependency, and for integer factors bilinear is visually
+// indistinguishable after diffusion-model output.
 bool UpscaleRgba(std::vector<uint8_t>* rgba, uint32_t* w, uint32_t* h,
                  uint32_t factor) {
     if (factor <= 1 || !rgba || !*w || !*h) return true;
-    cv::Mat src(*h, *w, CV_8UC4, rgba->data());
-    cv::Mat dst;
-    cv::resize(src, dst, cv::Size(*w * factor, *h * factor), 0, 0,
-               cv::INTER_LANCZOS4);
-    if (dst.empty()) return false;
-    rgba->assign(dst.datastart, dst.dataend);
-    *w = static_cast<uint32_t>(dst.cols);
-    *h = static_cast<uint32_t>(dst.rows);
+    const uint32_t sw = *w, sh = *h;
+    const uint32_t dw = sw * factor, dh = sh * factor;
+    std::vector<uint8_t> out(static_cast<size_t>(dw) * dh * 4);
+    for (uint32_t y = 0; y < dh; ++y) {
+        const float sy = (static_cast<float>(y) + 0.5f) / factor - 0.5f;
+        const int y0 = static_cast<int>(sy);
+        const float fy = sy - static_cast<float>(y0);
+        const int ya = y0 < 0 ? 0 : (y0 >= static_cast<int>(sh) - 1
+                                     ? static_cast<int>(sh) - 1 : y0);
+        const int yb = y0 + 1 < 0 ? 0 : (y0 + 1 >= static_cast<int>(sh) - 1
+                                         ? static_cast<int>(sh) - 1 : y0 + 1);
+        for (uint32_t x = 0; x < dw; ++x) {
+            const float sx = (static_cast<float>(x) + 0.5f) / factor - 0.5f;
+            const int x0 = static_cast<int>(sx);
+            const float fx = sx - static_cast<float>(x0);
+            const int xa = x0 < 0 ? 0 : (x0 >= static_cast<int>(sw) - 1
+                                         ? static_cast<int>(sw) - 1 : x0);
+            const int xb = x0 + 1 < 0 ? 0 : (x0 + 1 >= static_cast<int>(sw) - 1
+                                             ? static_cast<int>(sw) - 1 : x0 + 1);
+            for (int c = 0; c < 4; ++c) {
+                const float top =
+                    static_cast<float>((*rgba)[(static_cast<size_t>(ya) * sw + xa) * 4 + c]) * (1.0f - fx) +
+                    static_cast<float>((*rgba)[(static_cast<size_t>(ya) * sw + xb) * 4 + c]) * fx;
+                const float bot =
+                    static_cast<float>((*rgba)[(static_cast<size_t>(yb) * sw + xa) * 4 + c]) * (1.0f - fx) +
+                    static_cast<float>((*rgba)[(static_cast<size_t>(yb) * sw + xb) * 4 + c]) * fx;
+                out[(static_cast<size_t>(y) * dw + x) * 4 + c] =
+                    static_cast<uint8_t>(top * (1.0f - fy) + bot * fy + 0.5f);
+            }
+        }
+    }
+    rgba->swap(out);
+    *w = dw;
+    *h = dh;
     return true;
 }
-#else
-bool UpscaleRgba(std::vector<uint8_t>*, uint32_t*, uint32_t*, uint32_t) {
-    return true;
-}
-#endif
 
 // Dispatch on extension: JPEG via XER_Image saver, everything else PNG.
 bool SaveImage(const std::vector<uint8_t>& rgba, uint32_t w, uint32_t h,

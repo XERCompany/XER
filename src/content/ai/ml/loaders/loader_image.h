@@ -3,7 +3,7 @@
 
 namespace XER::ML::Loaders {
 
-/// Image loader using OpenCV (link with -lopencv_core -lopencv_imgcodecs).
+/// Image loader through the project-native DecoderFactory.
 /// Returns a single-row Dataset with pixels flattened and normalized to [0,1].
 /// Returns empty Dataset when OpenCV is not available at compile time.
 class LoaderImage : public LoaderBase {

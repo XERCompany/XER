@@ -21,7 +21,6 @@ std::string MlVersionManager::GetBackendSummary() {
 		 << ", cudnn=" << (libs.has_cudnn ? "on" : "off")
 		 << ", cutlass=" << (libs.has_cutlass ? "on" : "off")
 		 << ", eigen=" << (libs.has_eigen ? "on" : "off")
-		 << ", opencv=" << (libs.has_opencv ? "on" : "off")
 		 << ", xnnpack=" << (libs.has_xnnpack ? "on" : "off");
 	return ss.str();
 }

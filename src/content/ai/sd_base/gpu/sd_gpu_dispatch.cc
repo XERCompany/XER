@@ -3,7 +3,6 @@
 #include "content/ai/models_builder/utility/ai_runtime_features.h"
 #include "wrapper/cuda/cuda_engine_bridge.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
-#include "wrapper/opencv/opencv_engine_bridge.h"
 
 #include <algorithm>
 #include <cctype>
@@ -35,7 +34,6 @@ SdRuntimeCapabilities SdGpuDispatch::Detect() {
     caps.onnx_available = libs.has_onnx;
     caps.onnx_proto_available = libs.has_onnx_proto;
     caps.tensorflow_available = libs.has_tensorflow;
-    caps.opencv_available = libs.has_opencv && XER::Bridge::OpenCV::IsAvailable();
     caps.ffmpeg_available = XER::Bridge::FFmpeg::IsAvailable();
     caps.eigen_available = libs.has_eigen;
     caps.xnnpack_available = libs.has_xnnpack;

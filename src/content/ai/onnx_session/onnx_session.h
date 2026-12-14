@@ -9,10 +9,8 @@
 //     import is delay-loaded and LoadLibrary-probed before first use;
 //     a missing/unloadable DLL reports loadable:false instead of
 //     reaching the delay-load binder.
-//   * OpenCV DNN (XER_AI_ONNX_OPENCV <- XER_AI_FO_OPENCV) —
-//     cv::dnn::readNetFromONNX fallback, needs no ORT.
-//   Session::Load picks the first loadable backend (ORT preferred) or
-//   honors an explicit backend id.
+//   Session::Load uses onnxruntime; OpenCV support was removed project-
+//   wide (opencv is no longer a project dependency).
 //
 // Unlike the detection-only session this one is model-shape agnostic:
 // every declared input name is captured at Load, Run() feeds named
@@ -60,13 +58,13 @@ struct TensorView {
 
 // One row of the backend matrix — same shape as find_object's.
 struct BackendInfo {
-    const char* id;   // "onnxruntime" | "opencv_dnn"
+    const char* id;   // "onnxruntime"
     bool linked = false;
     bool loadable = false;
     std::string detail;
 };
 
-// Full backend matrix — always lists both backends. Cheap; probes
+// Full backend matrix. Cheap; probes
 // LoadLibrary once and caches the verdict.
 std::vector<BackendInfo> Backends();
 std::string BackendReport();
@@ -104,7 +102,7 @@ public:
     std::size_t OutputCount() const;
     // Declared dims for input `index` (dynamic/symbolic dims <= 0);
     // empty vector when unloaded or out of range. Best-effort on the
-    // cv::dnn backend (it cannot report declared shapes portably).
+    // declared input shapes portably.
     std::vector<std::int64_t> InputDims(std::size_t index) const;
 
     // Runs the model. `inputs` bind by name (empty name = positional).

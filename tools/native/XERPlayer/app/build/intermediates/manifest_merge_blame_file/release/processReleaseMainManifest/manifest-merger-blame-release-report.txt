@@ -1,0 +1,46 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.xer.xerplayer"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="35" />
+10
+11    <uses-feature
+11-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:3:5-90
+12        android:name="android.hardware.audio.output"
+12-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:3:19-63
+13        android:required="true" />
+13-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:3:64-87
+14
+15    <application
+15-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:4:5-14:19
+16        android:allowBackup="false"
+16-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:5:9-36
+17        android:extractNativeLibs="false"
+18        android:label="XER Player"
+18-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:6:9-35
+19        android:theme="@android:style/Theme.Material.NoActionBar" >
+19-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:7:9-66
+20        <activity
+20-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:8:9-13:20
+21            android:name="com.xer.xerplayer.MainActivity"
+21-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:8:19-47
+22            android:exported="true" >
+22-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:8:48-71
+23            <intent-filter>
+23-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:9:13-12:29
+24                <action android:name="android.intent.action.MAIN" />
+24-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:10:17-69
+24-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:10:25-66
+25
+26                <category android:name="android.intent.category.LAUNCHER" />
+26-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:11:17-77
+26-->C:\Users\Administrator\repos\XER\tools\native\XERPlayer\app\src\main\AndroidManifest.xml:11:27-74
+27            </intent-filter>
+28        </activity>
+29    </application>
+30
+31</manifest>

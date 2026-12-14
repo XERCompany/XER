@@ -366,7 +366,7 @@ endif()
 
 # Content subsystems — Chromium-style modular layer. Each directory owns a
 # static library; optional/heavy backends (CUDA ops, libarchive, MuPDF,
-# ggml/ONNX/OpenCV) self-gate inside their own CMakeLists.
+# ggml/ONNX) self-gate inside their own CMakeLists.
 add_subdirectory(src/error_handler)
 add_subdirectory(src/runtime_safety)
 add_subdirectory(src/content/platform)
@@ -383,12 +383,11 @@ add_subdirectory(src/content/mve)
 # sockets — both defined above.
 add_subdirectory(src/content/streamer_rtmp)
 
-# Engine bridges — thin wrappers over GPU/media SDKs. angle/cuda/cudnn/opencv
+# Engine bridges — thin wrappers over GPU/media SDKs. angle/cuda/cudnn
 # are availability stubs; skia links the real port when installed.
 add_subdirectory(src/wrapper/angle)
 add_subdirectory(src/wrapper/cuda)
 add_subdirectory(src/wrapper/cudnn)
-add_subdirectory(src/wrapper/opencv)
 add_subdirectory(src/wrapper/skia)
 
 # Media/content modules — image codecs/filters, video pipeline, ecosystem
@@ -477,23 +476,8 @@ add_custom_command(TARGET XERVac POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/tools/XERVirtualCable/vac.example.json"
         "${CMAKE_BINARY_DIR}/bin/vac.example.json")
 
-# Delay-load for .dll.a-only heavy deps — every exe/tool defined below
-# starts without them on PATH (they load lazily on first use):
-#   libopencv_* (OpenCV shared-only builds)
-# libskia.dll is intentionally NOT here: its implib exports data
+# libskia.dll is intentionally NOT delay-loaded: its implib exports data
 # symbols (dllimport'd vtables) which delay-load cannot handle.
-if(MINGW)
-    set(_xer_dl_dlls)
-    # Resolved in src/wrapper/opencv (OpenCV_LIBS is subdir-scoped).
-    list(APPEND _xer_dl_dlls ${XER_OPENCV_DELAYLOAD_DLLS})
-    if(_xer_dl_dlls)
-        list(REMOVE_DUPLICATES _xer_dl_dlls)
-        foreach(_d IN LISTS _xer_dl_dlls)
-            add_link_options("-Wl,--delayload,${_d}")
-        endforeach()
-        message(STATUS "Delay-loaded DLLs (all exes below): ${_xer_dl_dlls}")
-    endif()
-endif()
 
 # xer_engine_ui_render.exe — remote render worker. A UI app renders via
 # Rendering::StreamRenderer onto a Cache::SharedMemoryChannel; this
@@ -654,12 +638,9 @@ target_link_libraries(sd PRIVATE
     ZLIB::ZLIB
 )
 # Capability probes inside XER_ContentAI (sd_gpu_dispatch) reference the
-# CUDA/OpenCV bridge libs, which are configured after src/content/ai.
+# CUDA bridge lib, which is configured after src/content/ai.
 if(TARGET XER_BridgeCuda)
     target_link_libraries(sd PRIVATE XER_BridgeCuda)
-endif()
-if(TARGET XER_BridgeOpenCV)
-    target_link_libraries(sd PRIVATE XER_BridgeOpenCV)
 endif()
 set_target_properties(sd PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

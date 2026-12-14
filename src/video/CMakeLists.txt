@@ -65,7 +65,7 @@ endif()
 
 # GPU bridges are optional — each target only exists when its backend
 # (ANGLE/CUDA/cuDNN) was found at configure time.
-foreach(_bridge IN ITEMS XER_BridgeAngle XER_BridgeCuda XER_BridgeCudnn XER_BridgeOpenCV)
+foreach(_bridge IN ITEMS XER_BridgeAngle XER_BridgeCuda XER_BridgeCudnn)
     if(TARGET ${_bridge})
         target_link_libraries(XER_Video ${_xer_video_scope} ${_bridge})
         if(XER_YA_DLLS)

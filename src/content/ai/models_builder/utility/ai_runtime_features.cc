@@ -83,12 +83,6 @@ constexpr uint32_t kZstdFrameMagic = 0xFD2FB528U;
 #define XER_AI_HAS_EIGEN_HEADER 0
 #endif
 
-#if __has_include(<opencv2/core.hpp>)
-#define XER_AI_HAS_OPENCV_HEADER 1
-#else
-#define XER_AI_HAS_OPENCV_HEADER 0
-#endif
-
 #if __has_include(<xnnpack.h>)
 #define XER_AI_HAS_XNNPACK_HEADER 1
 #else
@@ -148,7 +142,6 @@ ExternalLibraryAvailability DetectExternalLibraries() {
     availability.has_cudnn = XER_AI_HAS_CUDNN_HEADER == 1;
     availability.has_cutlass = XER_AI_HAS_CUTLASS_HEADER == 1;
     availability.has_eigen = XER_AI_HAS_EIGEN_HEADER == 1;
-    availability.has_opencv = XER_AI_HAS_OPENCV_HEADER == 1;
     availability.has_xnnpack = XER_AI_HAS_XNNPACK_HEADER == 1;
     availability.has_flatbuffers = XER_AI_HAS_FLATBUFFERS_HEADER == 1;
     availability.has_openvino = XER_AI_HAS_OPENVINO_HEADER == 1;
@@ -303,7 +296,6 @@ std::string BuildRuntimeBanner() {
         libs.has_cudnn,
         libs.has_cutlass,
         libs.has_eigen,
-        libs.has_opencv,
         libs.has_xnnpack,
         libs.has_flatbuffers,
         libs.has_openvino,

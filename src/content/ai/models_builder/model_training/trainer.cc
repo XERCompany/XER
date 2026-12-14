@@ -28,13 +28,6 @@
 #define XER_AI_HAS_EIGEN_HEADER 0
 #endif
 
-#if __has_include(<opencv2/core.hpp>)
-#include <opencv2/core.hpp>
-#define XER_AI_HAS_OPENCV_HEADER 1
-#else
-#define XER_AI_HAS_OPENCV_HEADER 0
-#endif
-
 namespace XER::ModelsBuilder::Training {
 
 namespace {
@@ -48,14 +41,7 @@ void ShuffleIndices(std::vector<size_t>& indices) {
 }
 
 float PrepareSampleValue(float raw_value) {
-#if XER_AI_HAS_OPENCV_HEADER
-    cv::Mat sample(1, 1, CV_32F);
-    sample.at<float>(0, 0) = raw_value;
-    cv::normalize(sample, sample, 0.0f, 1.0f, cv::NORM_MINMAX);
-    return sample.at<float>(0, 0);
-#else
     return raw_value;
-#endif
 }
 
 } // namespace
@@ -117,8 +103,7 @@ bool Trainer::Train(const std::vector<float>& x_train, const std::vector<float>&
             std::string("Training backend flags: CUDA=") + (libs.has_cuda ? "on" : "off") +
             ", CuDNN=" + (libs.has_cudnn ? std::string("on") : std::string("off")) +
             ", CUTLASS=" + (libs.has_cutlass ? std::string("on") : std::string("off")) +
-            ", Eigen=" + (libs.has_eigen ? std::string("on") : std::string("off")) +
-            ", OpenCV=" + (libs.has_opencv ? std::string("on") : std::string("off")));
+            ", Eigen=" + (libs.has_eigen ? std::string("on") : std::string("off")));
     }
 
     Inference::Predictor predictor(model_);

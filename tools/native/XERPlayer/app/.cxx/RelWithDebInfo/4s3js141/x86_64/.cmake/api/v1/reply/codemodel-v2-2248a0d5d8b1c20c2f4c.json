@@ -1,0 +1,144 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"childIndexes" : 
+					[
+						1
+					],
+					"jsonFile" : "directory-.-RelWithDebInfo-d0094a50bb2071803777.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.6.0"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						1
+					]
+				},
+				{
+					"build" : "xer_android_sdk",
+					"childIndexes" : 
+					[
+						2
+					],
+					"jsonFile" : "directory-xer_android_sdk-RelWithDebInfo-afb1a5fe20e02e144e7d.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.22.1"
+					},
+					"parentIndex" : 0,
+					"projectIndex" : 1,
+					"source" : "C:/Users/Administrator/repos/XER/src/jni",
+					"targetIndexes" : 
+					[
+						0
+					]
+				},
+				{
+					"build" : "xer_android_sdk/xer_native_audio",
+					"jsonFile" : "directory-xer_android_sdk.xer_native_audio-RelWithDebInfo-add4004c6600bd1d7ad2.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.22.1"
+					},
+					"parentIndex" : 1,
+					"projectIndex" : 2,
+					"source" : "C:/Users/Administrator/repos/XER/tools/native/xer_android",
+					"targetIndexes" : 
+					[
+						2
+					]
+				}
+			],
+			"name" : "RelWithDebInfo",
+			"projects" : 
+			[
+				{
+					"childIndexes" : 
+					[
+						1
+					],
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "xerplayer_native",
+					"targetIndexes" : 
+					[
+						1
+					]
+				},
+				{
+					"childIndexes" : 
+					[
+						2
+					],
+					"directoryIndexes" : 
+					[
+						1
+					],
+					"name" : "xer_android_sdk",
+					"parentIndex" : 0,
+					"targetIndexes" : 
+					[
+						0
+					]
+				},
+				{
+					"directoryIndexes" : 
+					[
+						2
+					],
+					"name" : "xer_native_audio",
+					"parentIndex" : 1,
+					"targetIndexes" : 
+					[
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 1,
+					"id" : "xer_android_sdk::@9464c6e3ac251f613f8f",
+					"jsonFile" : "target-xer_android_sdk-RelWithDebInfo-9a7bdf1a8f4963f5df25.json",
+					"name" : "xer_android_sdk",
+					"projectIndex" : 1
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "xer_native_app::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-xer_native_app-RelWithDebInfo-d9691b667382d1a1f19b.json",
+					"name" : "xer_native_app",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 2,
+					"id" : "xer_native_audio::@effc472d9880110f976c",
+					"jsonFile" : "target-xer_native_audio-RelWithDebInfo-abb37c554f9510611b6a.json",
+					"name" : "xer_native_audio",
+					"projectIndex" : 2
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "C:/Users/Administrator/repos/XER/tools/native/XERPlayer/app/.cxx/RelWithDebInfo/4s3js141/x86_64",
+		"source" : "C:/Users/Administrator/repos/XER/tools/native/XERPlayer/app/src/main/cpp"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 3
+	}
+}
