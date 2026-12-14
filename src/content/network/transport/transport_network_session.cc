@@ -3,6 +3,7 @@
  * Copyright (C) 2026 Yoshi A.
  */
 #include "content/network/transport/transport_network_session.h"
+#include "content/network/socket/socket_errno.h"
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -21,6 +22,9 @@
 namespace XER::Network::Transport {
 
 namespace {
+#ifdef _WIN32
+using XER::Content::Network::ErrnoStr;
+#endif
 
 #ifdef _WIN32
 using IORecv = int;
@@ -28,12 +32,7 @@ using IOSend = int;
 constexpr int kNoSignal = 0;
 inline int CloseSocket(int fd) { return ::closesocket(fd); }
 inline int SocketErrno() { return ::WSAGetLastError(); }
-inline std::string ErrnoStr(int e) {
-    char buf[256];
-    FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                    nullptr, static_cast<DWORD>(e), 0, buf, sizeof(buf), nullptr);
-    return std::string(buf);
-}
+
 #else
 using IORecv = ssize_t;
 using IOSend = ssize_t;

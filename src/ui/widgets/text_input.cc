@@ -1,4 +1,5 @@
 #include "text_input.h"
+#include "ui/widgets/text_utf8.h"
 
 #include <chrono>
 
@@ -14,34 +15,11 @@
 namespace XER::UI::Widgets {
 namespace {
 
+using XER::UI::TextUtf8::IsContinuation;
+using XER::UI::TextUtf8::NextCodePoint;
+using XER::UI::TextUtf8::PreviousCodePoint;
+
 constexpr std::size_t kMaxUndoSteps = 100;
-
-bool IsContinuation(unsigned char byte) {
-    return (byte & 0xC0u) == 0x80u;
-}
-
-std::size_t PreviousCodePoint(std::string_view text, std::size_t position) {
-    if (position == 0) {
-        return 0;
-    }
-    --position;
-    while (position > 0 && IsContinuation(static_cast<unsigned char>(text[position]))) {
-        --position;
-    }
-    return position;
-}
-
-std::size_t NextCodePoint(std::string_view text, std::size_t position) {
-    if (position >= text.size()) {
-        return text.size();
-    }
-    ++position;
-    while (position < text.size() &&
-           IsContinuation(static_cast<unsigned char>(text[position]))) {
-        ++position;
-    }
-    return position;
-}
 
 } // namespace
 

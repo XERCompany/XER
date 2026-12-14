@@ -1,5 +1,6 @@
 #include "codec_ffmpeg_decode_helper.h"
 #include "helper/string_utils.h"
+#include "audio/audio_core/audio_sample_format.h"
 
 #include <algorithm>
 #include <chrono>
@@ -17,6 +18,8 @@
 namespace XER::Audio::CodecIO::detail {
 
 namespace {
+using XER::Audio::BytesPerSample;
+using XER::Audio::CanonicalSampleFormat;
 
 struct DecodedAudioData {
 	std::vector<std::vector<float>> channels;
@@ -27,30 +30,9 @@ struct DecodedAudioData {
 	}
 };
 
-std::string CanonicalSampleFormat(std::string sample_format) {
-	sample_format = XER::Helper::String::ToLowerAscii(std::move(sample_format));
-	if (!sample_format.empty() && sample_format.back() == 'p') {
-		sample_format.pop_back();
-	}
-	return sample_format;
-}
 
-size_t BytesPerSample(const std::string& sample_format) {
-	const std::string canonical = CanonicalSampleFormat(sample_format);
-	if (canonical == "u8") {
-		return 1;
-	}
-	if (canonical == "s16") {
-		return 2;
-	}
-	if (canonical == "s32" || canonical == "flt") {
-		return 4;
-	}
-	if (canonical == "s64" || canonical == "dbl") {
-		return 8;
-	}
-	return 0;
-}
+
+
 
 template <typename SampleType>
 SampleType ReadPod(const std::uint8_t* data) {

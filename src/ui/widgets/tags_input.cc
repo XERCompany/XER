@@ -1,4 +1,5 @@
 #include "tags_input.h"
+#include "ui/widgets/text_utf8.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,12 @@
 namespace XER::UI::Widgets {
 namespace {
 
+using XER::UI::TextUtf8::IsContinuation;
+using XER::UI::TextUtf8::Length;
+using XER::UI::TextUtf8::NextCodePoint;
+using XER::UI::TextUtf8::PreviousCodePoint;
+inline std::size_t Utf8Length(std::string_view text) { return XER::UI::TextUtf8::Length(text); }
+
 constexpr float kFieldPadX = 10.0f;
 constexpr float kChipGap = 6.0f;
 constexpr float kChipPadX = 8.0f;
@@ -24,44 +31,6 @@ constexpr float kPanelPad = 4.0f;
 constexpr float kMaxPanelHeight = 8.0f * kRowHeight + 2.0f * kPanelPad;
 constexpr std::size_t kMaxSuggestions = 8;
 constexpr float kDragThreshold = 6.0f;
-
-std::size_t Utf8Length(std::string_view text) {
-    std::size_t count = 0;
-    for (const unsigned char byte : text) {
-        if ((byte & 0xC0u) != 0x80u) {
-            ++count;
-        }
-    }
-    return count;
-}
-
-bool IsContinuation(unsigned char byte) {
-    return (byte & 0xC0u) == 0x80u;
-}
-
-std::size_t PreviousCodePoint(std::string_view text, std::size_t position) {
-    if (position == 0) {
-        return 0;
-    }
-    --position;
-    while (position > 0 &&
-           IsContinuation(static_cast<unsigned char>(text[position]))) {
-        --position;
-    }
-    return position;
-}
-
-std::size_t NextCodePoint(std::string_view text, std::size_t position) {
-    if (position >= text.size()) {
-        return text.size();
-    }
-    ++position;
-    while (position < text.size() &&
-           IsContinuation(static_cast<unsigned char>(text[position]))) {
-        ++position;
-    }
-    return position;
-}
 
 std::string ToLower(std::string_view text) {
     std::string out(text);

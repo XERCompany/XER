@@ -1,4 +1,5 @@
 #include "textarea.h"
+#include "ui/widgets/text_utf8.h"
 
 #include <algorithm>
 
@@ -9,6 +10,11 @@
 namespace XER::UI::Widgets {
 namespace {
 
+using XER::UI::TextUtf8::IsContinuation;
+using XER::UI::TextUtf8::NextCodePoint;
+using XER::UI::TextUtf8::PreviousCodePoint;
+inline std::size_t PrevCodePoint(std::string_view text, std::size_t position) { return XER::UI::TextUtf8::PreviousCodePoint(text, position); }
+
 std::vector<std::string> SplitLines(const std::string& text) {
     auto lines = XER::Helper::String::SplitLines(text);
     if (lines.empty()) {
@@ -17,36 +23,9 @@ std::vector<std::string> SplitLines(const std::string& text) {
     return lines;
 }
 
-bool IsContinuation(unsigned char byte) {
-    return (byte & 0xC0u) == 0x80u;
-}
-
 // Byte offset of the code point that starts at or before `position`
 // (i.e. the boundary you land on when moving left).
-std::size_t PrevCodePoint(std::string_view text, std::size_t position) {
-    if (position == 0) {
-        return 0;
-    }
-    --position;
-    while (position > 0 && IsContinuation(static_cast<unsigned char>(text[position]))) {
-        --position;
-    }
-    return position;
-}
-
 // Byte offset just past the code point starting at `position`.
-std::size_t NextCodePoint(std::string_view text, std::size_t position) {
-    if (position >= text.size()) {
-        return text.size();
-    }
-    ++position;
-    while (position < text.size() &&
-           IsContinuation(static_cast<unsigned char>(text[position]))) {
-        ++position;
-    }
-    return position;
-}
-
 // Expected UTF-8 sequence length from the lead byte (1-4).
 std::size_t Utf8SeqLen(unsigned char lead) {
     if (lead < 0x80u) return 1;

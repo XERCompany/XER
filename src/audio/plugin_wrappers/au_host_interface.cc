@@ -1,23 +1,14 @@
 #include "au_host_interface.h"
 #include "helper/string_utils.h"
+#include "audio/plugin_wrappers/builtin_reference.h"
 
 #include <algorithm>
 #include <cctype>
 
 namespace {
+using XER::Audio::Plugin::NormalizeBuiltinReference;
 
-std::string NormalizeBuiltinReference(std::string reference) {
-    reference = XER::Helper::String::ToLowerAscii(reference);
-    constexpr const char* kBuiltinPrefix = "builtin://";
-    if (reference.rfind(kBuiltinPrefix, 0) == 0) {
-        reference.erase(0, std::char_traits<char>::length(kBuiltinPrefix));
-    }
-    constexpr const char* kBuiltinShortPrefix = "builtin:";
-    if (reference.rfind(kBuiltinShortPrefix, 0) == 0) {
-        reference.erase(0, std::char_traits<char>::length(kBuiltinShortPrefix));
-    }
-    return reference;
-}
+
 
 bool IsBuiltinComponentReference(const std::string& reference) {
     const std::string normalized = NormalizeBuiltinReference(reference);
