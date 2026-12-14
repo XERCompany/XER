@@ -23,6 +23,21 @@ if(MINGW)
         endif()
     endforeach()
     target_link_libraries(LibArchive::LibArchive INTERFACE xmllite)
+elseif(MSVC)
+    # Static archives carry no transitive dep info under MSVC either.
+    # Names differ from the mingw prefix (zstd_static/zlibstatic/libxml2).
+    foreach(_dep lz4 zstd z zlib xml2 libxml2 expat)
+        find_library(_ARCHIVE_DEP_${_dep} NAMES
+            ${_dep}_static lib${_dep} ${_dep}
+            zlibstatic zlib
+            PATHS "${XER_XERSYNC_PREFIX}/lib" NO_DEFAULT_PATH)
+        if(_ARCHIVE_DEP_${_dep})
+            target_link_libraries(LibArchive::LibArchive
+                INTERFACE "${_ARCHIVE_DEP_${_dep}}")
+        endif()
+    endforeach()
+    # xmllite: CreateXmlReader for XAR TOC support — system import lib.
+    target_link_libraries(LibArchive::LibArchive INTERFACE xmllite)
 endif()
 
 add_library(XER_Archive STATIC

@@ -35,9 +35,13 @@ if(XER_YA_DLLS)
 else()
     add_library(XER_ContentProcess STATIC
         ${PROCESS_SOURCES} ${PROCESS_HEADERS})
+    # NOTE: ${CMAKE_CURRENT_SOURCE_DIR} is deliberately absent here —
+    # this directory contains process.h, which collides with the MSVC
+    # CRT <process.h> (pulled in by <thread>) once the dir reaches the
+    # include path. All sources include it as "content/process/process.h"
+    # through the src-root entry anyway.
     target_include_directories(XER_ContentProcess
         PUBLIC
-            ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/../..
     )
     target_link_libraries(XER_ContentProcess

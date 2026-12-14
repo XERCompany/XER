@@ -6,7 +6,38 @@
 
 #include <algorithm>
 #include <cstring>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <dlfcn.h>
+#endif
+
+namespace {
+// Tiny portability layer over the OS dynamic loader — the decoder
+// probes liblc3 at runtime because the codec is patent-encumbered and
+// often absent.
+void* XerDlOpen(const char* name) {
+#ifdef _WIN32
+    return reinterpret_cast<void*>(LoadLibraryA(name));
+#else
+    return dlopen(name, RTLD_LAZY | RTLD_LOCAL);
+#endif
+}
+void* XerDlSym(void* lib, const char* sym) {
+#ifdef _WIN32
+    return reinterpret_cast<void*>(GetProcAddress(reinterpret_cast<HMODULE>(lib), sym));
+#else
+    return dlsym(lib, sym);
+#endif
+}
+void XerDlClose(void* lib) {
+#ifdef _WIN32
+    if (lib) FreeLibrary(reinterpret_cast<HMODULE>(lib));
+#else
+    if (lib) dlclose(lib);
+#endif
+}
+}  // namespace
 
 namespace device::cast::aura {
 
@@ -16,30 +47,34 @@ static constexpr int kLc3PcmFormatFloat = 3;
 AuraLc3Decoder::AuraLc3Decoder() = default;
 
 AuraLc3Decoder::~AuraLc3Decoder() {
-    if (lc3_lib_) { dlclose(lc3_lib_); lc3_lib_ = nullptr; }
+    if (lc3_lib_) { XerDlClose(lc3_lib_); lc3_lib_ = nullptr; }
 }
 
 bool AuraLc3Decoder::LoadLc3Library() {
     // Try versioned and unversioned names (apt: liblc3-dev).
+    #ifdef _WIN32
+    static const char* kNames[] = { "liblc3.dll", "lc3.dll", nullptr };
+#else
     static const char* kNames[] = { "liblc3.so.1", "liblc3.so", nullptr };
+#endif
     for (int i = 0; kNames[i]; ++i) {
-        lc3_lib_ = dlopen(kNames[i], RTLD_LAZY | RTLD_LOCAL);
+        lc3_lib_ = XerDlOpen(kNames[i]);
         if (lc3_lib_) break;
     }
     if (!lc3_lib_) return false;
 
     pfn_lc3_frame_samples_ = reinterpret_cast<PfnLc3FrameSamples>(
-        dlsym(lc3_lib_, "lc3_frame_samples"));
+        XerDlSym(lc3_lib_, "lc3_frame_samples"));
     pfn_lc3_decoder_size_  = reinterpret_cast<PfnLc3DecoderSize>(
-        dlsym(lc3_lib_, "lc3_decoder_size"));
+        XerDlSym(lc3_lib_, "lc3_decoder_size"));
     pfn_lc3_setup_decoder_ = reinterpret_cast<PfnLc3SetupDecoder>(
-        dlsym(lc3_lib_, "lc3_setup_decoder"));
+        XerDlSym(lc3_lib_, "lc3_setup_decoder"));
     pfn_lc3_decode_        = reinterpret_cast<PfnLc3Decode>(
-        dlsym(lc3_lib_, "lc3_decode"));
+        XerDlSym(lc3_lib_, "lc3_decode"));
 
     if (!pfn_lc3_frame_samples_ || !pfn_lc3_decoder_size_ ||
         !pfn_lc3_setup_decoder_ || !pfn_lc3_decode_) {
-        dlclose(lc3_lib_); lc3_lib_ = nullptr; return false;
+        XerDlClose(lc3_lib_); lc3_lib_ = nullptr; return false;
     }
     return true;
 }
@@ -56,7 +91,7 @@ bool AuraLc3Decoder::Initialize(const Lc3Params& p) {
             static_cast<int>(p.frame_duration_us),
             static_cast<int>(p.sampling_freq_hz));
         if (pcm_samples_per_frame_ <= 0) {
-            dlclose(lc3_lib_); lc3_lib_ = nullptr;
+            XerDlClose(lc3_lib_); lc3_lib_ = nullptr;
             initialized_ = true; return true;  // fallback mode
         }
 

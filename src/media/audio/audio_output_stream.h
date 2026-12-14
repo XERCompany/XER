@@ -6,6 +6,7 @@
 #pragma once
 
 #include "media/audio/audio_parameters.h"
+#include <string>
 
 namespace XER::Media {
 

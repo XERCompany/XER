@@ -61,9 +61,17 @@ set(_xer_video_links
     XER_FFmpeg       # engine::bridge::ffmpeg — all FFmpeg/libyuv usage
     XER_Helper       # string/path helpers (also via XER_FFmpeg, explicit)
     XER_Cache        # CacheManager / PersistentStorage (frame cache dirs)
-    avif             # libavif (AVIF stills)
     ${_xer_video_encoders}
 )
+# libavif is optional everywhere — the package probe above is QUIET, so
+# linking the bare name unconditionally breaks toolchain prefixes that do
+# not carry it (the MSVC one doesn't).
+if(TARGET avif)
+    list(APPEND _xer_video_links avif)         # libavif (AVIF stills)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND MINGW)
+    # xersync mingw prefix ships a bare libavif archive without config
+    list(APPEND _xer_video_links avif)
+endif()
 if(WIN32)
     # WASAPI GUIDs (KSDATAFORMAT_SUBTYPE_IEEE_FLOAT lives in ksguid via
     # ksuser) + COM for MMDeviceEnumerator.
