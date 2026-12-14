@@ -81,9 +81,11 @@ bool SameIdentity(const std::vector<std::string>& a,
 // Paint-level properties (colors, fonts) stay widget-specific and are
 // consumed through GetComputedStyle()/StyleValue() or the apply
 // callback.
-void ApplyUniversalStyle(Widgets::Widget& widget,
-                         const Content::CSS::ComputedStyle& style,
-                         std::unordered_map<Widgets::Widget*, bool>& hidden) {
+void ApplyUniversalStyle(
+    Widgets::Widget& widget, const Content::CSS::ComputedStyle& style,
+    std::unordered_map<Widgets::Widget*, bool>& hidden,
+    std::unordered_map<Widgets::Widget*, CssBoxApplied>&
+        box) {
     using Content::CSS::ComputedStyle;
 
     // visibility/display -> mechanics
@@ -154,20 +156,37 @@ void ApplyUniversalStyle(Widgets::Widget& widget,
         mleft = length_or(v, mleft);
         has_margin = true;
     }
+    auto& applied = box[&widget];
     if (has_margin) {
         widget.SetMargin(Layout::Insets(mleft, mtop, mright, mbottom));
+        applied.margin = true;
+    } else if (applied.margin) {
+        // The margin rules stopped matching — reset what CSS applied.
+        widget.SetMargin(Layout::Insets(0.0f, 0.0f, 0.0f, 0.0f));
+        applied.margin = false;
     }
 
     // width/height lengths become fixed extents; anything else
     // (auto/percent — the box model cannot resolve percentages without
     // a containing block here) leaves the axis untouched.
     if (const std::string* v = style.Get("width")) {
-        if (const auto len = ParseLength(*v))
+        if (const auto len = ParseLength(*v)) {
             widget.SetFixedWidth(*len);
+            applied.width = true;
+        }
+    } else if (applied.width) {
+        // width left the cascade — release the CSS-applied extent.
+        widget.SetFixedWidth(-1.0f);
+        applied.width = false;
     }
     if (const std::string* v = style.Get("height")) {
-        if (const auto len = ParseLength(*v))
+        if (const auto len = ParseLength(*v)) {
             widget.SetFixedHeight(*len);
+            applied.height = true;
+        }
+    } else if (applied.height) {
+        widget.SetFixedHeight(-1.0f);
+        applied.height = false;
     }
 }
 
@@ -255,6 +274,7 @@ void WidgetStyleHost::SyncWidget(
     for (const auto& [n, v] : w->StyleAttributes())
         want_attrs[n] = v;
     if (!w->IsEnabled()) want_attrs["disabled"] = "true";
+    if (w->IsChecked()) want_attrs["checked"] = "true";
     for (const auto& [n, v] : want_attrs) {
         const auto it = node.attr_values.find(n);
         if (it == node.attr_values.end() || it->second != v) {
@@ -410,7 +430,7 @@ int WidgetStyleHost::Update(const std::shared_ptr<Widgets::Widget>& root) {
         const auto it = widget_of_.find(node);
         if (it != widget_of_.end() && it->second) {
             it->second->SetComputedStyle(cs);
-            ApplyUniversalStyle(*it->second, *cs, css_hidden_);
+            ApplyUniversalStyle(*it->second, *cs, css_hidden_, css_box_);
             if (apply_) apply_(*it->second, *cs);
         }
     }

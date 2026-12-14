@@ -49,6 +49,15 @@ InvalidationSet InvalidationSet::FromSelector(
                 set.AddId(s.value); has_strong = true; break;
             case SimpleSelector::Type::kAttribute:
                 set.AddAttribute(s.value); has_strong = true; break;
+            // State pseudos compile to the same invalidation features
+            // as their backing attributes — hosts synthesize those
+            // attributes, so a state flip already flows through the
+            // attribute-change path.
+            case SimpleSelector::Type::kDisabled:
+            case SimpleSelector::Type::kEnabled:
+                set.AddAttribute("disabled"); has_strong = true; break;
+            case SimpleSelector::Type::kChecked:
+                set.AddAttribute("checked"); has_strong = true; break;
             case SimpleSelector::Type::kTag:
                 tag_fallback = s.value; break;
             case SimpleSelector::Type::kFocus:

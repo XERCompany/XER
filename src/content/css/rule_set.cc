@@ -83,6 +83,15 @@ void RuleSet::CollectInvalidation(const StyleRule& rule) {
                 case SimpleSelector::Type::kAttribute:
                     ancestor_sets_[FeatureKey(T::kAttribute, s.value)].push_back(set);
                     break;
+                // State pseudos invalidate through their backing
+                // attribute feature — see invalidation_set.cc.
+                case SimpleSelector::Type::kDisabled:
+                case SimpleSelector::Type::kEnabled:
+                    ancestor_sets_[FeatureKey(T::kAttribute, "disabled")].push_back(set);
+                    break;
+                case SimpleSelector::Type::kChecked:
+                    ancestor_sets_[FeatureKey(T::kAttribute, "checked")].push_back(set);
+                    break;
                 default:
                     break;
             }
@@ -159,6 +168,14 @@ void RuleSet::CollectFeatures(const StyleRule& rule) {
                 case T::kId: feature_ids_.insert(s.value); break;
                 case T::kTag: feature_tags_.insert(s.value); break;
                 case T::kAttribute: feature_attrs_.insert(s.value); break;
+                // State pseudos depend on their backing attributes —
+                // without these keys AttributeChangedForElement would
+                // never flag a recalc when the state flips.
+                case T::kDisabled:
+                case T::kEnabled:
+                    feature_attrs_.insert("disabled"); break;
+                case T::kChecked:
+                    feature_attrs_.insert("checked"); break;
                 case T::kFocus: features_.has_focus_feature = true; break;
                 case T::kHover: features_.has_hover_feature = true; break;
                 case T::kActive: features_.has_active_feature = true; break;

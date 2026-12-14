@@ -19,6 +19,7 @@ struct SimpleSelector {
         kTag, kId, kClass, kAttribute, kUniversal,
         kFocus, kHover, kActive,
         kFirstChild, kLastChild, kNthChild, kRoot,
+        kDisabled, kEnabled, kChecked,
     };
     Type type = Type::kTag;
     std::string value;       // tag / id / class / attribute name

@@ -268,6 +268,10 @@ public:
     void SetActive(bool active);
     bool IsActive() const { return active_; }
 
+    // Checkable widgets (buttons, checkboxes, toggles) report their
+    // latched state here so the CSS bridge can match :checked.
+    virtual bool IsChecked() const { return false; }
+
     // ── CSS style identity (XER::Content::CSS bridge) ───────────
     // Tag name for element selectors; the default "" lets the style
     // host derive a name from RTTI (e.g. "button" for Button).

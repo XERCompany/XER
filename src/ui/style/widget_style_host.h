@@ -29,6 +29,16 @@ namespace XER::UI::CSS {
 //   // before painting (e.g. in Window frame callback):
 //   host.Update(root_widget);
 //   // widgets read GetComputedStyle()/StyleValue() in Render/Layout.
+// Widgets whose margins/fixed extents were applied by CSS — when
+// the properties stop matching, the tracked mechanics reset
+// instead of sticking at their last values. Per-axis flags keep
+// independent width/height lifecycles.
+struct CssBoxApplied {
+    bool margin = false;
+    bool width = false;
+    bool height = false;
+};
+
 class WidgetStyleHost {
 public:
     WidgetStyleHost() = default;
@@ -79,6 +89,8 @@ private:
     // visibility when the rule stops matching without force-showing
     // widgets the application hid for its own reasons.
     std::unordered_map<Widgets::Widget*, bool> css_hidden_;
+    // Tracks which box mechanics CSS applied — see CssBoxApplied.
+    std::unordered_map<Widgets::Widget*, CssBoxApplied> css_box_;
     bool sheets_dirty_ = false;
 };
 

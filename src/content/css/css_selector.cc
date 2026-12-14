@@ -87,6 +87,18 @@ bool CompoundSelector::Matches(const CSSElement& el,
                 // Stateless, so no dynamic-pseudo bit.
                 if (el.Parent() != nullptr) return false;
                 break;
+            case SimpleSelector::Type::kDisabled:
+                // State pseudos ride the attribute channel — hosts
+                // synthesize disabled/checked attributes from their
+                // widget state, so no new element API is needed.
+                if (!el.HasAttribute("disabled")) return false;
+                break;
+            case SimpleSelector::Type::kEnabled:
+                if (el.HasAttribute("disabled")) return false;
+                break;
+            case SimpleSelector::Type::kChecked:
+                if (!el.HasAttribute("checked")) return false;
+                break;
         }
     }
     return true;
@@ -121,6 +133,8 @@ bool ParsePseudo(CompoundSelector* comp, const std::string& tok,
     static const P kSimple[] = {
         {":focus", T::kFocus}, {":hover", T::kHover},
         {":active", T::kActive}, {":root", T::kRoot},
+        {":disabled", T::kDisabled}, {":enabled", T::kEnabled},
+        {":checked", T::kChecked},
         {":first-child", T::kFirstChild},
         {":last-child", T::kLastChild},
     };
