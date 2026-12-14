@@ -63,6 +63,12 @@ public:
     bool connected() const { return connected_; }
     std::uint32_t publish_stream_id() const { return publish_stream_id_; }
 
+    // Codec ids for onMetaData (FLV codec numbering); defaults AVC/AAC.
+    void SetCodecs(int video_codec, int audio_codec) {
+        video_codec_ = video_codec;
+        audio_codec_ = audio_codec;
+    }
+
 private:
     bool SendCommand(const std::string& name, double transaction_id,
                      const std::vector<Amf0Value>& extra, std::string* error);
@@ -74,6 +80,8 @@ private:
     RtmpChunkReader reader_;
     bool connected_ = false;
     std::uint32_t publish_stream_id_ = 1;
+    int video_codec_ = 7;
+    int audio_codec_ = 10;
 };
 
 }  // namespace XER::Content::StreamerRtmp

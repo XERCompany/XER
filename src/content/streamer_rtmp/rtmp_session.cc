@@ -219,8 +219,8 @@ bool RtmpSession::SendMetadata(double width, double height, double fps,
     meta["width"] = Amf0Value::Number(width);
     meta["height"] = Amf0Value::Number(height);
     meta["framerate"] = Amf0Value::Number(fps);
-    meta["videocodecid"] = Amf0Value::Number(7);   // AVC
-    meta["audiocodecid"] = Amf0Value::Number(10);  // AAC
+    meta["videocodecid"] = Amf0Value::Number(video_codec_);
+    meta["audiocodecid"] = Amf0Value::Number(audio_codec_);
 
     RtmpMessage msg;
     msg.type = static_cast<std::uint8_t>(RtmpMessageType::kDataAmf0);

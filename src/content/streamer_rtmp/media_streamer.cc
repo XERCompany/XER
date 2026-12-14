@@ -24,8 +24,15 @@ bool MediaFileStreamer::SendSequenceHeaders(const StreamConfig& config,
         msg.type = static_cast<std::uint8_t>(RtmpMessageType::kVideo);
         msg.chunk_stream_id = 6;
         msg.timestamp = 0;
-        msg.payload = BuildAvcVideoTag(config.video_extradata, true,
-                                       AvcPacketType::kSequenceHeader, 0);
+        // HEVC uses the enhanced-RTMP exheader sequence start (hvcC);
+        // H264 uses the legacy avcC sequence header.
+        if (config.video_is_h265)
+            msg.payload = BuildEnhancedVideoTag(config.video_extradata,
+                                                FlvVideoCodec::kH265, true,
+                                                true, 0);
+        else
+            msg.payload = BuildAvcVideoTag(config.video_extradata, true,
+                                           AvcPacketType::kSequenceHeader, 0);
         if (!session_->SendMedia(msg, error)) return false;
     }
     if (!config.audio_extradata.empty() && config.audio_codec == 10) {
@@ -49,8 +56,9 @@ bool MediaFileStreamer::StreamFile(const std::string& file_path,
     if (!source.Open(file_path, error)) return false;
 
     session_ = std::make_unique<RtmpSession>(transport);
-    if (!session_->ConnectPublish(url, error)) return false;
     const auto& config = source.config();
+    session_->SetCodecs(config.video_codec, config.audio_codec);
+    if (!session_->ConnectPublish(url, error)) return false;
     if (!session_->SendMetadata(config.width, config.height, config.fps,
                                 error))
         return false;
