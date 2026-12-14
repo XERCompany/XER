@@ -32,6 +32,8 @@ private:
     Variant variant_ = Variant::Block;
     // Shimmer phase in seconds; advanced by Tick so the sweep is frame-synced.
     float shimmer_t_ = 0.0f;
+    // Seconds since construction; drives the deferred-appearance fade.
+    float age_ = 0.0f;
 };
 
 } // namespace XER::UI::Widgets

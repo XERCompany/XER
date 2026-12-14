@@ -33,17 +33,35 @@ void Skeleton::SetVariant(Variant variant) {
 }
 
 void Skeleton::Tick(double dt_seconds) {
-    if (!IsEffectivelyVisible() || Motion::ReducedMotion()) {
+    if (!IsEffectivelyVisible()) {
         return;
     }
-    shimmer_t_ += static_cast<float>(dt_seconds);
+    age_ += static_cast<float>(dt_seconds);
+    if (!Motion::ReducedMotion()) {
+        shimmer_t_ += static_cast<float>(dt_seconds);
+    }
+    // Keep invalidating while the fade-in or the shimmer still animates.
     Invalidate();
 }
 
 void Skeleton::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
+    // Guillermo Rauch's deferred-spinner rule, applied to skeletons:
+    // fast loads should feel instant, so the placeholder stays invisible
+    // through a grace period (~250ms) and then fades in. A skeleton that
+    // flashes for 150ms reads as a glitch, not as progress.
+    constexpr float kAppearDelay = 0.25f;
+    constexpr float kFadeIn = 0.15f;
+    const float shown_t = age_ - kAppearDelay;
+    if (shown_t <= 0.0f) {
+        return;
+    }
+    const float alpha = std::min(1.0f, shown_t / kFadeIn);
+
     const auto bounds = GetBounds();
     const float radius = variant_ == Variant::Text ? bounds.height * 0.5f : tokens.radius_small;
-    renderer.FillRect(bounds, tokens.secondary, radius);
+    Theme::Color body = tokens.secondary;
+    body.a *= alpha;
+    renderer.FillRect(bounds, body, radius);
     // Shimmer band sweeping left to right, ~1.8s per pass.
     const float band_width = bounds.width * 0.4f;
     if (band_width > 0.0f && bounds.width > 0.0f) {
@@ -51,9 +69,11 @@ void Skeleton::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         const float offset = static_cast<float>(std::fmod(
             shimmer_t_ * speed,
             static_cast<double>(bounds.width + band_width))) - band_width;
+        Theme::Color band = tokens.hover;
+        band.a *= alpha;
         renderer.FillRect(
             Layout::Rect{bounds.x + offset, bounds.y, band_width, bounds.height},
-            tokens.hover,
+            band,
             radius
         );
     }
