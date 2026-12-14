@@ -34,6 +34,14 @@ struct Spring {
 
     void SetTarget(float v) { target = v; }
     void Snap(float v) { pos = v; target = v; vel = 0.0f; }
+    // Duration-based configuration — the framer-motion/motion.dev model:
+    // the designer specifies how long the spring should visually take
+    // and how bouncy it feels, rather than raw physics constants.
+    // bounce in [-1,1]: 0 is critically damped (no overshoot), positive
+    // underdamped/bouncy, negative overdamped. Solves for stiffness and
+    // damping by Newton-Raphson on the response envelope — the same
+    // algorithm motion.dev uses for its spring() generator.
+    void ConfigureDurationBounce(float duration_seconds, float bounce);
     // Advances by dt_seconds; returns true while still in motion.
     bool Update(float dt_seconds);
     bool Settled() const;

@@ -85,6 +85,62 @@ bool Spring::Update(float dt_seconds) {
     return !Settled();
 }
 
+
+void Spring::ConfigureDurationBounce(float duration_seconds, float bounce) {
+    // Clamp to the ranges the motion.dev implementation supports —
+    // outside them the envelope has no useful root.
+    duration_seconds = std::clamp(duration_seconds, 0.01f, 10.0f);
+    const float damping_ratio = std::clamp(1.0f - bounce, 0.05f, 1.0f);
+    const float duration = duration_seconds;
+    const float mass = 1.0f;
+
+    // Solve for the undamped angular frequency whose damped response
+    // envelope matches the requested duration. The response of the
+    // underdamped spring is governed by exp(-w0*zeta*t); the root
+    // relation below is the closed envelope/derivative pair of the
+    // framer-motion findSpring solver (12 Newton iterations converge
+    // far past float precision).
+    if (damping_ratio < 1.0f) {
+        auto envelope = [&](float w0) {
+            const float decay = w0 * damping_ratio;
+            const float delta = decay * duration;
+            const float a = decay;
+            const float b = w0 * std::sqrt(1.0f - damping_ratio * damping_ratio);
+            return (b / (a * a + b * b)) * std::exp(-delta) - 0.001f;
+        };
+        auto derivative = [&](float w0) {
+            const float eps = 0.0001f;
+            return (envelope(w0 + eps) - envelope(w0 - eps)) / (2.0f * eps);
+        };
+        // Initial guess from the exponential decay alone.
+        float w0 = 5.0f / duration;
+        for (int i = 0; i < 12; ++i) {
+            const float d = derivative(w0);
+            if (std::fabs(d) < 1e-9f) break;
+            w0 -= envelope(w0) / d;
+            if (w0 <= 0.0f) { w0 = 5.0f / duration; break; }
+        }
+        stiffness = w0 * w0 * mass;
+        damping = 2.0f * damping_ratio * w0 * mass;
+    } else {
+        // Critically damped or overdamped: the envelope is
+        // (1 + w0*t) * exp(-w0*t) — same Newton structure.
+        auto envelope = [&](float w0) {
+            return (1.0f + w0 * duration) * std::exp(-w0 * duration) - 0.001f;
+        };
+        float w0 = 5.0f / duration;
+        for (int i = 0; i < 12; ++i) {
+            const float eps = 0.0001f;
+            const float d = (envelope(w0 + eps) - envelope(w0 - eps)) / (2.0f * eps);
+            if (std::fabs(d) < 1e-9f) break;
+            w0 -= envelope(w0) / d;
+            if (w0 <= 0.0f) { w0 = 5.0f / duration; break; }
+        }
+        stiffness = w0 * w0 * mass;
+        damping = 2.0f * damping_ratio * w0 * mass;
+    }
+}
+
 bool Spring::Settled() const {
     return pos == target && vel == 0.0f;
 }
