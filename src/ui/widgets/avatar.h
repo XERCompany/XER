@@ -17,6 +17,11 @@ public:
     void SetSize(float size);
     const std::string& GetName() const { return name_; }
 
+    // Presence dot at the bottom-right edge — the universal status
+    // colors: green online, red busy, yellow away, gray offline.
+    enum class Status { None, Online, Busy, Away, Offline };
+    void SetStatus(Status status);
+
     void Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) override;
     void Layout(const Layout::Rect& bounds) override;
     using Widget::Layout;
@@ -29,6 +34,7 @@ public:
 private:
     std::string name_;
     float size_ = 40.0f;
+    Status status_ = Status::None;
 };
 
 } // namespace XER::UI::Widgets

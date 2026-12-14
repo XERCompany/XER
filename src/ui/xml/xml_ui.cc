@@ -499,6 +499,14 @@ std::unordered_map<std::string, BuildFn>& Registry() {
         m["Avatar"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto a = std::make_shared<Widgets::Avatar>(
                 PropS(n, "name"), PropF(n, "size", 40.0f, ctx));
+            if (HasProp(n, "status")) {
+                const std::string s = PropS(n, "status", ctx);
+                using S = Widgets::Avatar::Status;
+                a->SetStatus(s == "online" ? S::Online
+                    : s == "busy" ? S::Busy
+                    : s == "away" ? S::Away
+                    : s == "offline" ? S::Offline : S::None);
+            }
             return std::shared_ptr<Widgets::Widget>(a);
         });
 

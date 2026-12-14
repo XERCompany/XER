@@ -101,6 +101,30 @@ void Avatar::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
         const Rendering::TextStyle style{tokens.surface, tokens.font_body, 600};
         renderer.DrawText(initials, circle, style);
     }
+
+    // Presence dot: bottom-right, ringed in the surface color so it
+    // reads on any avatar fill.
+    if (status_ != Status::None) {
+        Theme::Color dot;
+        switch (status_) {
+            case Status::Online:  dot = {0.2f, 0.72f, 0.35f, 1.0f}; break;
+            case Status::Busy:    dot = {0.85f, 0.25f, 0.2f, 1.0f}; break;
+            case Status::Away:    dot = {0.95f, 0.75f, 0.15f, 1.0f}; break;
+            case Status::Offline: dot = {0.55f, 0.55f, 0.6f, 1.0f}; break;
+            default:              dot = {0.5f, 0.5f, 0.5f, 1.0f}; break;
+        }
+        const float d = std::max(8.0f, size_ * 0.28f);
+        const float dx = bounds.Right() - d - 1.0f;
+        const float dy = bounds.Bottom() - d - 1.0f;
+        renderer.FillRect({dx - 1.5f, dy - 1.5f, d + 3.0f, d + 3.0f},
+                          tokens.surface, (d + 3.0f) * 0.5f);
+        renderer.FillRect({dx, dy, d, d}, dot, d * 0.5f);
+    }
+}
+
+void Avatar::SetStatus(Status status) {
+    status_ = status;
+    Invalidate();
 }
 
 void Avatar::Layout(const Layout::Rect& bounds) {
