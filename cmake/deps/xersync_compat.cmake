@@ -145,6 +145,12 @@ function(xer_resolve_compat_package package_name)
         xer_import_library(unofficial::skia::skia
             NAMES skia libskia
             HEADERS core/SkCanvas.h)
+        # skia's Windows font manager calls Uniscribe (ScriptItemize/
+        # ScriptShape/ScriptFreeCache) — system import lib, must ride the
+        # interface since the static archive carries no transitive info.
+        if(WIN32 AND TARGET unofficial::skia::skia)
+            target_link_libraries(unofficial::skia::skia INTERFACE usp10)
+        endif()
 
     elseif(package_name STREQUAL "unofficial-libmupdf")
         xer_import_library(unofficial::libmupdf::libmupdf

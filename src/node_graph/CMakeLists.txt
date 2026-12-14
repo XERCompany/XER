@@ -48,6 +48,10 @@ else()
             ${CMAKE_CURRENT_SOURCE_DIR}/..
     )
     target_compile_features(XER_NodeGraph PUBLIC cxx_std_23)
+    # Static path must link the same dep list the YA module carries —
+    # node_graph_project_store.o references SQLiteDatabase and jsoncpp,
+    # and without PUBLIC propagation every consumer exe fails at link.
+    target_link_libraries(XER_NodeGraph PUBLIC ${_ng_public_deps})
     set(_xer_ng_scope PUBLIC)
 endif()
 

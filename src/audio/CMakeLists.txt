@@ -94,7 +94,11 @@ else()
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/..
     )
-    target_link_libraries(XER_AudioCore PUBLIC ${_audio_public_deps})
+    # dsp_algorithms/ is excluded from the core glob and built as the
+    # separate XER_AudioDSP archive — the core's own sources reference
+    # DSP classes, so the dependency must propagate in the static path
+    # exactly like the YA module's DEPS list does.
+    target_link_libraries(XER_AudioCore PUBLIC ${_audio_public_deps} XER_AudioDSP)
 endif()
 
 if(XER_YA_DLLS)

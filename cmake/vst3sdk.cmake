@@ -125,6 +125,13 @@ else()
     set(SMTG_ENABLE_AUV2_BUILDS OFF)
     set(SMTG_CREATE_PLUGIN_LINK OFF)
 
+    # The SDK force-feeds /MD into every target it creates unless asked
+    # otherwise — fatal in a static-CRT (/MT) tree, lld-link rejects the
+    # mixed objects outright.
+    if(MSVC)
+        set(SMTG_USE_STATIC_CRT ON)
+    endif()
+
     add_subdirectory("${XER_VST3SDK_SRC}" "${XER_VST3SDK_BUILD}")
 
     # The SDK adds hosting/utility sample apps unconditionally even with
