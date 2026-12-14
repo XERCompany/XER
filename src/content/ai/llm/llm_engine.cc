@@ -9,7 +9,13 @@
 #include <functional>
 #include <random>
 
+#if defined(__x86_64__) || defined(_M_X64)
+#define XER_LLM_X64 1
+#include <immintrin.h>
+#endif
+
 namespace XER::AI::Llm {
+
 
 namespace {
 
@@ -71,8 +77,16 @@ float DotQ4_0(const uint8_t* w, const float* x, int n) {
     return sum;
 }
 
+#ifdef XER_LLM_X64
+inline bool HasAvx2();
+__attribute__((target("avx2,fma"))) inline float DotQ8_0Avx(const uint8_t* w, const float* x, int n);
+#endif
+
 // Q8_0: blocks of 32 — fp16 scale d, then 32 int8 quants.
 float DotQ8_0(const uint8_t* w, const float* x, int n) {
+#ifdef XER_LLM_X64
+    if (HasAvx2()) return DotQ8_0Avx(w, x, n);
+#endif
     float sum = 0.0f;
     const int nb = n / 32;
     for (int b = 0; b < nb; ++b) {
@@ -246,6 +260,32 @@ inline void DequantRowQ8_0(const uint8_t* w, float* out, int n) {
     }
 }
 
+inline float DotF32Dispatch(const float* a, const float* b, int n);
+
+// Fused Q5_0 dot: dequant a 32-value block into a tiny local buffer and
+// accumulate immediately — avoids the full-row scratch roundtrip that
+// dominates memory traffic in the dequant-then-dot path.
+inline float DotQ5_0Fused(const uint8_t* w, const float* x, int n) {
+    float total = 0.0f;
+    const int nb = n / 32;
+    alignas(32) float buf[32];
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        uint32_t qh;
+        std::memcpy(&qh, w + 2, 4);
+        const uint8_t* qs = w + 6;
+        for (int i = 0; i < 16; ++i) {
+            const int lo = (qs[i] & 0x0F) | (((qh >> i) & 1) << 4);
+            const int hi = (qs[i] >> 4) | (((qh >> (i + 16)) & 1) << 4);
+            buf[i] = (lo - 16) * d;
+            buf[16 + i] = (hi - 16) * d;
+        }
+        total += DotF32Dispatch(buf, x + b * 32, 32);
+        w += 22;
+    }
+    return total;
+}
+
 // Row dequant dispatch. Covers the quant types real models mix; returns
 // false when the type has no dequant path here.
 bool DequantRowByType(uint32_t type, const uint8_t* w, float* out, int n) {
@@ -269,6 +309,88 @@ bool DotByType(uint32_t type, const uint8_t* w, const float* x, int n, float* ou
         case 8: *out = DotQ8_0(w, x, n); return true;  // Q8_0
         default: return false;
     }
+}
+
+// --- SIMD dot products (AVX2/FMA with runtime dispatch) -------------------
+#ifdef XER_LLM_X64
+inline bool HasAvx2() {
+    static const bool yes = [] {
+        unsigned eax, ebx, ecx, edx;
+        // cpuid leaf 7 ebx bit 5 = AVX2; leaf 1 ecx bit 28 = AVX, bit 12 = FMA
+        eax = 1; ecx = 0;
+        __asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+        const bool avx = (ecx & (1u << 28)) != 0;
+        const bool fma = (ecx & (1u << 12)) != 0;
+        eax = 7; ecx = 0;
+        __asm__ volatile("cpuid" : "+a"(eax), "=b"(ebx), "+c"(ecx), "=d"(edx));
+        const bool avx2 = (ebx & (1u << 5)) != 0;
+        return avx && fma && avx2;
+    }();
+    return yes;
+}
+
+// 8-wide FMA dot over f32 rows.
+__attribute__((target("avx2,fma"))) inline float DotF32Avx(const float* a, const float* b, int n) {
+    __m256 acc0 = _mm256_setzero_ps();
+    __m256 acc1 = _mm256_setzero_ps();
+    int i = 0;
+    for (; i + 16 <= n; i += 16) {
+        acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i), acc0);
+        acc1 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i + 8), _mm256_loadu_ps(b + i + 8), acc1);
+    }
+    for (; i + 8 <= n; i += 8)
+        acc0 = _mm256_fmadd_ps(_mm256_loadu_ps(a + i), _mm256_loadu_ps(b + i), acc0);
+    acc0 = _mm256_add_ps(acc0, acc1);
+    // horizontal sum
+    __m128 lo = _mm256_castps256_ps128(acc0);
+    __m128 hi = _mm256_extractf128_ps(acc0, 1);
+    lo = _mm_add_ps(lo, hi);
+    lo = _mm_add_ps(lo, _mm_movehl_ps(lo, lo));
+    lo = _mm_add_ss(lo, _mm_shuffle_ps(lo, lo, 1));
+    float sum = _mm_cvtss_f32(lo);
+    for (; i < n; ++i) sum += a[i] * b[i];
+    return sum;
+}
+#endif  // XER_LLM_X64
+
+#ifdef XER_LLM_X64
+// Q8_0 fused dot: 32 int8 quants + fp16 scale per block. Widens int8 to f32
+// in SIMD (8 lanes at a time) and accumulates with FMA.
+__attribute__((target("avx2,fma"))) inline float DotQ8_0Avx(const uint8_t* w, const float* x, int n) {
+    float total = 0.0f;
+    const int nb = n / 32;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const int8_t* qs = reinterpret_cast<const int8_t*>(w + 2);
+        const float* xb = x + b * 32;
+        __m256 acc = _mm256_setzero_ps();
+        for (int half = 0; half < 4; ++half) {
+            // load 8 int8, widen to 8 int32, convert to f32
+            __m128i q8 = _mm_loadl_epi64(reinterpret_cast<const __m128i*>(qs + half * 8));
+            __m256i q32 = _mm256_cvtepi8_epi32(q8);
+            __m256 qf = _mm256_cvtepi32_ps(q32);
+            acc = _mm256_fmadd_ps(qf, _mm256_loadu_ps(xb + half * 8), acc);
+        }
+        __m128 lo = _mm256_castps256_ps128(acc);
+        __m128 hi = _mm256_extractf128_ps(acc, 1);
+        lo = _mm_add_ps(lo, hi);
+        lo = _mm_add_ps(lo, _mm_movehl_ps(lo, lo));
+        lo = _mm_add_ss(lo, _mm_shuffle_ps(lo, lo, 1));
+        total += d * _mm_cvtss_f32(lo);
+        w += 34;
+    }
+    return total;
+}
+#endif
+
+// Dispatching f32 dot — AVX2 when the cpu supports it, scalar otherwise.
+inline float DotF32Dispatch(const float* a, const float* b, int n) {
+#ifdef XER_LLM_X64
+    if (HasAvx2()) return DotF32Avx(a, b, n);
+#endif
+    float acc = 0.0f;
+    for (int i = 0; i < n; ++i) acc += a[i] * b[i];
+    return acc;
 }
 
 inline void RmsNorm(float* out, const float* x, const float* weight, int n, float eps) {
@@ -518,15 +640,17 @@ bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorI
     // Q5_0/K-quants: dequantize the row into per-thread scratch, f32 dot.
     bool ok = true;
     auto work = [&](int64_t j) {
+        if (t.ggml_type == 6) {  // Q5_0 — fused dequant+dot, no scratch traffic
+            (*out)[j] = DotQ5_0Fused(data + j * row_bytes, x, in_features);
+            return;
+        }
         thread_local std::vector<float> scratch;
         scratch.resize(in_features);
         if (!DequantRowByType(t.ggml_type, data + j * row_bytes, scratch.data(), in_features)) {
             ok = false;
             return;
         }
-        float acc = 0.0f;
-        for (int i = 0; i < in_features; ++i) acc += scratch[i] * x[i];
-        (*out)[j] = acc;
+        (*out)[j] = DotF32Dispatch(scratch.data(), x, in_features);
     };
     if (parallel) {
         RowPool::Get().Run(rows, work);
