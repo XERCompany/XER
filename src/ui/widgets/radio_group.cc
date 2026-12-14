@@ -110,19 +110,28 @@ bool RadioGroup::HandleEvent(const Event& event) {
             SetSelectedIndex(index);
             return true;
         }
-        case Event::Type::KeyDown:
+        case Event::Type::KeyDown: {
+            // WAI-APG radio group: arrows move AND check the newly
+            // focused option, wrapping at both ends — a radio group is
+            // one circular control, not a list with edges.
+            const int count = static_cast<int>(options_.size());
+            if (count == 0) {
+                return false;
+            }
             if (event.key == KeyCode::ArrowDown || event.key == KeyCode::ArrowRight) {
                 const int next = selected_index_ < 0 ? 0
-                    : std::min(selected_index_ + 1, static_cast<int>(options_.size()) - 1);
+                    : (selected_index_ + 1) % count;
                 SetSelectedIndex(next);
                 return true;
             }
             if (event.key == KeyCode::ArrowUp || event.key == KeyCode::ArrowLeft) {
-                const int prev = selected_index_ <= 0 ? 0 : selected_index_ - 1;
+                const int prev = selected_index_ < 0 ? count - 1
+                    : (selected_index_ - 1 + count) % count;
                 SetSelectedIndex(prev);
                 return true;
             }
             return false;
+        }
         default:
             return false;
     }
