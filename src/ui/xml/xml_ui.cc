@@ -650,6 +650,22 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["Stepper"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::Stepper::Create();
+            if (HasProp(n, "steps")) {
+                std::vector<std::string> labels;
+                std::string cur;
+                for (const char c : PropS(n, "steps", ctx)) {
+                    if (c == '|') { labels.push_back(cur); cur.clear(); }
+                    else cur += c;
+                }
+                labels.push_back(cur);
+                w->SetSteps(labels);
+            }
+            if (HasProp(n, "current")) w->SetCurrent(PropI(n, "current", 0, ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["CircularProgress"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::CircularProgress::Create();
             if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
