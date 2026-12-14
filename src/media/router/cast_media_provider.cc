@@ -98,6 +98,16 @@ long JsonNumberValue(const std::string& json, const std::string& key,
 CastMediaProvider::CastMediaProvider(CastChannelIO io)
     : io_(std::move(io)) {}
 
+MediaSink CastSinkFromMdns(const std::string& instance,
+                           const std::string& host, std::uint16_t port,
+                           const std::string& friendly_name) {
+    MediaSink sink;
+    sink.id = instance;  // stable per device (RFC 6763 instance name)
+    sink.name = friendly_name.empty() ? host : friendly_name;
+    sink.provider = "cast";
+    return sink;
+}
+
 std::string CastMediaProvider::BuildConnectMessage() {
     return "{\"type\":\"CONNECT\"}";
 }

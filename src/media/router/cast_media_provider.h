@@ -31,6 +31,15 @@ namespace XER::Media {
 using CastChannelIO =
     std::function<std::vector<CastMessage>(const CastMessage& outbound)>;
 
+struct MdnsService;  // see mdns.h — forward-declared for the glue below
+
+// Maps one discovered mDNS service (design doc: xer.mdns) to a sink
+// owned by this provider: friendly name from the TXT "fn" key, stable
+// id from the instance name.
+MediaSink CastSinkFromMdns(const std::string& instance,
+                           const std::string& host, std::uint16_t port,
+                           const std::string& friendly_name);
+
 class CastMediaProvider final : public MediaRouteProvider {
 public:
     explicit CastMediaProvider(CastChannelIO io);
