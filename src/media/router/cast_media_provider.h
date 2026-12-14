@@ -75,6 +75,29 @@ public:
     static std::string BuildSeekCommand(double position_seconds,
                                         int request_id,
                                         long media_session_id);
+    static std::string BuildPlayCommand(int request_id,
+                                        long media_session_id);
+    static std::string BuildPauseCommand(int request_id,
+                                         long media_session_id);
+    static std::string BuildStopCommand(int request_id,
+                                        long media_session_id);
+    static std::string BuildSetVolumeCommand(double level, bool muted,
+                                             int request_id);
+
+    // MEDIA_STATUS parsing: the receiver broadcasts status objects with
+    // playerState/currentTime/mediaSessionId on the media namespace.
+    struct MediaStatus {
+        long media_session_id = 0;
+        std::string player_state;      // IDLE/PLAYING/PAUSED/BUFFERING
+        double current_time = 0.0;     // seconds
+        double duration = 0.0;         // seconds, 0 when unknown
+        double volume_level = 1.0;
+        bool volume_muted = false;
+    };
+    // Parses the first media status object in a MEDIA_STATUS payload;
+    // returns false when the payload carries no status entries.
+    static bool ParseMediaStatus(const std::string& json,
+                                 MediaStatus* out);
 
 private:
     CastChannelIO io_;

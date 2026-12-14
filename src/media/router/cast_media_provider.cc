@@ -145,6 +145,106 @@ std::string CastMediaProvider::BuildSeekCommand(double position_seconds,
            ",\"requestId\":" + std::to_string(request_id) + "}";
 }
 
+std::string CastMediaProvider::BuildPlayCommand(int request_id,
+                                                long media_session_id) {
+    return "{\"type\":\"PLAY\",\"mediaSessionId\":" +
+           std::to_string(media_session_id) +
+           ",\"requestId\":" + std::to_string(request_id) + "}";
+}
+
+std::string CastMediaProvider::BuildPauseCommand(int request_id,
+                                                 long media_session_id) {
+    return "{\"type\":\"PAUSE\",\"mediaSessionId\":" +
+           std::to_string(media_session_id) +
+           ",\"requestId\":" + std::to_string(request_id) + "}";
+}
+
+std::string CastMediaProvider::BuildStopCommand(int request_id,
+                                                long media_session_id) {
+    return "{\"type\":\"STOP\",\"mediaSessionId\":" +
+           std::to_string(media_session_id) +
+           ",\"requestId\":" + std::to_string(request_id) + "}";
+}
+
+std::string CastMediaProvider::BuildSetVolumeCommand(double level,
+                                                     bool muted,
+                                                     int request_id) {
+    // Volume is a receiver-namespace command, not media — it applies to
+    // the device, not the session.
+    std::string json = "{\"type\":\"SET_VOLUME\",\"volume\":{";
+    bool need_comma = false;
+    if (level >= 0.0) {
+        json += "\"level\":" + std::to_string(level);
+        need_comma = true;
+    }
+    if (muted) {
+        if (need_comma) json += ",";
+        json += "\"muted\":true";
+    }
+    json += "},\"requestId\":" + std::to_string(request_id) + "}";
+    return json;
+}
+
+bool CastMediaProvider::ParseMediaStatus(const std::string& json,
+                                         MediaStatus* out) {
+    // The payload shape is {"type":"MEDIA_STATUS","status":[{...}],...};
+    // the first status entry carries the live playback fields.
+    if (json.find("\"MEDIA_STATUS\"") == std::string::npos) return false;
+    const auto array_pos = json.find("\"status\"");
+    if (array_pos == std::string::npos) return false;
+    const auto obj_pos = json.find('{', array_pos);
+    if (obj_pos == std::string::npos) return false;
+    // Extract the first object — flat-key reads are fine inside it since
+    // nested objects we care about (volume) use distinct keys.
+    const std::string body = json.substr(obj_pos);
+    out->media_session_id = JsonNumberValue(body, "mediaSessionId");
+    out->player_state = JsonStringValue(body, "playerState");
+    out->current_time =
+        static_cast<double>(JsonNumberValue(body, "currentTime"));
+    // currentTime is a double in the protocol — the integer extractor
+    // truncates; read the fractional part when present.
+    const std::string needle = "\"currentTime\"";
+    auto pos = body.find(needle);
+    if (pos != std::string::npos) {
+        pos = body.find(':', pos + needle.size());
+        if (pos != std::string::npos) {
+            ++pos;
+            while (pos < body.size() && (body[pos] == ' ')) ++pos;
+            try {
+                out->current_time = std::stod(body.substr(pos));
+            } catch (...) {
+                // keep integer fallback
+            }
+        }
+    }
+    pos = body.find("\"duration\"");
+    if (pos != std::string::npos) {
+        pos = body.find(':', pos);
+        if (pos != std::string::npos) {
+            ++pos;
+            while (pos < body.size() && body[pos] == ' ') ++pos;
+            try {
+                out->duration = std::stod(body.substr(pos));
+            } catch (...) {
+            }
+        }
+    }
+    pos = body.find("\"level\"");
+    if (pos != std::string::npos) {
+        pos = body.find(':', pos);
+        if (pos != std::string::npos) {
+            ++pos;
+            while (pos < body.size() && body[pos] == ' ') ++pos;
+            try {
+                out->volume_level = std::stod(body.substr(pos));
+            } catch (...) {
+            }
+        }
+    }
+    out->volume_muted = body.find("\"muted\":true") != std::string::npos;
+    return !out->player_state.empty();
+}
+
 std::string CastMediaProvider::TransportIdFromStatus(
     const std::string& json) {
     return JsonStringValue(json, "transportId");
