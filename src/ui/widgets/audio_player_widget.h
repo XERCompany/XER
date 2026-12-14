@@ -41,6 +41,7 @@ public:
     // Polls the audio controller and applies state changes. Intended to be
     // called from Window::SetFrameCallback; does NOT invalidate by itself —
     // widget setters only dirty the tree when values actually change.
+    using Widget::Tick;  // un-hide the base dt overload
     void Tick();
 
     // Called when the "FX" button is pressed (typically shows the FX window).

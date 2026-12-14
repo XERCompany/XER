@@ -63,7 +63,6 @@ void Accordion::RebuildChildren() {
 
 void Accordion::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     const auto bounds = GetBounds();
-    float y = bounds.y;
     for (std::size_t i = 0; i < items_.size(); ++i) {
         if (i >= header_rects_.size()) {
             break;  // Render can race a SetItems() that hasn't relaid out yet.
@@ -119,9 +118,6 @@ void Accordion::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
                 chevron_color, 1.5f);
         }
 
-        if (open && i < content_heights_.size()) {
-            y += content_heights_[i];
-        }
     }
     // Bottom border.
     renderer.DrawLine(

@@ -32,11 +32,6 @@ constexpr int kPreviewRasterMaxH = 64;
 
 const char* kTypeLabels[] = {"Linear", "Radial", "Conic"};
 
-Theme::Color WithAlpha(Theme::Color c, float a) {
-    c.a *= a;
-    return c;
-}
-
 Theme::Color Lerp(Theme::Color a, Theme::Color b, float t) {
     return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t,
             a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};

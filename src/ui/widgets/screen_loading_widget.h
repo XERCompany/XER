@@ -34,6 +34,7 @@ public:
     void Start();
     // UI-thread tick: polls worker progress, advances animation and fires
     // the completion callback exactly once.
+    using Widget::Tick;  // un-hide the base dt overload
     void Tick();
     bool IsFinished() const;
 

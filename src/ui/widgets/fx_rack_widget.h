@@ -73,6 +73,7 @@ public:
     float GetContentHeight() const override { return content_height_; }
 
     // Frame callback entry point: applies pending FX changes (~8 Hz max).
+    using Widget::Tick;  // un-hide the base dt overload
     void Tick();
 
 private:

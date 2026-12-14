@@ -37,11 +37,6 @@ constexpr int kChannelRasterH = 128;
 
 const char* kModeLabels[] = {"HSV", "HSL", "RGB", "OKLCH"};
 
-Theme::Color WithAlpha(Theme::Color c, float a) {
-    c.a *= a;
-    return c;
-}
-
 void ToBgra(Theme::Color c, std::uint8_t* px) {
     c = CS::ClampSrgb(c);
     px[0] = static_cast<std::uint8_t>(c.b * 255.0f + 0.5f);

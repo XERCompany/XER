@@ -39,7 +39,6 @@ constexpr float kSectionGap = 16.0f;
 constexpr float kRowH = 60.0f;
 constexpr float kRowGap = 8.0f;
 constexpr float kBtnH = 34.0f;
-constexpr float kBtnW = 64.0f;
 constexpr float kInputH = 34.0f;
 constexpr float kHeaderGap = 8.0f;
 constexpr std::int64_t kArmedDeleteMs = 3000;
