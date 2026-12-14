@@ -30,6 +30,7 @@
 #include "../widgets/spectrum_analyzer.h"
 #include "../widgets/step_sequencer.h"
 #include "../widgets/stat_card.h"
+#include "../widgets/uptime_bar.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -674,6 +675,25 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["UptimeBar"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::UptimeBar::Create();
+    // Compact demo-friendly encoding: states as a string of digits
+    // 0=no-incidents 1=degraded 2=outage 3=no-data, oldest first.
+    const std::string states = PropS(n, "states", ctx);
+    std::vector<Widgets::UptimeBar::Day> days;
+    for (char c : states) {
+        Widgets::UptimeBar::Day d;
+        d.state = static_cast<Widgets::UptimeBar::DayState>(
+            std::clamp(c - '0', 0, 3));
+        days.push_back(d);
+    }
+    if (!days.empty()) w->SetDays(std::move(days));
+    w->SetOverallPercent(PropF(n, "overall", 100.0f, ctx));
+    if (HasProp(n, "captionleft")) w->SetCaptionLeft(PropS(n, "captionleft", ctx));
+    if (HasProp(n, "captionright")) w->SetCaptionRight(PropS(n, "captionright", ctx));
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::StatCard::Create();
