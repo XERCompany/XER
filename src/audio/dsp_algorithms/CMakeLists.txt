@@ -36,6 +36,18 @@ if(TARGET MKL::MKL)
     target_link_libraries(XER_AudioDSP PUBLIC MKL::MKL)
 endif()
 
+# FFTW float backend. This was linked into the umbrella audio library
+# but the compile definition that actually SELECTS the backend in
+# dsp_fft_engine.cc was never set anywhere, so every FFT consumer
+# (STFT, spectral processing, pitch) silently ran the O(N^2) naive DFT
+# fallback — orders of magnitude slower than real time for any useful
+# transform size. Link the dependency here where the backend lives and
+# define the selection macro.
+if(TARGET FFTW3::fftw3f)
+    target_link_libraries(XER_AudioDSP PUBLIC FFTW3::fftw3f)
+    target_compile_definitions(XER_AudioDSP PRIVATE ENGINE_HAS_FFTW3F=1)
+endif()
+
 # C++ standard
 target_compile_features(XER_AudioDSP PUBLIC cxx_std_23)
 
