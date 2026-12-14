@@ -34,6 +34,7 @@
 #include "../widgets/inline_edit.h"
 #include "../widgets/transfer_list.h"
 #include "../widgets/wheel_picker.h"
+#include "../widgets/synced_transcript.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -678,6 +679,36 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["SyncedTranscript"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::SyncedTranscript::Create();
+    // Demo-friendly encoding: pipe-separated words with comma times:
+    // "word,start,end|word,start,end|..."
+    if (HasProp(n, "words")) {
+        std::vector<Widgets::SyncedTranscript::Word> words;
+        std::string cur;
+        auto flush_word = [&](const std::string& spec) {
+            const auto c1 = spec.find(',');
+            if (c1 == std::string::npos) return;
+            const auto c2 = spec.find(',', c1 + 1);
+            if (c2 == std::string::npos) return;
+            Widgets::SyncedTranscript::Word wd;
+            wd.text = spec.substr(0, c1);
+            try {
+                wd.start = std::stof(spec.substr(c1 + 1, c2 - c1 - 1));
+                wd.end = std::stof(spec.substr(c2 + 1));
+            } catch (...) { return; }
+            words.push_back(std::move(wd));
+        };
+        for (char c : PropS(n, "words", ctx)) {
+            if (c == '|') { flush_word(cur); cur.clear(); }
+            else cur += c;
+        }
+        flush_word(cur);
+        if (!words.empty()) w->SetWords(std::move(words));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["WheelPicker"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::WheelPicker::Create();
