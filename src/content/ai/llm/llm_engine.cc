@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <functional>
 #include <random>
 
 namespace XER::AI::Llm {
@@ -413,6 +417,75 @@ bool LlmEngine::Load(const std::string& path, std::string* error_out) {
 
 namespace {
 
+// --- Minimal persistent thread pool for row-parallel matmuls -------------
+// Workers are spawned lazily on first use and reused across all matmuls of
+// the generation loop. Row ranges are contiguous chunks — no false sharing
+// beyond chunk boundaries.
+class RowPool {
+public:
+    static RowPool& Get() {
+        static RowPool pool;
+        return pool;
+    }
+
+    int Workers() const { return n_; }
+
+    // Invoke fn(row) for rows [0, rows) across the pool; blocks until done.
+    void Run(int64_t rows, const std::function<void(int64_t)>& fn) {
+        std::unique_lock<std::mutex> lk(mtx_);
+        fn_ = &fn;
+        rows_ = rows;
+        ++generation_;
+        remaining_ = n_;
+        cv_work_.notify_all();
+        cv_done_.wait(lk, [&] { return remaining_ == 0; });
+        fn_ = nullptr;
+    }
+
+private:
+    RowPool() {
+        n_ = std::max(2, std::min<int>(16, static_cast<int>(std::thread::hardware_concurrency())));
+        threads_.reserve(n_);
+        for (int idx = 0; idx < n_; ++idx) {
+            threads_.emplace_back([this, idx] {
+                uint64_t seen = 0;
+                for (;;) {
+                    const std::function<void(int64_t)>* fn = nullptr;
+                    int64_t rows = 0;
+                    {
+                        std::unique_lock<std::mutex> lk(mtx_);
+                        cv_work_.wait(lk, [&] { return generation_ != seen; });
+                        seen = generation_;
+                        fn = fn_;
+                        rows = rows_;
+                    }
+                    if (fn) {
+                        // Contiguous chunk for this worker.
+                        const int64_t chunk = (rows + n_ - 1) / n_;
+                        const int64_t lo = static_cast<int64_t>(idx) * chunk;
+                        const int64_t hi = std::min(rows, lo + chunk);
+                        for (int64_t j = lo; j < hi; ++j) (*fn)(j);
+                    }
+                    {
+                        std::lock_guard<std::mutex> lk(mtx_);
+                        if (--remaining_ == 0) cv_done_.notify_one();
+                    }
+                }
+            });
+            threads_.back().detach();
+        }
+    }
+
+    int n_ = 0;
+    std::vector<std::thread> threads_;
+    std::mutex mtx_;
+    std::condition_variable cv_work_, cv_done_;
+    const std::function<void(int64_t)>* fn_ = nullptr;
+    int64_t rows_ = 0;
+    uint64_t generation_ = 0;
+    int remaining_ = 0;
+};
+
 // Row-indexed matmul over quantized weights: out[j] = dot(W_row_j, x).
 // ggml weight layout: dims[0] = input features, rows = output features.
 bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorInfo& t,
@@ -427,21 +500,40 @@ bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorI
     out->resize(rows);
     const bool fused = t.ggml_type == 0 || t.ggml_type == 1 || t.ggml_type == 2 || t.ggml_type == 8;
     // Q5_0/K-quants take the dequantize-then-dot path below.
+    // Parallel rows — dequant/dot paths are pure per row, so chunks are
+    // independent. Small matrices stay serial below the parallel cutoff.
+    const bool parallel = rows * static_cast<int64_t>(in_features) >= 128 * 1024;
     if (fused) {
-        for (int64_t j = 0; j < rows; ++j) {
-            if (!DotByType(t.ggml_type, data + j * row_bytes, x, in_features, &(*out)[j])) return false;
+        bool ok = true;
+        auto work = [&](int64_t j) {
+            if (!DotByType(t.ggml_type, data + j * row_bytes, x, in_features, &(*out)[j])) ok = false;
+        };
+        if (parallel) {
+            RowPool::Get().Run(rows, work);
+        } else {
+            for (int64_t j = 0; j < rows; ++j) work(j);
         }
-        return true;
+        return ok;
     }
-    // K-quants: dequantize the row into scratch, then plain f32 dot.
-    std::vector<float> scratch(in_features);
-    for (int64_t j = 0; j < rows; ++j) {
-        if (!DequantRowByType(t.ggml_type, data + j * row_bytes, scratch.data(), in_features)) return false;
+    // Q5_0/K-quants: dequantize the row into per-thread scratch, f32 dot.
+    bool ok = true;
+    auto work = [&](int64_t j) {
+        thread_local std::vector<float> scratch;
+        scratch.resize(in_features);
+        if (!DequantRowByType(t.ggml_type, data + j * row_bytes, scratch.data(), in_features)) {
+            ok = false;
+            return;
+        }
         float acc = 0.0f;
         for (int i = 0; i < in_features; ++i) acc += scratch[i] * x[i];
         (*out)[j] = acc;
+    };
+    if (parallel) {
+        RowPool::Get().Run(rows, work);
+    } else {
+        for (int64_t j = 0; j < rows; ++j) work(j);
     }
-    return true;
+    return ok;
 }
 
 }  // namespace
