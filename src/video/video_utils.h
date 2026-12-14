@@ -22,6 +22,18 @@ bool IsPackedFourChannel(PixelFormat fmt);
 /// Copy frame bytes when dimensions, format and storage size match.
 bool CopyFramePixels(const Frame& src, Frame& dst);
 
+/// Convert a Skia uint32 pixel buffer (R<<24|G<<16|B<<8|A packing) into a
+/// frame's BGRA byte stream. Extracted from identical copies in
+/// mask_processor.cc and video_effects.cc.
+inline void SkiaToFrame(const std::vector<uint32_t>& px, Frame& f) {
+    uint8_t* d = f.Data();
+    for (int i = 0, n = (int)px.size(); i < n; ++i) {
+        uint32_t c = px[i];
+        d[i*4+2] = (c>>24)&0xFF; d[i*4+1] = (c>>16)&0xFF;
+        d[i*4+0] = (c>>8)&0xFF;  d[i*4+3] = c&0xFF;
+    }
+}
+
 /// Resize packed BGRA/RGBA frames through the Skia raster bridge.
 bool ResizeFrameWithSkia(const Frame& src, Frame& dst);
 

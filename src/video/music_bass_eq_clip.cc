@@ -1,4 +1,5 @@
 #include "music_bass_eq_clip.h"
+#include "video/scene_draw_utils.h"
 
 #include "audio/analysis_ai/audio_fft_analyzer.h"
 #include "audio/audio_core/audio_source_loader.h"
@@ -31,11 +32,7 @@ namespace {
 constexpr double kFallbackClipSeconds = 15.0;
 constexpr size_t kFftSize = 2048u;
 
-struct RgbColor {
-    uint8_t r = 0;
-    uint8_t g = 0;
-    uint8_t b = 0;
-};
+
 
 struct NormalizedClipOptions {
     std::filesystem::path output_path;
@@ -48,9 +45,7 @@ struct NormalizedClipOptions {
     std::string codec_name = "libx264";
 };
 
-float Clamp01(float value) {
-    return std::clamp(value, 0.0f, 1.0f);
-}
+
 
 int ClampEven(int value, int minimum, int maximum) {
     value = std::clamp(value, minimum, maximum);
@@ -131,14 +126,9 @@ void PutPixel(Frame& frame, int x, int y, RgbColor color, uint8_t alpha = 255) {
 }
 
 RgbColor Mix(RgbColor a, RgbColor b, float amount) {
-    amount = Clamp01(amount);
-    const float inverse = 1.0f - amount;
-    return RgbColor{
-        static_cast<uint8_t>(std::clamp(a.r * inverse + b.r * amount, 0.0f, 255.0f)),
-        static_cast<uint8_t>(std::clamp(a.g * inverse + b.g * amount, 0.0f, 255.0f)),
-        static_cast<uint8_t>(std::clamp(a.b * inverse + b.b * amount, 0.0f, 255.0f)),
-    };
+    return MixColors(a, b, amount);
 }
+
 
 void FillRect(Frame& frame, int left, int top, int right, int bottom, RgbColor color) {
     left = std::clamp(left, 0, frame.Width());

@@ -1,5 +1,6 @@
 // See gradient_editor.h — stop editor + type tabs + angle dial.
 #include "gradient_editor.h"
+#include "ui/widgets/widget_color_utils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,19 +47,8 @@ float LerpHue(float a, float b, float t) {
     return CS::WrapHue(a + d * t);
 }
 
-void CheckerBgra(Theme::Color color, int x, int y, std::uint8_t* px) {
-    const bool dark = ((x / 4) + (y / 4)) % 2 == 0;
-    const float bg = dark ? 0.42f : 0.72f;
-    color = CS::ClampSrgb(color);
-    const float a = color.a;
-    px[0] = static_cast<std::uint8_t>(
-        (color.b * a + bg * (1.0f - a)) * 255.0f + 0.5f);
-    px[1] = static_cast<std::uint8_t>(
-        (color.g * a + bg * (1.0f - a)) * 255.0f + 0.5f);
-    px[2] = static_cast<std::uint8_t>(
-        (color.r * a + bg * (1.0f - a)) * 255.0f + 0.5f);
-    px[3] = 255;
-}
+
+
 
 } // namespace
 
@@ -409,7 +399,7 @@ void GradientEditor::RasterizePreview(int w, int h,
             }
             }
             const Theme::Color color = SampleAt(t);
-            CheckerBgra(color, x, y,
+            XER::UI::Widgets::CheckerBgra(color, x, y,
                         px + (static_cast<std::size_t>(y) * w + x) * 4);
         }
     }

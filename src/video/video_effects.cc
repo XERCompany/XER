@@ -4,6 +4,7 @@
 #include <cmath>
 #include <vector>
 #include <cstring>
+#include "video_utils.h"
 
 namespace video {
 
@@ -25,16 +26,7 @@ static std::vector<uint32_t>& FrameToSkia(const Frame& f) {
     return px;
 }
 
-static void SkiaToFrame(const std::vector<uint32_t>& px, Frame& f) {
-    uint8_t* d = f.Data();
-    for (int i = 0, n = (int)px.size(); i < n; ++i) {
-        uint32_t c = px[i];
-        d[i*4+2] = (c>>24) & 0xFF;  // R
-        d[i*4+1] = (c>>16) & 0xFF;  // G
-        d[i*4+0] = (c>> 8) & 0xFF;  // B
-        d[i*4+3] =  c      & 0xFF;  // A
-    }
-}
+
 
 void VideoEffects::BrightnessContrast(Frame& frame, int brightness, float contrast) {
     if (!frame.IsValid()) return;
@@ -64,7 +56,7 @@ void VideoEffects::Grayscale(Frame& frame) {
             uint8_t luma = static_cast<uint8_t>(0.299f*r + 0.587f*g + 0.114f*b);
             c = XER::Bridge::Skia::MakeColorRGBA(luma, luma, luma, a);
         }
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     } else {
         int n = frame.Width() * frame.Height();
         uint8_t* px = frame.Data();
@@ -82,7 +74,7 @@ void VideoEffects::BoxBlur(Frame& frame, int radius) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterBlur(&px, frame.Width(), frame.Height(),
                                           radius, radius);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     } else {
         // CPU box blur (horizontal pass only for speed)
         int w = frame.Width(), h = frame.Height();
@@ -112,7 +104,7 @@ void VideoEffects::GaussianBlur(Frame& frame, double sigma) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterGaussianBlur(&px, frame.Width(), frame.Height(),
                                                    sigma, sigma);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     } else {
         BoxBlur(frame, static_cast<int>(sigma * 1.5));
     }
@@ -124,7 +116,7 @@ void VideoEffects::Sharpen(Frame& frame, double amount) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterSharpen(&px, frame.Width(), frame.Height(),
                                              amount, 1.0, 0);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -133,7 +125,7 @@ void VideoEffects::EdgeDetect(Frame& frame) {
     if (XER::Bridge::Skia::IsAvailable()) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterEdgeDetect(&px, frame.Width(), frame.Height());
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -142,7 +134,7 @@ void VideoEffects::Emboss(Frame& frame) {
     if (XER::Bridge::Skia::IsAvailable()) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterEmboss(&px, frame.Width(), frame.Height(), 315.0, 1.5);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -152,7 +144,7 @@ void VideoEffects::Vignette(Frame& frame, double strength, double radius) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterVignette(&px, frame.Width(), frame.Height(),
                                               strength, radius);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -163,7 +155,7 @@ void VideoEffects::ChromaticAberration(Frame& frame, double offset) {
         int off = static_cast<int>(offset);
         XER::Bridge::Skia::FilterChromaticAberration(&px, frame.Width(), frame.Height(),
                                                          off, 0, -off, 0);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -172,7 +164,7 @@ void VideoEffects::Pixelate(Frame& frame, int block_size) {
     if (XER::Bridge::Skia::IsAvailable()) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterPixelate(&px, frame.Width(), frame.Height(), block_size);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -181,7 +173,7 @@ void VideoEffects::OilPaint(Frame& frame, int radius) {
     if (XER::Bridge::Skia::IsAvailable()) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterOilPaint(&px, frame.Width(), frame.Height(), radius, 20);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -191,7 +183,7 @@ void VideoEffects::MotionBlur(Frame& frame, double angle, int distance) {
         auto& px = FrameToSkia(frame);
         XER::Bridge::Skia::FilterMotionBlur(&px, frame.Width(), frame.Height(),
                                                 angle, distance);
-        SkiaToFrame(px, frame);
+        utils::SkiaToFrame(px, frame);
     }
 }
 
@@ -271,7 +263,7 @@ void VideoEffects::ChromaKey(Frame& frame, double key_r, double key_g,
                     std::clamp(keep * 255.0 + 0.5, 0.0, 255.0));
             }
             XER::Bridge::Skia::ApplyMask(&px, w, h, mask);
-            SkiaToFrame(px, frame);
+            utils::SkiaToFrame(px, frame);
             return;
         }
     }
@@ -316,7 +308,7 @@ void VideoEffects::ColorBalance(Frame& frame, const double lift[3],
             out_b{0.0, 0.0, gain[2], lift[2]};
         if (XER::Bridge::Skia::AdjustChannelMixer(
                 &px, frame.Width(), frame.Height(), out_r, out_g, out_b)) {
-            SkiaToFrame(px, frame);
+            utils::SkiaToFrame(px, frame);
             return;
         }
     }
@@ -343,7 +335,7 @@ void VideoEffects::Posterize(Frame& frame, int levels) {
         auto& px = FrameToSkia(frame);
         if (XER::Bridge::Skia::AdjustPosterize(&px, frame.Width(),
                                                frame.Height(), levels)) {
-            SkiaToFrame(px, frame);
+            utils::SkiaToFrame(px, frame);
             return;
         }
     }

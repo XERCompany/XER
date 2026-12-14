@@ -1,6 +1,7 @@
 // See color_picker.h — OKLCH-canonical color picker, self-drawn chrome
 // with real TextInput children for the hex/channel fields.
 #include "color_picker.h"
+#include "ui/widgets/widget_color_utils.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,16 +47,8 @@ void ToBgra(Theme::Color c, std::uint8_t* px) {
 }
 
 // Bakes `color` over the classic two-gray checkerboard keyed by (x,y).
-void CheckerBgra(Theme::Color color, int x, int y, std::uint8_t* px) {
-    const bool dark = ((x / 4) + (y / 4)) % 2 == 0;
-    const float bg = dark ? 0.42f : 0.72f;
-    color = CS::ClampSrgb(color);
-    const float a = color.a;
-    px[0] = static_cast<std::uint8_t>((color.b * a + bg * (1.0f - a)) * 255.0f + 0.5f);
-    px[1] = static_cast<std::uint8_t>((color.g * a + bg * (1.0f - a)) * 255.0f + 0.5f);
-    px[2] = static_cast<std::uint8_t>((color.r * a + bg * (1.0f - a)) * 255.0f + 0.5f);
-    px[3] = 255;
-}
+
+
 
 void DrawChecker(Rendering::Renderer& renderer, const Layout::Rect& rect,
                  float cell = 5.0f) {
@@ -531,7 +524,7 @@ void ColorPicker::RasterizeAlphaRamp(int w, int h,
         for (int x = 0; x < w; ++x) {
             Theme::Color c = GetColor();
             c.a = std::clamp((x + 0.5f) / w, 0.0f, 1.0f);
-            CheckerBgra(c, x, y,
+            XER::UI::Widgets::CheckerBgra(c, x, y,
                         px + (static_cast<std::size_t>(y) * w + x) * 4);
         }
     }

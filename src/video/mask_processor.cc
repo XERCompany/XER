@@ -4,6 +4,7 @@
 #include <utility>
 #include <cstring>
 #include <algorithm>
+#include "video_utils.h"
 
 namespace video {
 
@@ -15,14 +16,7 @@ static std::vector<uint32_t> FrameToSkia(const Frame& f) {
         px[i] = XER::Bridge::Skia::MakeColorRGBA(d[i*4+2], d[i*4+1], d[i*4+0], d[i*4+3]);
     return px;
 }
-static void SkiaToFrame(const std::vector<uint32_t>& px, Frame& f) {
-    uint8_t* d = f.Data();
-    for (int i = 0, n=(int)px.size(); i < n; ++i) {
-        uint32_t c = px[i];
-        d[i*4+2]=(c>>24)&0xFF; d[i*4+1]=(c>>16)&0xFF;
-        d[i*4+0]=(c>>8)&0xFF;  d[i*4+3]=c&0xFF;
-    }
-}
+
 
 void MaskProcessor::Apply(Frame& frame, const MaskPointsVector& mask,
                            MaskAction action,
@@ -63,7 +57,7 @@ void MaskProcessor::Apply(Frame& frame, const MaskPointsVector& mask,
                 if (grey[i] == 0)
                     frame_px[i] = fill_color;
             }
-            SkiaToFrame(frame_px, frame);
+            utils::SkiaToFrame(frame_px, frame);
 
         } else {  // CUT_INSIDE
             auto frame_px = FrameToSkia(frame);
@@ -72,7 +66,7 @@ void MaskProcessor::Apply(Frame& frame, const MaskPointsVector& mask,
                 if (grey[i] != 0)
                     frame_px[i] = fill_color;
             }
-            SkiaToFrame(frame_px, frame);
+            utils::SkiaToFrame(frame_px, frame);
         }
     } else {
         // CPU fallback: ray-cast per pixel

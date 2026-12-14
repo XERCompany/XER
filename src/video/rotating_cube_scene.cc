@@ -1,4 +1,5 @@
 #include "rotating_cube_scene.h"
+#include "video/scene_draw_utils.h"
 
 #include "frame.h"
 
@@ -22,11 +23,7 @@ namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
 
-struct RgbColor {
-    uint8_t r = 0;
-    uint8_t g = 0;
-    uint8_t b = 0;
-};
+
 
 struct Vec2 {
     float x = 0.0f;
@@ -64,9 +61,7 @@ struct DrawFace {
     uint8_t alpha = 80;
 };
 
-float Clamp01(float value) {
-    return std::clamp(value, 0.0f, 1.0f);
-}
+
 
 Vec3 Add(Vec3 a, Vec3 b) {
     return Vec3{a.x + b.x, a.y + b.y, a.z + b.z};
@@ -98,14 +93,9 @@ Vec3 Normalize(Vec3 value) {
 }
 
 RgbColor Mix(RgbColor a, RgbColor b, float amount) {
-    amount = Clamp01(amount);
-    const float inverse = 1.0f - amount;
-    return RgbColor{
-        static_cast<uint8_t>(std::clamp(a.r * inverse + b.r * amount, 0.0f, 255.0f)),
-        static_cast<uint8_t>(std::clamp(a.g * inverse + b.g * amount, 0.0f, 255.0f)),
-        static_cast<uint8_t>(std::clamp(a.b * inverse + b.b * amount, 0.0f, 255.0f)),
-    };
+    return MixColors(a, b, amount);
 }
+
 
 void BlendPixel(Frame& frame, int x, int y, RgbColor color, uint8_t alpha) {
     if (x < 0 || y < 0 || x >= frame.Width() || y >= frame.Height() || alpha == 0) return;
