@@ -843,6 +843,7 @@ endif()
 # xer_stage_runtime_dlls(TARGET ...). Must be defined before the tool
 # subdirectories that attach its POST_BUILD staging.
 add_subdirectory(tools/pe_deps)
+add_subdirectory(tools/rtmp_streamer)
 
 # xer_sync_dev — .xersync dependency-manifest dev utility
 # (third_party/3RD.xersyunc): status / sync / cmake-gen / verify /

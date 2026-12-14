@@ -77,11 +77,24 @@ std::vector<CastMessage> CastChannelConnection::Exchange(
     std::vector<CastMessage> answers;
     std::string error;
     if (!Send(outbound, &error)) return answers;
-    // Control-plane commands answer on the same namespace; heartbeat
-    // noise is skipped. Two answers max covers STATUS + confirmation.
-    for (int i = 0; i < 4; ++i) {
+    // Control-plane commands answer on the same namespace. Heartbeat
+    // PINGs are answered inline with PONG — the device closes the
+    // channel when heartbeats go unanswered (Cast protocol docs).
+    for (int i = 0; i < 6; ++i) {
         CastMessage answer;
         if (!Receive(&answer, &error)) break;
+        if (answer.namespace_ == kCastHeartbeatNamespace &&
+            answer.payload_utf8.find("PING") != std::string::npos) {
+            CastMessage pong;
+            pong.source_id = "sender-0";
+            pong.destination_id = answer.source_id.empty()
+                                      ? "receiver-0"
+                                      : answer.source_id;
+            pong.namespace_ = kCastHeartbeatNamespace;
+            pong.payload_utf8 = "{\"type\":\"PONG\"}";
+            Send(pong, &error);
+            continue;  // heartbeats are not command answers
+        }
         answers.push_back(answer);
         if (answer.namespace_ == outbound.namespace_ &&
             answer.namespace_ != kCastHeartbeatNamespace)

@@ -77,8 +77,21 @@ if(XER_YA_DLLS AND XER_FFMPEG_API_ARCHIVES)
         ENGINE_HAS_FFMPEG_AVFILTER
         ENGINE_HAS_FFMPEG_AVDEVICE)
 else()
+    # Static fallback — also taken in YA mode when the FFmpeg
+    # distribution is shared-only (import libs, no static closure to
+    # wrap). The bridge macros MUST reach both the objects and the
+    # consumers here as well: without them the bridge compiles its
+    # stub surface and every call reports "ffmpeg unavailable".
     add_library(XER_FFmpeg STATIC ${_ffmpeg_bridge_srcs})
     target_include_directories(XER_FFmpeg PUBLIC ${_ffmpeg_bridge_includes})
+    target_compile_definitions(XER_FFmpeg PUBLIC
+        ENGINE_HAS_FFMPEG_BRIDGE
+        ENGINE_HAS_FFMPEG_AVFILTER
+        ENGINE_HAS_FFMPEG_AVDEVICE)
+    target_compile_features(XER_FFmpeg PUBLIC cxx_std_23)
+    target_link_libraries(XER_FFmpeg PUBLIC
+        ${FFMPEG_LIBRARIES} absl::strings yuv XER_Helper)
+    target_link_directories(XER_FFmpeg PUBLIC ${FFMPEG_LIBRARY_DIRS})
 endif()
 
 # vcpkg include root for ports without CMake config packages.

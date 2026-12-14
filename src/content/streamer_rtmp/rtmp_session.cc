@@ -119,6 +119,26 @@ bool RtmpSession::HandleControlMessage(const RtmpMessage& msg,
         reader_.SetChunkSize(size);
         return true;
     }
+    if (type == RtmpMessageType::kUserControl && msg.payload.size() >= 6) {
+        // User control events (spec 7.4): event type is the first
+        // 2 bytes. Ping request (6) MUST be answered with ping
+        // response (7) carrying the same timestamp — servers drop
+        // unresponsive clients.
+        const std::uint16_t event = static_cast<std::uint16_t>(
+            (msg.payload[0] << 8) | msg.payload[1]);
+        if (event == 6) {
+            RtmpMessage pong;
+            pong.type = msg.type;
+            pong.chunk_stream_id = 2;
+            pong.stream_id = 0;
+            pong.payload = {0, 7, msg.payload[2], msg.payload[3],
+                            msg.payload[4], msg.payload[5]};
+            std::vector<std::uint8_t> bytes;
+            writer_.WriteMessage(pong, &bytes);
+            std::string pong_error;
+            transport_->WriteAll(bytes.data(), bytes.size(), &pong_error);
+        }
+    }
     return true;
 }
 
