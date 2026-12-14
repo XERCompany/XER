@@ -16,16 +16,18 @@ AudioPitchDetector::~AudioPitchDetector() {}
 
 PitchInfo AudioPitchDetector::DetectPitch(const float* audio, size_t frame_count) {
     PitchInfo info{0.0f, 0.0f, 0};
-    
+
+    // GetFundamentalFrequency (MPM) writes last_confidence_ with the
+    // NSDF clarity of the chosen peak — a genuine periodicity measure,
+    // unlike a raw signal RMS which says nothing about pitch.
     info.frequency = GetFundamentalFrequency(audio, frame_count);
-    info.confidence = AutocorrelationPeak(audio, frame_count);
-    last_confidence_ = info.confidence;
-    
+    info.confidence = last_confidence_;
+
     if (info.frequency > 0) {
         info.semitone_offset = static_cast<int>(
             12.0f * std::log2(info.frequency / A4_FREQUENCY) + 0.5f);
     }
-    
+
     return info;
 }
 
@@ -36,44 +38,122 @@ bool AudioPitchDetector::IsPitched(const float* audio, size_t frame_count) const
 }
 
 float AudioPitchDetector::GetFundamentalFrequency(const float* audio, size_t frame_count) {
-    float max_period = 0.0f;
-    float max_corr = 0.0f;
-    
-    size_t min_period = sample_rate_ / 500;  // Max 500 Hz
-    size_t max_lag = std::min(frame_count / 2, autocorr_buffer_.size());
-    
-    for (size_t lag = min_period; lag < max_lag; ++lag) {
-        float corr = 0.0f;
-        
-        for (size_t i = 0; i + lag < frame_count; ++i) {
-            corr += audio[i] * audio[i + lag];
+    // McLeod Pitch Method (MPM, Philip McLeod & Geoff Wyvill 2005) —
+    // the normalized square difference function (NSDF) variant of
+    // autocorrelation. Two properties make it the practical default
+    // over naive autocorrelation: the NSDF is normalized per lag, so
+    // the peak picker can apply an absolute clarity threshold without
+    // level dependence, and the highest qualifying peak is chosen
+    // rather than the first, which suppresses the sub-octave errors
+    // naive autocorrelation makes on rich harmonic material. Parabolic
+    // interpolation around the chosen peak recovers the fractional
+    // period — integer-lag resolution is cents-scale error on musical
+    // pitches.
+    //
+    // Practical limits per the literature: unreliable below ~80 Hz at
+    // short window lengths (need 2+ periods in the window) and above
+    // ~1-2 kHz where harmonics dominate the waveform.
+    if (audio == nullptr || frame_count < 32) return 0.0f;
+
+    const size_t max_lag = std::min(frame_count / 2, autocorr_buffer_.size());
+    if (max_lag < 8) return 0.0f;
+
+    // NSDF:  n(tau) = 2*sum(x[i]*x[i+tau]) / sum(x[i]^2 + x[i+tau]^2)
+    // computed via the autocorrelation r(tau) and the energy term.
+    nsdf_buffer_.assign(max_lag, 0.0f);
+    for (size_t lag = 0; lag < max_lag; ++lag) {
+        float acf = 0.0f;
+        float divisor = 0.0f;
+        const size_t n = frame_count - lag;
+        for (size_t i = 0; i < n; ++i) {
+            const float a = audio[i];
+            const float b = audio[i + lag];
+            acf += a * b;
+            divisor += a * a + b * b;
         }
-        
-        if (corr > max_corr) {
-            max_corr = corr;
-            max_period = static_cast<float>(lag);
+        nsdf_buffer_[lag] = divisor > 1.0e-12f ? 2.0f * acf / divisor : 0.0f;
+    }
+
+    // Peak picking: collect local maxima above zero crossing, then
+    // choose the highest peak whose clarity exceeds kClarityThreshold
+    // times the global maximum. Taking the FIRST qualifying peak above
+    // the threshold (not the global max) is the MPM octave-correctness
+    // rule: the true period is the shortest lag with high clarity.
+    constexpr float kClarityThreshold = 0.8f;
+    float global_max = 0.0f;
+    for (size_t lag = 2; lag + 1 < max_lag; ++lag) {
+        if (nsdf_buffer_[lag] > nsdf_buffer_[lag - 1] &&
+            nsdf_buffer_[lag] >= nsdf_buffer_[lag + 1] &&
+            nsdf_buffer_[lag] > global_max) {
+            global_max = nsdf_buffer_[lag];
         }
     }
-    
-    if (max_period > 0) {
-        return sample_rate_ / max_period;
+    if (global_max < 0.3f) return 0.0f;  // no periodic structure
+
+    const float threshold = global_max * kClarityThreshold;
+    size_t chosen = 0;
+    bool rising = false;
+    for (size_t lag = 2; lag + 1 < max_lag; ++lag) {
+        if (!rising && nsdf_buffer_[lag] > 0.0f &&
+            nsdf_buffer_[lag - 1] <= 0.0f) {
+            rising = true;  // start of a positive lobe
+        }
+        if (rising && nsdf_buffer_[lag] >= threshold &&
+            nsdf_buffer_[lag] >= nsdf_buffer_[lag - 1] &&
+            nsdf_buffer_[lag] >= nsdf_buffer_[lag + 1]) {
+            chosen = lag;
+            break;
+        }
     }
-    
-    return 0.0f;
+    if (chosen == 0) return 0.0f;
+
+    // Parabolic interpolation of the NSDF peak for fractional period.
+    const float y0 = nsdf_buffer_[chosen - 1];
+    const float y1 = nsdf_buffer_[chosen];
+    const float y2 = nsdf_buffer_[chosen + 1];
+    const float denom = y0 - 2.0f * y1 + y2;
+    float period = static_cast<float>(chosen);
+    if (std::fabs(denom) > 1.0e-9f) {
+        period += 0.5f * (y0 - y2) / denom;
+    }
+    if (period < 1.0f) return 0.0f;
+
+    const float freq = sample_rate_ / period;
+    // Sanity band: pitch trackers outside 40-2000 Hz are almost always
+    // detector artifacts on music/speech material.
+    if (freq < 40.0f || freq > 2000.0f) return 0.0f;
+
+    // Store clarity of the chosen peak as the detection confidence.
+    last_confidence_ = std::clamp(y1, 0.0f, 1.0f);
+    return freq;
 }
 
 std::vector<float> AudioPitchDetector::GetHarmonics(const float* audio, size_t frame_count) const {
-    (void)audio;
-    (void)frame_count;
+    // Harmonic amplitudes measured at integer multiples of the MPM
+    // fundamental: project the signal onto sine/cosine pairs at each
+    // harmonic frequency (a single-bin Fourier measurement) — cheap,
+    // windowless and adequate for harmonic-strength reporting.
     std::vector<float> harmonics(5, 0.0f);
-    // float fundamental = GetFundamentalFrequency(audio, frame_count);
-    
-    // if (fundamental > 0) {
-    //     for (int i = 0; i < 5; ++i) {
-    //         harmonics[i] = fundamental * (i + 1);
-    //     }
-    // }
-    
+    if (audio == nullptr || frame_count < 32) return harmonics;
+
+    // The detector method is logically const but the MPM path uses
+    // mutable scratch — run the estimation on a scratch copy.
+    AudioPitchDetector scratch(sample_rate_);
+    const float fundamental = scratch.GetFundamentalFrequency(audio, frame_count);
+    if (fundamental <= 0.0f) return harmonics;
+
+    for (int h = 0; h < 5; ++h) {
+        const float hz = fundamental * static_cast<float>(h + 1);
+        if (hz >= sample_rate_ * 0.45f) break;
+        const double omega = 2.0 * 3.14159265358979323846 * hz / sample_rate_;
+        double re = 0.0, im = 0.0;
+        for (size_t i = 0; i < frame_count; ++i) {
+            re += audio[i] * std::cos(omega * static_cast<double>(i));
+            im += audio[i] * std::sin(omega * static_cast<double>(i));
+        }
+        harmonics[h] = static_cast<float>(2.0 * std::sqrt(re * re + im * im) /
+                                          static_cast<double>(frame_count));
+    }
     return harmonics;
 }
 

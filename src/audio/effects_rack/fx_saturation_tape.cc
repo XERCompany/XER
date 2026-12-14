@@ -1,5 +1,7 @@
 #include "fx_saturation_tape.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -62,6 +64,7 @@ float FxSaturationTape::Shape(float x) const {
 }
 
 bool FxSaturationTape::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

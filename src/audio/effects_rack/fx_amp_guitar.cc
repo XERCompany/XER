@@ -1,5 +1,7 @@
 #include "fx_amp_guitar.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -54,6 +56,7 @@ float FxAmpGuitar::PreampStage::Process(float x, float drive, float lp_coeff) {
 }
 
 bool FxAmpGuitar::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

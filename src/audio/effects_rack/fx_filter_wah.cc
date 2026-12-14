@@ -1,5 +1,7 @@
 #include "fx_filter_wah.h"
 
+#include "../dsp_algorithms/dsp_filter_svf_tpt.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -18,6 +20,7 @@ bool FxFilterWah::Initialize(float sample_rate) {
 		return false;
 	}
 	sample_rate_ = sample_rate;
+	svf_.Configure(sample_rate, 1000.0f, 2.0f);
 	return true;
 }
 
@@ -63,17 +66,19 @@ bool FxFilterWah::ProcessBlock(const float* input, size_t frame_count, float* ou
 		// octave, like the pedal pots of the analog units.
 		const float hz = low_hz_ * std::pow(high_hz_ / low_hz_, control);
 
-		// Chamberlin state-variable filter. The damping coefficient is
-		// 2*(1-resonance); the band-pass output is the classic wah voice.
-		const float f = 2.0f * std::sin(kPi * std::min(hz, sample_rate_ * 0.45f) / sample_rate_);
-		const float damp = 2.0f * (1.0f - resonance_) + 0.05f;
+		// TPT state-variable filter — the topology-preserving digitization
+		// of the analog SVF. Unlike the Chamberlin form it stays correctly
+		// tuned and unconditionally stable while the cutoff moves every
+		// sample up toward Nyquist, and the resonance peak does not warp.
+		// The band-pass output is the classic wah voice.
+		svf_.SetCutoff(hz);
+		const float q = 0.5f + resonance_ * 9.5f;
+		svf_.SetResonance(q);
+		const float band = svf_.ProcessBandpass(sample);
 
-		svf_low_ += f * svf_band_;
-		const float high = sample - svf_low_ - damp * svf_band_;
-		svf_band_ += f * high;
-		const float band = svf_band_;
-
-		output[i] = sample * dry + band * mix_;
+		// Resonant band-pass loses passband level as Q rises; compensate
+		// so the pedal reads as a sweep rather than a volume dip.
+		output[i] = sample * dry + band * mix_ * (1.0f + resonance_ * 1.5f);
 
 		lfo_phase_ += lfo_step;
 		if (lfo_phase_ >= kTwoPi) {
@@ -84,7 +89,7 @@ bool FxFilterWah::ProcessBlock(const float* input, size_t frame_count, float* ou
 }
 
 void FxFilterWah::Reset() {
-	svf_low_ = svf_band_ = 0.0f;
+	svf_.Reset();
 	lfo_phase_ = 0.0;
 	env_ = 0.0f;
 }

@@ -39,6 +39,8 @@ private:
     float last_confidence_;
     std::vector<float> autocorr_buffer_;
     std::vector<float> spectral_buffer_;
+    // MPM normalized square difference scratch, sized per analysis.
+    std::vector<float> nsdf_buffer_;
 
     float AutocorrelationPeak(const float* audio, size_t frame_count) const;
 };

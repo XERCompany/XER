@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../dsp_algorithms/dsp_filter_svf_tpt.h"
+
 #include <cstddef>
 #include <string>
 
@@ -51,9 +53,9 @@ private:
 	float high_hz_ = 2500.0f;
 	float mix_ = 1.0f;
 
-	// SVF state.
-	float svf_low_ = 0.0f;
-	float svf_band_ = 0.0f;
+	// TPT state-variable filter — correct tuning and stability under
+	// per-sample cutoff modulation (see dsp_filter_svf_tpt.h).
+	DSP::TptStateVariableFilter svf_;
 
 	double lfo_phase_ = 0.0;
 	float env_ = 0.0f;
