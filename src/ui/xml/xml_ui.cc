@@ -650,6 +650,10 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["ActivityHeatmap"] = Simple([](xmlNodePtr, BuildCtx&) {
+            return std::shared_ptr<Widgets::Widget>(Widgets::ActivityHeatmap::Create());
+        });
+
         m["CopyButton"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::CopyButton::Create();
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
