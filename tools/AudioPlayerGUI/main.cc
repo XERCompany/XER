@@ -19,6 +19,7 @@
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -28,6 +29,7 @@
 #include <windows.h>
 #include <commdlg.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include "audio_core/audio_source_loader.h"
 #include "content/audio/audio_player.h"
@@ -80,6 +82,48 @@ struct AudioTap {
         return n;
     }
 };
+
+// ---------------------------------------------------------------------------
+// Session persistence: volume/repeat/shuffle in
+// %APPDATA%/XERPlayer/settings.ini — desktop-citizen state.
+inline std::string SettingsPath() {
+    wchar_t* roaming = nullptr;
+    std::wstring dir = L".";
+    if (SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr,
+                             &roaming) == S_OK && roaming != nullptr) {
+        dir = roaming;
+        CoTaskMemFree(roaming);
+    }
+    dir += L"\XERPlayer";
+    CreateDirectoryW(dir.c_str(), nullptr);
+    const std::wstring full = dir + L"\settings.ini";
+    return std::string(full.begin(), full.end());
+}
+
+inline void SaveSettings(float volume, int repeat, bool shuffle) {
+    std::ofstream out(SettingsPath(), std::ios::trunc);
+    out << "volume=" << volume << "\n";
+    out << "repeat=" << repeat << "\n";
+    out << "shuffle=" << (shuffle ? 1 : 0) << "\n";
+}
+
+inline void LoadSettings(float* volume, int* repeat, bool* shuffle) {
+    std::ifstream in(SettingsPath());
+    std::string line;
+    while (std::getline(in, line)) {
+        const auto eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = line.substr(0, eq);
+        const std::string value = line.substr(eq + 1);
+        try {
+            if (key == "volume") *volume = std::stof(value);
+            if (key == "repeat") *repeat = std::stoi(value);
+            if (key == "shuffle") *shuffle = value == "1";
+        } catch (...) {
+            // A corrupt line never blocks startup — defaults win.
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Playlist listbox: rows of track names, click selects, hover wash.
@@ -246,6 +290,7 @@ public:
         playlist_title_ = std::make_shared<Label>("PLAYLIST");
         volume_caption_ = std::make_shared<Label>("VOL");
         repeat_btn_ = std::make_shared<Button>("RPT all");
+        shuffle_btn_ = std::make_shared<Button>("SHF off");
         track_label_ = std::make_shared<Label>("");
 
         for (const auto& w : {std::shared_ptr<Widget>(title_),
@@ -265,6 +310,7 @@ public:
                               std::shared_ptr<Widget>(playlist_title_),
                               std::shared_ptr<Widget>(volume_caption_),
                               std::shared_ptr<Widget>(repeat_btn_),
+                              std::shared_ptr<Widget>(shuffle_btn_),
                               std::shared_ptr<Widget>(track_label_)}) {
             AddChild(w);
         }
@@ -284,6 +330,7 @@ public:
         volume_knob_->SetValue(0.8f);
         volume_knob_->SetOnValueChange([this](float v) {
             player_.SetVolume(v);
+            SaveSettings(v, repeat_mode_, shuffle_);
         });
         speed_->SetOnRateChange([this](float) {
             // Rate display-only in this build: AudioPlayer has no
@@ -310,9 +357,18 @@ public:
             repeat_btn_->SetText(repeat_mode_ == kRepeatAll  ? "RPT all"
                                  : repeat_mode_ == kRepeatOne ? "RPT one"
                                                               : "RPT off");
+            SaveSettings(volume_knob_->GetValue(), repeat_mode_, shuffle_);
             // Re-evaluate what should be queued behind the current track.
             // (The engine owns pending-buffer lifetime; whatever was
             // queued plays out at most once before the new mode applies.)
+            CancelDecodeQueue();
+            QueueNextDecode();
+        });
+        shuffle_btn_->SetOnClick([this] {
+            shuffle_ = !shuffle_;
+            shuffle_btn_->SetText(shuffle_ ? "SHF on" : "SHF off");
+            SaveSettings(volume_knob_->GetValue(), repeat_mode_, shuffle_);
+            if (shuffle_) BuildShuffleOrder();
             CancelDecodeQueue();
             QueueNextDecode();
         });
@@ -345,6 +401,13 @@ public:
                            {3, L"Open..."},
                            {4, L"Exit"}});
         osi_->SetOnTrayCommand([this](int id) {
+            // id 0 is the left-click surface activation: restore the
+            // window if close-to-tray hid it.
+            if (id == 0) {
+                ShowWindow(hwnd_, SW_SHOW);
+                ShowWindow(hwnd_, SW_RESTORE);
+                SetForegroundWindow(hwnd_);
+            }
             if (id == 1) TogglePlay();
             if (id == 2) StepTrack(1);
             if (id == 3) OpenFileDialog();
@@ -361,6 +424,22 @@ public:
         hk_play_ = osi_->RegisterHotkey(0, VK_MEDIA_PLAY_PAUSE);
         hk_next_ = osi_->RegisterHotkey(0, VK_MEDIA_NEXT_TRACK);
         hk_prev_ = osi_->RegisterHotkey(0, VK_MEDIA_PREV_TRACK);
+        // Restore persisted session settings.
+        {
+            float saved_volume = 0.8f;
+            int saved_repeat = 0;
+            bool saved_shuffle = false;
+            LoadSettings(&saved_volume, &saved_repeat, &saved_shuffle);
+            volume_knob_->SetValue(saved_volume);
+            player_.SetVolume(saved_volume);
+            repeat_mode_ = saved_repeat;
+            repeat_btn_->SetText(repeat_mode_ == kRepeatAll  ? "RPT all"
+                                 : repeat_mode_ == kRepeatOne ? "RPT one"
+                                                              : "RPT off");
+            shuffle_ = saved_shuffle;
+            shuffle_btn_->SetText(shuffle_ ? "SHF on" : "SHF off");
+        }
+
         original_proc_ = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(
             hwnd_, GWLP_WNDPROC,
             reinterpret_cast<LONG_PTR>(&PlayerPanel::ChainedProc)));
@@ -473,13 +552,6 @@ public:
                     }
                 }
             }
-        }
-        static int dbg = 0;
-        if (++dbg % 30 == 0) {
-            fprintf(stderr, "tick pos=%.2f dur=%.2f state=%d loaded=%d pend=%d\n",
-                    pos, dur, static_cast<int>(state),
-                    player_.IsLoaded() ? 1 : 0, pending_submitted_ ? 1 : 0);
-            fflush(stderr);
         }
 
         // Taskbar progress mirrors playback position.
@@ -649,6 +721,7 @@ public:
         next_btn_->Layout({x + 240.0f, ty, 52.0f, 34.0f});
         time_label_->Layout({x + 306.0f, ty + 4.0f, 140.0f, 24.0f});
         repeat_btn_->Layout({x + 440.0f, ty, 74.0f, 30.0f});
+        shuffle_btn_->Layout({x + 522.0f, ty, 74.0f, 30.0f});
 
         // Volume cluster right-aligned.
         volume_knob_->Layout(
@@ -758,15 +831,47 @@ private:
     }
 
     // Which track should play after the current one, honoring the
-    // repeat mode. -1: nothing queued, playback ends with this track.
+    // repeat mode and shuffle order. -1: nothing queued.
     int NextTrackIndex() const {
         if (files_.empty() || current_track_ < 0) return -1;
         const int count = static_cast<int>(files_.size());
         if (repeat_mode_ == kRepeatOne) return current_track_;
-        if (repeat_mode_ == kRepeatOff && current_track_ >= count - 1) {
-            return -1;
+        if (!shuffle_) {
+            if (repeat_mode_ == kRepeatOff && current_track_ >= count - 1) {
+                return -1;
+            }
+            return (current_track_ + 1) % count;
         }
-        return (current_track_ + 1) % count;
+        // Shuffle walks the permutation; in repeat-off it ends after the
+        // last permutation entry, in repeat-all it wraps the cycle.
+        const auto it = std::find(shuffle_order_.begin(),
+                                  shuffle_order_.end(), current_track_);
+        if (it == shuffle_order_.end()) return (current_track_ + 1) % count;
+        const size_t pos = static_cast<size_t>(it - shuffle_order_.begin());
+        if (pos + 1 < shuffle_order_.size()) return shuffle_order_[pos + 1];
+        return repeat_mode_ == kRepeatOff ? -1 : shuffle_order_[0];
+    }
+
+    void BuildShuffleOrder() {
+        shuffle_order_.resize(files_.size());
+        for (size_t i = 0; i < files_.size(); ++i) {
+            shuffle_order_[i] = static_cast<int>(i);
+        }
+        // Fisher-Yates on a time seed — good enough for playback order.
+        unsigned seed = static_cast<unsigned>(
+            std::chrono::steady_clock::now().time_since_epoch().count());
+        for (size_t i = shuffle_order_.size(); i > 1; --i) {
+            seed = seed * 1664525u + 1013904223u;
+            const size_t j = seed % i;
+            std::swap(shuffle_order_[i - 1], shuffle_order_[j]);
+        }
+        // The current track must lead its cycle, or the "next" hop would
+        // teleport away mid-play.
+        const auto it = std::find(shuffle_order_.begin(),
+                                  shuffle_order_.end(), current_track_);
+        if (it != shuffle_order_.end()) {
+            std::iter_swap(it, shuffle_order_.begin());
+        }
     }
 
     void QueueNextDecode() {
@@ -985,7 +1090,10 @@ private:
     bool exiting_ = false;
 
     std::shared_ptr<Widgets::Button> repeat_btn_;
+    std::shared_ptr<Widgets::Button> shuffle_btn_;
     std::shared_ptr<Widgets::Label> track_label_;
+    bool shuffle_ = false;
+    std::vector<int> shuffle_order_;
 };
 
 // Defined AFTER WinMain below — see the note at the bottom.
@@ -1013,6 +1121,9 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     auto panel =
         std::make_shared<PlayerPanel>(window->GetHWND());
     window->SetContent(panel);
+    // Close hides to the tray instead of exiting — the tray menu owns
+    // the real exit. This is the canonical lifecycle for audio players.
+    window->SetCloseHides(true);
 
     if (!initial_file.empty()) {
         panel->LoadInitial(initial_file);
