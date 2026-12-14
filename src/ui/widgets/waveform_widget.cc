@@ -1,6 +1,7 @@
 #include "waveform_widget.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cmath>
 #include <vector>
 
@@ -402,12 +403,38 @@ void WaveformWidget::RenderPeaks(Rendering::Renderer& renderer,
                           tokens.playhead, 1.0f);
     }
 
-    // Hover scrub line.
+    // Hover scrub line with an elapsed-time label — the wavesurfer
+    // hover-plugin convention: the label follows the cursor, formatted
+    // m:ss (h:mm:ss past the hour), preferring the side with room.
     if (enabled && IsHovered() && hover_x_ >= 0.0f) {
         const float x = bounds_.x + hover_x_;
         renderer.DrawLine({x, bounds_.y + 1.0f},
                           {x, bounds_.y + height - 1.0f},
                           WithAlpha(tokens.foreground, 0.35f), 1.0f);
+
+        const double t = TimeFromX(x, bounds_);
+        const int total = static_cast<int>(t + 0.5);
+        char buf[24];
+        if (total >= 3600) {
+            std::snprintf(buf, sizeof(buf), "%d:%02d:%02d",
+                          total / 3600, (total / 60) % 60, total % 60);
+        } else {
+            std::snprintf(buf, sizeof(buf), "%d:%02d", total / 60, total % 60);
+        }
+        Rendering::TextStyle tip_style;
+        tip_style.size = 11.0f;
+        tip_style.color = tokens.foreground;
+        const float tw = renderer.MeasureText(buf, tip_style).width + 10.0f;
+        const float th = 16.0f;
+        // Prefer the right of the cursor, flip left when near the edge.
+        float tx = x + 6.0f;
+        if (tx + tw > bounds_.Right()) tx = x - tw - 6.0f;
+        tx = std::max(tx, bounds_.x);
+        const Layout::Rect tip{tx, bounds_.y + 2.0f, tw, th};
+        renderer.FillRect(tip, WithAlpha(tokens.secondary, 0.92f), 3.0f);
+        renderer.DrawText(buf, {tip.x + 5.0f, tip.y + 2.0f, tw - 9.0f,
+                                th - 2.0f},
+                          tip_style);
     }
 }
 
