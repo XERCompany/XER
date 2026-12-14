@@ -155,7 +155,10 @@ void Textarea::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
 
     if (IsFocused()) {
         const auto caret = CaretRect(renderer, style);
-        if (caret.height > 0.0f) {
+        // Same platform convention as the single-line input: the caret
+        // blinks at ~1 Hz, and any interaction restarts the phase
+        // solid-visible so typing never lands on an invisible frame.
+        if (caret.height > 0.0f && CaretVisible()) {
             renderer.FillRect(caret, tokens.foreground, 0.0f);
         }
     }
@@ -168,6 +171,7 @@ void Textarea::Layout(const Layout::Rect& bounds) {
 }
 
 bool Textarea::HandleEvent(const Event& event) {
+    blink_clock_ = 0.0;
     if (!IsEnabled() || read_only_) {
         return false;
     }
@@ -465,6 +469,20 @@ void Textarea::Changed() {
     if (on_changed_) {
         on_changed_(text_);
     }
+}
+
+void Textarea::Tick(double dt_seconds) {
+    constexpr double kBlinkHalf = 0.53;
+    const int prev_phase = static_cast<int>(blink_clock_ / kBlinkHalf);
+    blink_clock_ += dt_seconds;
+    if (static_cast<int>(blink_clock_ / kBlinkHalf) != prev_phase) {
+        Invalidate();
+    }
+}
+
+bool Textarea::CaretVisible() const {
+    constexpr double kBlinkHalf = 0.53;
+    return static_cast<int>(blink_clock_ / kBlinkHalf) % 2 == 0;
 }
 
 Layout::Size Textarea::GetMinSize() const {

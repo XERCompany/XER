@@ -28,12 +28,15 @@ public:
     void Layout(const Layout::Rect& bounds) override;
     using Widget::Layout;
     bool HandleEvent(const Event& event) override;
+    void Tick(double dt_seconds) override;
 
     Layout::Size GetMinSize() const override;
     Layout::Size GetPreferredSize() const override;
     Layout::Size GetMaxSize() const override;
 
 private:
+    bool CaretVisible() const;
+    double blink_clock_ = 0.0;
     void InsertText(const std::string& text);
     void InsertBytes(std::string_view bytes);
     void InsertNewline();
