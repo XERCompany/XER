@@ -4,6 +4,9 @@
 # content/<module>/ dirs are excluded from the glob below.
 find_package(assimp QUIET)
 
+# PipelineContainer needs a real YAML library (xer_sync_dev manifest).
+find_package(yaml-cpp QUIET)
+
 # Collect content sources
 file(GLOB_RECURSE CONTENT_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
@@ -48,6 +51,15 @@ endif()
 if(NOT TARGET assimp::assimp)
     list(FILTER CONTENT_SOURCES EXCLUDE REGEX "/(model3d|formatconv)/")
     list(FILTER CONTENT_HEADERS EXCLUDE REGEX "/(model3d|formatconv)/")
+endif()
+
+# PipelineContainer (local CI/CD pipeline runner): requires yaml-cpp.
+# When absent, the subsystem is excluded and a cmake status message
+# marks it disabled.
+if(NOT TARGET yaml-cpp::yaml-cpp AND NOT TARGET yaml-cpp)
+    list(FILTER CONTENT_SOURCES EXCLUDE REGEX "/pipeline_container/")
+    list(FILTER CONTENT_HEADERS EXCLUDE REGEX "/pipeline_container/")
+    message(STATUS "XER_Content: pipeline_container disabled (yaml-cpp not found)")
 endif()
 
 # Create content library
@@ -96,6 +108,19 @@ endif()
 if(TARGET assimp::assimp)
     target_link_libraries(XER_Content PUBLIC assimp::assimp)
 endif()
+
+# PipelineContainer deps: yaml-cpp for pipeline.xerpipe.yaml and the
+# project network facade (XER::Network::Fetch) for the Docker Engine
+# API on localhost.
+if(TARGET yaml-cpp::yaml-cpp)
+    target_link_libraries(XER_Content PUBLIC yaml-cpp::yaml-cpp)
+elseif(TARGET yaml-cpp)
+    target_link_libraries(XER_Content PUBLIC yaml-cpp)
+endif()
+# XER_NetClient is added after content in src/CMakeLists.txt; CMake
+# resolves target-to-target links at generate time, so linking by name
+# is safe regardless of subdirectory order.
+target_link_libraries(XER_Content PUBLIC XER_NetClient)
 
 # AI/ML library backends (gated by ENABLE_AI in root CMakeLists.txt)
 if(ENABLE_AI)
