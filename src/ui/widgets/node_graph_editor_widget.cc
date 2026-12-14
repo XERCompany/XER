@@ -69,13 +69,6 @@ Canvas::Canvas::Color PortColor(NG::ValueType t) {
     }
 }
 
-Canvas::Canvas::Color MixC(Canvas::Canvas::Color a, Canvas::Canvas::Color b,
-                           float t) {
-    a.r += (b.r - a.r) * t; a.g += (b.g - a.g) * t;
-    a.b += (b.b - a.b) * t; a.a += (b.a - a.a) * t;
-    return a;
-}
-
 // Studio category accents for node headers — instant visual grouping.
 Canvas::Canvas::Color CategoryColor(const std::string& category,
                                     const std::string& type) {

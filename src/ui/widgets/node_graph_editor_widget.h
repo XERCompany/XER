@@ -58,6 +58,7 @@ public:
     Layout::Size GetPreferredSize() const override { return {1100.0f, 700.0f}; }
     Layout::Size GetMaxSize() const override { return {100000.0f, 100000.0f}; }
 
+    using Widget::Tick;  // un-hide the base dt overload
     void Tick();
     void SetView(int index);
 
