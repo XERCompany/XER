@@ -863,6 +863,44 @@ m["StatCard"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             return std::shared_ptr<Widgets::Widget>(w);
         });
 
+m["Checklist"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::Checklist::Create();
+    if (HasProp(n, "title")) w->SetTitle(PropS(n, "title", ctx));
+    // items: "title,done(0/1),optional(0/1);..." — ids auto-generated.
+    if (HasProp(n, "items")) {
+        const std::string spec = PropS(n, "items", ctx);
+        std::vector<Widgets::Checklist::Item> items;
+        size_t pos = 0, seq = 0;
+        while (pos <= spec.size()) {
+            const size_t end = spec.find(';', pos);
+            const std::string entry = spec.substr(
+                pos, end == std::string::npos ? std::string::npos : end - pos);
+            if (!entry.empty()) {
+                Widgets::Checklist::Item it;
+                const auto c1 = entry.rfind(',');
+                const auto c2 = c1 == std::string::npos
+                    ? std::string::npos : entry.rfind(',', c1 - 1);
+                std::string title = entry;
+                if (c2 != std::string::npos) {
+                    title = entry.substr(0, c2);
+                    it.done = entry[c2 + 1] == '1';
+                    it.optional = entry[c1 + 1] == '1';
+                } else if (c1 != std::string::npos) {
+                    title = entry.substr(0, c1);
+                    it.done = entry[c1 + 1] == '1';
+                }
+                it.title = title;
+                it.id = "item" + std::to_string(seq++);
+                items.push_back(std::move(it));
+            }
+            if (end == std::string::npos) break;
+            pos = end + 1;
+        }
+        w->SetItems(std::move(items));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
+
         m["CircularProgress"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::CircularProgress::Create();
             if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
