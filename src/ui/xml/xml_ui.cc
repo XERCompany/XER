@@ -26,6 +26,7 @@
 #include "../widgets/knob.h"
 #include "../widgets/led_indicator.h"
 #include "../widgets/level_meter.h"
+#include "../widgets/log_viewer.h"
 #include "../widgets/piano_keyboard.h"
 #include "../widgets/spectrum_analyzer.h"
 #include "../widgets/step_sequencer.h"
@@ -651,6 +652,12 @@ std::unordered_map<std::string, BuildFn>& Registry() {
         m["VuMeter"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(Widgets::VuMeter::Create());
         });
+
+m["LogViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::LogViewer::Create();
+    if (HasProp(n, "lines")) w->AppendText(PropS(n, "lines", ctx));
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
         m["LevelMeter"] = Simple([](xmlNodePtr, BuildCtx&) {
             return std::shared_ptr<Widgets::Widget>(
