@@ -1,0 +1,196 @@
+#include "content/streamer_rtmp/rtmp_session.h"
+
+namespace XER::Content::StreamerRtmp {
+
+RtmpUrl ParseRtmpUrl(const std::string& url) {
+    RtmpUrl out;
+    const std::string prefix = "rtmp://";
+    if (url.rfind(prefix, 0) != 0) return out;
+    std::string rest = url.substr(prefix.size());
+    const auto slash = rest.find('/');
+    if (slash == std::string::npos) return out;
+    std::string authority = rest.substr(0, slash);
+    rest = rest.substr(slash + 1);
+    const auto colon = authority.find(':');
+    if (colon != std::string::npos) {
+        out.port = static_cast<std::uint16_t>(
+            std::stoi(authority.substr(colon + 1)));
+        authority = authority.substr(0, colon);
+    }
+    out.host = authority;
+    const auto slash2 = rest.find('/');
+    if (slash2 != std::string::npos) {
+        out.app = rest.substr(0, slash2);
+        out.stream_key = rest.substr(slash2 + 1);
+    } else {
+        out.app = rest;
+    }
+    out.valid = !out.host.empty() && !out.app.empty();
+    return out;
+}
+
+RtmpSession::RtmpSession(RtmpTransport* transport)
+    : transport_(transport) {}
+
+bool RtmpSession::ConnectPublish(const RtmpUrl& url, std::string* error) {
+    if (!transport_) {
+        if (error) *error = "no transport";
+        return false;
+    }
+
+    // ---- handshake (spec 5.2) ----
+    const auto c0c1 = BuildHandshakeC0C1();
+    if (!transport_->WriteAll(c0c1.bytes.data(), c0c1.bytes.size(), error))
+        return false;
+    // S0 S1 S2 = 1 + 1536 + 1536 bytes.
+    std::vector<std::uint8_t> s;
+    if (!transport_->ReadExact(&s, 1 + 2 * kRtmpHandshakeSize, error))
+        return false;
+    if (!ValidateS0(s)) {
+        if (error) *error = "bad server version byte";
+        return false;
+    }
+    const std::vector<std::uint8_t> s1(s.begin() + 1,
+                                       s.begin() + 1 + kRtmpHandshakeSize);
+    const auto c2 = BuildHandshakeC2(s1);
+    if (!transport_->WriteAll(c2.data(), c2.size(), error)) return false;
+
+    // ---- connect(app) ----
+    std::map<std::string, Amf0Value> props;
+    props["app"] = Amf0Value::String(url.app);
+    props["type"] = Amf0Value::String("nonprivate");
+    props["flashVer"] = Amf0Value::String("FMLE/3.0 XER");
+    props["tcUrl"] = Amf0Value::String(
+        "rtmp://" + url.host + "/" + url.app);
+    if (!SendCommand("connect", 1, {Amf0Value::Object(props)}, error))
+        return false;
+    if (!PumpUntilCommandResult(1, error)) return false;
+
+    // ---- createStream ----
+    if (!SendCommand("createStream", 2, {Amf0Value::Null()}, error))
+        return false;
+    if (!PumpUntilCommandResult(2, error)) return false;
+
+    // ---- publish(streamKey) on the new message stream ----
+    {
+        RtmpMessage msg;
+        msg.type = static_cast<std::uint8_t>(RtmpMessageType::kCommandAmf0);
+        msg.chunk_stream_id = 8;
+        msg.stream_id = publish_stream_id_;
+        EncodeAmf0(Amf0Value::String("publish"), &msg.payload);
+        EncodeAmf0(Amf0Value::Number(0), &msg.payload);
+        EncodeAmf0(Amf0Value::Null(), &msg.payload);
+        EncodeAmf0(Amf0Value::String(url.stream_key), &msg.payload);
+        EncodeAmf0(Amf0Value::String("live"), &msg.payload);
+        std::vector<std::uint8_t> bytes;
+        writer_.WriteMessage(msg, &bytes);
+        if (!transport_->WriteAll(bytes.data(), bytes.size(), error))
+            return false;
+    }
+
+    connected_ = true;
+    return true;
+}
+
+bool RtmpSession::SendCommand(const std::string& name, double transaction_id,
+                              const std::vector<Amf0Value>& extra,
+                              std::string* error) {
+    RtmpMessage msg;
+    msg.type = static_cast<std::uint8_t>(RtmpMessageType::kCommandAmf0);
+    msg.chunk_stream_id = 3;
+    msg.stream_id = 0;
+    EncodeAmf0(Amf0Value::String(name), &msg.payload);
+    EncodeAmf0(Amf0Value::Number(transaction_id), &msg.payload);
+    for (const auto& v : extra) EncodeAmf0(v, &msg.payload);
+    std::vector<std::uint8_t> bytes;
+    writer_.WriteMessage(msg, &bytes);
+    return transport_->WriteAll(bytes.data(), bytes.size(), error);
+}
+
+bool RtmpSession::HandleControlMessage(const RtmpMessage& msg,
+                                       std::string* /*error*/) {
+    const auto type = static_cast<RtmpMessageType>(msg.type);
+    if (type == RtmpMessageType::kSetChunkSize && msg.payload.size() >= 4) {
+        const std::uint32_t size =
+            (static_cast<std::uint32_t>(msg.payload[0]) << 24) |
+            (static_cast<std::uint32_t>(msg.payload[1]) << 16) |
+            (static_cast<std::uint32_t>(msg.payload[2]) << 8) |
+            static_cast<std::uint32_t>(msg.payload[3]);
+        reader_.SetChunkSize(size);
+        return true;
+    }
+    return true;
+}
+
+bool RtmpSession::PumpUntilCommandResult(double want_transaction,
+                                         std::string* error) {
+    // Read chunks until the server's _result for our transaction id
+    // arrives. Control messages (chunk size, bandwidth) are applied.
+    // Byte-at-a-time feeding: control-plane traffic is a few hundred
+    // bytes, and the incremental reader never blocks waiting for the
+    // rest of a fixed-size read (a larger ReadExact would deadlock once
+    // the server stops sending after its result message).
+    for (int guard = 0; guard < 8192; ++guard) {
+        std::vector<std::uint8_t> bytes;
+        if (!transport_->ReadExact(&bytes, 1, error)) return false;
+        const auto msgs = reader_.Feed(bytes.data(), bytes.size());
+        for (const auto& msg : msgs) {
+            if (!HandleControlMessage(msg, error)) return false;
+            if (msg.type !=
+                static_cast<std::uint8_t>(RtmpMessageType::kCommandAmf0))
+                continue;
+            std::size_t pos = 0;
+            Amf0Value name, txn;
+            if (!DecodeAmf0(msg.payload, &pos, &name)) continue;
+            if (!DecodeAmf0(msg.payload, &pos, &txn)) continue;
+            if (name.type == Amf0Value::Type::kString &&
+                (name.string == "_result" || name.string == "_error" ||
+                 name.string == "onStatus") &&
+                txn.type == Amf0Value::Type::kNumber &&
+                txn.number == want_transaction) {
+                if (name.string == "_error") {
+                    if (error) *error = "server returned _error";
+                    return false;
+                }
+                return true;
+            }
+        }
+    }
+    if (error) *error = "no command result within read budget";
+    return false;
+}
+
+bool RtmpSession::SendMedia(const RtmpMessage& msg, std::string* error) {
+    if (!connected_) {
+        if (error) *error = "not connected";
+        return false;
+    }
+    RtmpMessage copy = msg;
+    copy.stream_id = publish_stream_id_;
+    std::vector<std::uint8_t> bytes;
+    writer_.WriteMessage(copy, &bytes);
+    return transport_->WriteAll(bytes.data(), bytes.size(), error);
+}
+
+bool RtmpSession::SendMetadata(double width, double height, double fps,
+                               std::string* error) {
+    std::map<std::string, Amf0Value> meta;
+    meta["width"] = Amf0Value::Number(width);
+    meta["height"] = Amf0Value::Number(height);
+    meta["framerate"] = Amf0Value::Number(fps);
+    meta["videocodecid"] = Amf0Value::Number(7);   // AVC
+    meta["audiocodecid"] = Amf0Value::Number(10);  // AAC
+
+    RtmpMessage msg;
+    msg.type = static_cast<std::uint8_t>(RtmpMessageType::kDataAmf0);
+    msg.chunk_stream_id = 4;
+    msg.stream_id = publish_stream_id_;
+    EncodeAmf0(Amf0Value::String("@setDataFrame"), &msg.payload);
+    EncodeAmf0(Amf0Value::String("onMetaData"), &msg.payload);
+    EncodeAmf0(Amf0Value::EcmaArray(meta), &msg.payload);
+    std::vector<std::uint8_t> bytes;
+    writer_.WriteMessage(msg, &bytes);
+    return transport_->WriteAll(bytes.data(), bytes.size(), error);
+}
+
+}  // namespace XER::Content::StreamerRtmp

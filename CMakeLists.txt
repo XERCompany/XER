@@ -379,6 +379,9 @@ add_subdirectory(src/content/openai)
 add_subdirectory(src/content/device)
 add_subdirectory(src/content/ai)
 add_subdirectory(src/content/mve)
+# streamer_rtmp needs the FFmpeg wrapper (coded packets) and network
+# sockets — both defined above.
+add_subdirectory(src/content/streamer_rtmp)
 
 # Engine bridges — thin wrappers over GPU/media SDKs. angle/cuda/cudnn/opencv
 # are availability stubs; skia links the real port when installed.

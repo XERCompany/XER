@@ -122,6 +122,13 @@ endif()
 # is safe regardless of subdirectory order.
 target_link_libraries(XER_Content PUBLIC XER_NetClient)
 
+# streamer_rtmp reads coded packets through the FFmpeg wrapper API
+# (src/wrapper/ffmpeg) — per the project rule all libav* usage stays in
+# the wrapper; content links the wrapper target, never FFmpeg itself.
+if(TARGET XER_FFmpeg)
+    target_link_libraries(XER_Content PUBLIC XER_FFmpeg)
+endif()
+
 # AI/ML library backends (gated by ENABLE_AI in root CMakeLists.txt)
 if(ENABLE_AI)
     target_link_libraries(XER_Content PUBLIC

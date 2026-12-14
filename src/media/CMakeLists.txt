@@ -43,7 +43,7 @@ if(XER_YA_DLLS)
         DEPS XER_Helper YA_MediaCore YA_MediaAudio XER_FFmpeg XER_Video)
     xer_ya_module(YA_MediaRouter EXPORT_NAME YA.MediaRouter
         SOURCES ${XER_YA_SRC_YA.MediaRouter}
-        DEPS XER_Helper YA_MediaCore)
+        DEPS XER_Helper YA_MediaCore YA_Fetch)
     xer_ya_module(YA_MediaMuxer EXPORT_NAME YA.MediaMuxer
         SOURCES ${XER_YA_SRC_YA.MediaMuxer}
         DEPS XER_Helper YA_MediaCore XER_FFmpeg)

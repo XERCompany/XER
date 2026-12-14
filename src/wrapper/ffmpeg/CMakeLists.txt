@@ -10,7 +10,9 @@ set(_ffmpeg_bridge_srcs
     ffmpeg_engine_bridge.h
     ffmpeg_engine_bridge.cc
     ffmpeg_video_decoder.h
-    ffmpeg_video_decoder.cc)
+    ffmpeg_video_decoder.cc
+    ffmpeg_coded_packet_reader.h
+    ffmpeg_coded_packet_reader.cc)
 set(_ffmpeg_bridge_includes
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/../..
