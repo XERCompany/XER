@@ -66,4 +66,4 @@ std::optional<std::string> CompressionCodec::DecompressToString(const std::vecto
     return output;
 }
 
-}  // namespace XER::JavaScript::Common
+}  // namespace XER::Common

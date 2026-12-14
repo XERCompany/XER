@@ -1,6 +1,7 @@
 // NodeParamHost — see node_param_host.h for the design notes.
 
 #include "node_param_host.h"
+#include "helper/string_utils.h"
 
 #include <cstdlib>
 #include <cstring>
@@ -15,14 +16,9 @@ const COLORREF kKeyColor = RGB(255, 0, 255);
 bool g_class_registered = false;
 
 std::wstring ToWide(const std::string& s) {
-    if (s.empty()) return {};
-    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(),
-                                      static_cast<int>(s.size()), nullptr, 0);
-    std::wstring w(static_cast<size_t>(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
-                        w.data(), n);
-    return w;
+    return XER::Helper::String::Utf8ToWide(s);
 }
+
 
 } // namespace
 

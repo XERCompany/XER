@@ -7,6 +7,7 @@
 // watch() and widget sugar live in the embedded Lua chunk (kLuaHelpers).
 
 #include "lsui.h"
+#include "helper/string_utils.h"
 
 #include <cstdio>
 #include <cstring>
@@ -278,15 +279,9 @@ HWND AppHwnd() {
 // ── UTF-8 ↔ UTF-16 ─────────────────────────────────────────────────────────
 
 std::wstring Utf8ToWide(const std::string& s) {
-    if (s.empty()) return {};
-    const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(),
-                                      static_cast<int>(s.size()),
-                                      nullptr, 0);
-    std::wstring w(static_cast<size_t>(n), L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()),
-                        w.data(), n);
-    return w;
+    return XER::Helper::String::Utf8ToWide(s);
 }
+
 
 std::string WideToUtf8(const std::wstring& w) {
     if (w.empty()) return {};

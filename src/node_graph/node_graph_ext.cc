@@ -3,6 +3,7 @@
 // and block-based audio DSP nodes operating on Value::Array sample blocks.
 
 #include "node_graph/node_graph_registry.h"
+#include "node_graph/node_graph_math_helpers.h"
 
 #include <re2/re2.h>
 #include <unicode/uchar.h>
@@ -32,52 +33,22 @@
 
 namespace XER::NodeGraph {
 namespace {
+using Detail::Make;
+using Detail::In;
+using Detail::Out;
 
 constexpr double kPi = 3.14159265358979323846;
-
-PortSpec In(const std::string& name, ValueType type, Value def = Value()) {
-    return {name, type, std::move(def)};
-}
-PortSpec Out(const std::string& name, ValueType type) { return {name, type, Value()}; }
-
-NodeTypeDescriptor Make(std::string type, std::string title, std::string category,
-                        std::string description, std::vector<PortSpec> inputs,
-                        std::vector<PortSpec> outputs, EvaluateFn fn,
-                        std::vector<ParamSpec> params = {}, bool pure = true) {
-    NodeTypeDescriptor d;
-    d.type = std::move(type);
-    d.title = std::move(title);
-    d.category = std::move(category);
-    d.description = std::move(description);
-    d.inputs = std::move(inputs);
-    d.outputs = std::move(outputs);
-    d.evaluate = std::move(fn);
-    d.params = std::move(params);
-    d.pure = pure;
-    return d;
-}
 
 template <typename Op>
 void Unary(NodeTypeRegistry& r, const std::string& type, const std::string& title,
            const std::string& desc, Op op) {
-    r.Register(Make(type, title, "Math", desc, {In("x", ValueType::kNumber, Value(0.0))},
-                    {Out("result", ValueType::kNumber)}, [op](EvalContext& c) {
-                        c.Output("result", op(c.Input("x").AsNumber()));
-                        return true;
-                    }));
+    Detail::RegisterUnaryMathNode(r, type, title, desc, op);
 }
 
 template <typename Op>
 void Binary(NodeTypeRegistry& r, const std::string& type, const std::string& title,
             const std::string& desc, Op op, double default_b = 0.0) {
-    r.Register(Make(type, title, "Math", desc,
-                    {In("a", ValueType::kNumber, Value(0.0)),
-                     In("b", ValueType::kNumber, Value(default_b))},
-                    {Out("result", ValueType::kNumber)}, [op](EvalContext& c) {
-                        c.Output("result",
-                                 op(c.Input("a").AsNumber(), c.Input("b").AsNumber()));
-                        return true;
-                    }));
+    Detail::RegisterBinaryMathNode(r, type, title, desc, op, default_b);
 }
 
 // ── UTF-8 helpers ──────────────────────────────────────────────────────────

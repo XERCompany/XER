@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include "content/openai/audio/audio_transcriber.h"
 
 namespace Content::OpenAI::Audio::DSP {
 
@@ -184,20 +185,8 @@ bool AudioPreprocessor::IsInitialized() const {
 }
 
 AudioBuffer AudioPreprocessor::Normalize(const AudioBuffer& buffer) {
-    AudioBuffer result = buffer;
-
-    float max_amp = 0.0f;
-    for (float sample : buffer.samples) {
-        max_amp = std::max(max_amp, std::abs(sample));
-    }
-
-    if (max_amp > 0.0f) {
-        for (float& sample : result.samples) {
-            sample /= max_amp;
-        }
-    }
-
-    return result;
+    // Delegate to the shared AudioUtils implementation (previously a copy).
+    return AudioUtils::Normalize(buffer);
 }
 
 AudioBuffer AudioPreprocessor::RemoveSilence(const AudioBuffer& buffer, float threshold) {
@@ -248,48 +237,13 @@ AudioBuffer AudioPreprocessor::ApplyLowPassFilter(const AudioBuffer& buffer, flo
 }
 
 AudioBuffer AudioPreprocessor::Resample(const AudioBuffer& buffer, int target_sample_rate) {
-    if (buffer.sample_rate == target_sample_rate) {
-        return buffer;
-    }
-
-    AudioBuffer result = buffer;
-    result.sample_rate = target_sample_rate;
-
-    float ratio = static_cast<float>(target_sample_rate) / buffer.sample_rate;
-    size_t new_size = static_cast<size_t>(buffer.samples.size() * ratio);
-    result.samples.resize(new_size);
-
-    // Simple linear interpolation
-    for (size_t i = 0; i < new_size; ++i) {
-        float src_pos = i / ratio;
-        size_t src_idx = static_cast<size_t>(src_pos);
-        if (src_idx < buffer.samples.size()) {
-            result.samples[i] = buffer.samples[src_idx];
-        }
-    }
-
-    result.duration_seconds = buffer.duration_seconds * ratio;
-    return result;
+    // Delegate to the shared AudioUtils implementation (previously a copy).
+    return AudioUtils::Resample(buffer, target_sample_rate);
 }
 
 AudioBuffer AudioPreprocessor::ConvertToMono(const AudioBuffer& buffer) {
-    if (buffer.channels == 1) {
-        return buffer;
-    }
-
-    AudioBuffer result = buffer;
-    result.channels = 1;
-    result.samples.resize(buffer.samples.size() / buffer.channels);
-
-    for (size_t i = 0; i < result.samples.size(); ++i) {
-        float sum = 0.0f;
-        for (int ch = 0; ch < buffer.channels; ++ch) {
-            sum += buffer.samples[i * buffer.channels + ch];
-        }
-        result.samples[i] = sum / buffer.channels;
-    }
-
-    return result;
+    // Delegate to the shared AudioUtils implementation (previously a copy).
+    return AudioUtils::ConvertToMono(buffer);
 }
 
 AudioBuffer AudioPreprocessor::ApplyStereoPanning(const AudioBuffer& buffer, float pan) {

@@ -1,6 +1,7 @@
 #include "direct2d_engine.h"
 #include "d2d_presenter.h"
 #include "helper/string_utils.h"
+#include "ui/rendering/windows/direct2d_utils.h"
 
 #include <algorithm>
 #include <charconv>
@@ -25,45 +26,20 @@
 
 namespace XER::UI::Rendering::Windows {
 namespace {
+using Detail::ThrowIfFailed;
+using Detail::NormalizeRect;
+using Detail::ToWideString;
+using Detail::LruPut;
 
-void ThrowIfFailed(HRESULT result, const char* operation) {
-    if (SUCCEEDED(result)) {
-        return;
-    }
-    std::ostringstream message;
-    message << operation << " failed with HRESULT 0x" << std::hex
-            << static_cast<unsigned long>(result);
-    throw std::runtime_error(message.str());
-}
+
 
 D2D1_RECT_F ToRect(Layout::Rect rect) {
     return D2D1::RectF(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height);
 }
 
-Layout::Rect NormalizeRect(Layout::Rect rect) {
-    // Widgets occasionally compute negative extents (overflowed columns,
-    // empty tracks, undersized panels). Degenerate geometry must not
-    // abort the whole paint pass — clamp to zero so the call becomes a
-    // no-op instead of throwing mid-frame.
-    rect.width = std::max(0.0f, rect.width);
-    rect.height = std::max(0.0f, rect.height);
-    return rect;
-}
 
-std::wstring ToWideString(std::string_view text) {
-    if (text.empty()) {
-        return {};
-    }
-    if (text.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
-        throw std::length_error("Text exceeds the supported UTF-8 length");
-    }
 
-    std::wstring wide = XER::Helper::String::Utf8ToWide(text);
-    if (wide.empty() && !text.empty()) {
-        throw std::runtime_error("Text is not valid UTF-8");
-    }
-    return wide;
-}
+
 
 std::string FormatKey(const TextStyle& style) {
     return std::to_string(style.size) + "|" + std::to_string(style.weight) +
@@ -106,19 +82,7 @@ typename Map::mapped_type::value_type* LruGet(
     return &it->second.value;
 }
 
-// LRU insert; evicts the least-recently-used entry once `cap` is exceeded.
-template <typename Map>
-void LruPut(Map& map, std::list<std::string>& order, const std::string& key,
-            typename Map::mapped_type::value_type value, std::size_t cap) {
-    order.push_front(key);
-    map.emplace(
-        key,
-        typename Map::mapped_type{std::move(value), order.begin()});
-    while (map.size() > cap) {
-        map.erase(order.back());
-        order.pop_back();
-    }
-}
+
 
 } // namespace
 
