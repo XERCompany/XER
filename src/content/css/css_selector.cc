@@ -153,24 +153,32 @@ Selector ParseSelector(const std::string& text) {
     auto comb = CompoundSelector::Combinator::kSelf;
     for (std::size_t i = 0; i <= text.size(); ++i) {
         const char c = i < text.size() ? text[i] : ' ';
-        if (c == ' ' || c == '\t' || c == '>') {
+        if (c == ' ' || c == '\t' || c == '>' || c == '~' || c == '+') {
             if (!cur.empty()) {
                 parts.emplace_back(comb, cur);
                 cur.clear();
                 comb = CompoundSelector::Combinator::kDescendant;
             }
-            if (c == '>' && !parts.empty())
-                comb = CompoundSelector::Combinator::kChild;
+            if (!parts.empty()) {
+                if (c == '>') comb = CompoundSelector::Combinator::kChild;
+                if (c == '~') comb = CompoundSelector::Combinator::kSibling;
+                if (c == '+') comb = CompoundSelector::Combinator::kAdjacentSibling;
+            }
         } else {
             cur += c;
         }
     }
     // Parse each compound: "*"? tag? then simple-selector suffixes.
+    // The combinator linking a compound to its right-hand neighbor is
+    // stored on the RIGHT part, so it is carried over from the previous
+    // iteration — the right-most compound itself always gets kSelf.
+    // (Was: rit->first — the combinator stored on the compound itself,
+    // which made "a > b" behave like the descendant "a b".)
+    auto right_link = CompoundSelector::Combinator::kSelf;
     for (auto rit = parts.rbegin(); rit != parts.rend(); ++rit) {
         CompoundSelector comp;
-        comp.combinator = rit == parts.rbegin()
-                              ? CompoundSelector::Combinator::kSelf
-                              : rit->first;
+        comp.combinator = right_link;
+        right_link = rit->first;
         const std::string& tok = rit->second;
         std::size_t i = 0;
         if (i < tok.size() && tok[i] == '*') {

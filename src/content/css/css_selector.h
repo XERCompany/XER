@@ -37,8 +37,12 @@ enum DynamicPseudo : std::uint8_t {
 };
 
 struct CompoundSelector {
-    // Descendant vs child combinator linking to the PREVIOUS compound.
-    enum class Combinator : std::uint8_t { kSelf, kDescendant, kChild };
+    // Combinator linking to the PREVIOUS compound (design doc:
+    // descendant/child produce descendant invalidation sets;
+    // sibling combinators produce sibling invalidation sets).
+    enum class Combinator : std::uint8_t {
+        kSelf, kDescendant, kChild, kSibling, kAdjacentSibling
+    };
     Combinator combinator = Combinator::kSelf;
     std::vector<SimpleSelector> simples;
 
@@ -57,8 +61,8 @@ struct Selector {
 
 // Parses a small selector subset: "tag", "*", ".cls", "#id", "[attr]",
 // "[attr=val]", ":focus"/":hover"/":active",
-// ":first-child"/":last-child"/":nth-child(an+b)", descendant and
-// child combinators ("a b", "a > b").
+// ":first-child"/":last-child"/":nth-child(an+b)", descendant,
+// child and sibling combinators ("a b", "a > b", "a ~ b", "a + b").
 Selector ParseSelector(const std::string& text);
 
 // Comma-separated selector list → one Selector per alternative

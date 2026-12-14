@@ -22,6 +22,8 @@ public:
     virtual std::string_view AttributeValue(
         std::string_view /*name*/) const { return {}; }
     virtual const CSSElement* Parent() const = 0;
+    // Preceding sibling for ~/+ combinators; null when unknown/none.
+    virtual const CSSElement* PreviousSibling() const { return nullptr; }
 
     // User-action state (design doc: changes recalc only elements with
     // AffectedBy* flags on their ComputedStyle).

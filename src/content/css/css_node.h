@@ -88,6 +88,15 @@ public:
         return parent ? static_cast<int>(parent->children.size()) : -1;
     }
     const CSSElement* Parent() const override { return parent; }
+    const CSSElement* PreviousSibling() const override {
+        if (!parent) return nullptr;
+        const CSSElement* prev = nullptr;
+        for (const auto& c : parent->children) {
+            if (c.get() == this) return prev;
+            prev = c.get();
+        }
+        return nullptr;
+    }
 
     CSSNode* AddChild(std::unique_ptr<CSSNode> child) {
         child->parent = this;

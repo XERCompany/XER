@@ -30,22 +30,64 @@ void RuleSet::AddRule(const StyleRule& rule, CascadeOrigin origin,
     CollectInvalidation(rule);
 }
 
-const std::vector<InvalidationSet>& RuleSet::InvalidationSetsForClass(
-    const std::string& ancestor_class) const {
+namespace {
+
+// Unified ancestor-key encoding: type prefix + value.
+std::string FeatureKey(InvalidationSet::AncestorKey::Type type,
+                       const std::string& value) {
+    using T = InvalidationSet::AncestorKey::Type;
+    const char* prefix = "";
+    switch (type) {
+        case T::kClass:     prefix = "c:"; break;
+        case T::kId:        prefix = "i:"; break;
+        case T::kTag:       prefix = "t:"; break;
+        case T::kAttribute: prefix = "a:"; break;
+        default: return {};
+    }
+    return prefix + value;
+}
+
+}  // namespace
+
+const std::vector<InvalidationSet>& RuleSet::InvalidationSetsForFeature(
+    InvalidationSet::AncestorKey::Type type,
+    const std::string& value) const {
     static const std::vector<InvalidationSet> kEmpty;
-    const auto it = ancestor_sets_.find(ancestor_class);
+    const auto it = ancestor_sets_.find(FeatureKey(type, value));
     return it == ancestor_sets_.end() ? kEmpty : it->second;
 }
 
 void RuleSet::CollectInvalidation(const StyleRule& rule) {
     // ".c1 div.c2" → ancestor key c1 maps to a set matching self c2.
+    // Every feature in every ancestor compound becomes a key (design
+    // doc: a change to ANY ancestor feature must re-evaluate the
+    // descendants), keyed by class/id/tag/attribute alike. Sibling
+    // combinators mark the set as sibling-invalidating inside
+    // FromSelector.
     const auto& sel = rule.selector;
     if (sel.compounds.size() < 2) return;
-    auto set = InvalidationSet::FromSelector(sel, nullptr);
-    for (std::size_t i = 1; i < sel.compounds.size(); ++i)
-        for (const auto& s : sel.compounds[i].simples)
-            if (s.type == SimpleSelector::Type::kClass)
-                ancestor_sets_[s.value].push_back(set);
+    auto set = InvalidationSet::FromSelector(sel, static_cast<InvalidationSet::AncestorKey*>(nullptr));
+    for (std::size_t i = 1; i < sel.compounds.size(); ++i) {
+        for (const auto& s : sel.compounds[i].simples) {
+            using T = InvalidationSet::AncestorKey::Type;
+            switch (s.type) {
+                case SimpleSelector::Type::kClass:
+                    ancestor_sets_[FeatureKey(T::kClass, s.value)].push_back(set);
+                    break;
+                case SimpleSelector::Type::kId:
+                    ancestor_sets_[FeatureKey(T::kId, s.value)].push_back(set);
+                    break;
+                case SimpleSelector::Type::kTag:
+                    ancestor_sets_[FeatureKey(T::kTag, s.value)].push_back(set);
+                    break;
+                case SimpleSelector::Type::kAttribute:
+                    ancestor_sets_[FeatureKey(T::kAttribute, s.value)].push_back(set);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
 }
 
 void RuleSet::AddToIndex(const CompoundSelector& rightmost,

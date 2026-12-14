@@ -47,11 +47,18 @@ public:
     const RuleFeatureSet& features() const { return features_; }
     std::size_t rule_count() const { return rules_.size(); }
 
-    // Design doc: when an ancestor gains a class/id/tag feature, all
-    // descendant self-features in the matching sets get invalidated.
-    // Returns invalidation sets keyed by |ancestor_feature| (class).
+    // Design doc: when an ancestor gains a class/id/tag/attribute
+    // feature, all descendant self-features in the matching sets get
+    // invalidated. Returns invalidation sets keyed by the ancestor
+    // feature (type, value).
     const std::vector<InvalidationSet>& InvalidationSetsForClass(
-        const std::string& ancestor_class) const;
+        const std::string& ancestor_class) const {
+        return InvalidationSetsForFeature(
+            InvalidationSet::AncestorKey::Type::kClass, ancestor_class);
+    }
+    const std::vector<InvalidationSet>& InvalidationSetsForFeature(
+        InvalidationSet::AncestorKey::Type type,
+        const std::string& value) const;
 
 private:
     void AddToIndex(const CompoundSelector& rightmost,
@@ -71,7 +78,9 @@ private:
     std::set<std::string> feature_ids_;
     std::set<std::string> feature_tags_;
     std::set<std::string> feature_attrs_;
-    // ancestor class -> self-feature sets to apply to its subtree.
+    // ancestor feature key ("c:"/"i:"/"t:"/"a:" prefix + value) ->
+    // self-feature sets to apply to the subtree (or siblings) of a
+    // node gaining that feature.
     std::map<std::string, std::vector<InvalidationSet>> ancestor_sets_;
 };
 

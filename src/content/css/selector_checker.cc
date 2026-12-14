@@ -50,18 +50,37 @@ bool SelectorChecker::MatchAncestor(const CSSElement& el,
                                     NthIndexCache* nth_cache,
                                     std::uint8_t* ignored) {
     const auto comb = sel.compounds[index].combinator;
-    const CSSElement* p = el.Parent();
+    const auto continue_up = [&](const CSSElement& matched) {
+        return index + 1 == sel.compounds.size() ||
+               MatchAncestor(matched, sel, index + 1, nth_cache, ignored);
+    };
     if (comb == CompoundSelector::Combinator::kChild) {
+        const CSSElement* p = el.Parent();
         if (!p) return false;
         return sel.compounds[index].Matches(*p, nth_cache, ignored) &&
-               (index + 1 == sel.compounds.size() ||
-                MatchAncestor(*p, sel, index + 1, nth_cache, ignored));
+               continue_up(*p);
+    }
+    if (comb == CompoundSelector::Combinator::kAdjacentSibling) {
+        // '+' — only the immediately preceding sibling may match.
+        const CSSElement* sib = el.PreviousSibling();
+        return sib &&
+               sel.compounds[index].Matches(*sib, nth_cache, ignored) &&
+               continue_up(*sib);
+    }
+    if (comb == CompoundSelector::Combinator::kSibling) {
+        // '~' — any preceding sibling may match.
+        for (const CSSElement* sib = el.PreviousSibling(); sib;
+             sib = sib->PreviousSibling()) {
+            if (sel.compounds[index].Matches(*sib, nth_cache, ignored) &&
+                continue_up(*sib))
+                return true;
+        }
+        return false;
     }
     // Descendant: any ancestor may match.
-    for (; p; p = p->Parent()) {
+    for (const CSSElement* p = el.Parent(); p; p = p->Parent()) {
         if (sel.compounds[index].Matches(*p, nth_cache, ignored) &&
-            (index + 1 == sel.compounds.size() ||
-             MatchAncestor(*p, sel, index + 1, nth_cache, ignored)))
+            continue_up(*p))
             return true;
     }
     return false;

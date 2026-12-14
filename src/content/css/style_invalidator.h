@@ -23,8 +23,11 @@ public:
                            std::vector<InvalidationSet> inherited = {});
 
 private:
-    static void InvalidateSubtree(CSSNode& node,
-                                  std::vector<InvalidationSet>& sets);
+    // Returns the sibling-invalidation sets this node introduces
+    // (activated on its following siblings by the parent's loop).
+    static std::vector<InvalidationSet> InvalidateSubtree(
+        CSSNode& node, std::vector<InvalidationSet> active_sets,
+        PendingInvalidations& pending);
 };
 
 }  // namespace XER::Content::CSS
