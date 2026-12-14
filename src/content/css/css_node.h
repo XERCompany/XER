@@ -32,6 +32,23 @@ public:
     bool hovered = false;
     bool active = false;
 
+    // Bloom filter support (design doc: ancestor fast reject). Bits
+    // accumulate up the chain lazily and are memoized; re-parenting or
+    // feature mutation invalidates through ClearBloomCache.
+    std::uint64_t OwnBloom() const override {
+        std::uint64_t bits = BloomBits("t:" + tag);
+        if (!id.empty()) bits |= BloomBits("i:" + id);
+        for (const auto& c : classes) bits |= BloomBits("c:" + c);
+        for (const auto& a : attributes) bits |= BloomBits("a:" + a);
+        for (const auto& [k, v] : attr_values) bits |= BloomBits("a:" + k);
+        return bits;
+    }
+    // Not memoized: feature fields are public and mutated directly, so
+    // a cached filter would go stale (under-rejection = wrong matches).
+    std::uint64_t AncestorBloom() const override {
+        return OwnBloom() | (parent ? parent->AncestorBloom() : 0);
+    }
+
     // Style state bits (design doc).
     bool needs_invalidation = false;
     bool child_needs_invalidation = false;

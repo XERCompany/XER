@@ -264,4 +264,28 @@ std::vector<Selector> ParseSelectorList(const std::string& text) {
     return out;
 }
 
+
+std::uint64_t CompoundSelector::RequiredBloom() const {
+    std::uint64_t bits = 0;
+    for (const auto& s : simples) {
+        switch (s.type) {
+            case SimpleSelector::Type::kTag:
+                bits |= BloomBits("t:" + s.value);
+                break;
+            case SimpleSelector::Type::kId:
+                bits |= BloomBits("i:" + s.value);
+                break;
+            case SimpleSelector::Type::kClass:
+                bits |= BloomBits("c:" + s.value);
+                break;
+            case SimpleSelector::Type::kAttribute:
+                bits |= BloomBits("a:" + s.value);
+                break;
+            default:
+                break;
+        }
+    }
+    return bits;
+}
+
 }  // namespace XER::Content::CSS

@@ -77,7 +77,16 @@ bool SelectorChecker::MatchAncestor(const CSSElement& el,
         }
         return false;
     }
-    // Descendant: any ancestor may match.
+    // Descendant: any ancestor may match. Design doc: the walk is
+    // fast-rejected through the bloom filter — when a required
+    // feature's bits are absent from the whole ancestor chain, no
+    // ancestor can match this compound. (Not applied to sibling
+    // combinators: a sibling's own features are not part of the
+    // ancestor bloom.)
+    const std::uint64_t required = sel.compounds[index].RequiredBloom();
+    if (required != 0 &&
+        (el.AncestorBloom() & required) != required)
+        return false;
     for (const CSSElement* p = el.Parent(); p; p = p->Parent()) {
         if (sel.compounds[index].Matches(*p, nth_cache, ignored) &&
             continue_up(*p))

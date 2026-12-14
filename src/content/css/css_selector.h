@@ -52,6 +52,11 @@ struct CompoundSelector {
     bool Matches(const CSSElement& el,
                  const NthIndexCache* cache = nullptr,
                  std::uint8_t* ignored = nullptr) const;
+
+    // Bloom bits of the features this compound REQUIRES (tag, classes,
+    // id, attribute names). Used for ancestor-chain fast reject: if
+    // (el.AncestorBloom() & bits) != bits, no ancestor can match.
+    std::uint64_t RequiredBloom() const;
 };
 
 // Parsed selector: compounds right-to-left; index 0 = right-most.
