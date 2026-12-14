@@ -29,13 +29,18 @@ if(TARGET XER_AIFindObject)
     target_link_libraries(XER_ContentMve PUBLIC XER_AIFindObject)
 endif()
 
+# Scan-to-PDF export bridges into the content layer's PdfWriter.
+if(TARGET XER_ContentPdf)
+    target_link_libraries(XER_ContentMve PUBLIC XER_ContentPdf)
+endif()
+
 # CUDA kernels (cuda/*.cu): same rule as src/content/ai — compiled only
 # when ENABLE_CUDA is on and the CUDA language is active project-wide.
 # XER_MVE_HAS_CUDA_KERNELS is defined only in that case; the runtime
 # dispatch in cuda/mve_cuda.cc otherwise falls back to CPU paths.
 if(ENABLE_CUDA AND CMAKE_CUDA_COMPILER_LOADED)
-    file(GLOB _mve_cuda_kernel_sources "/cuda/*.cu")
-    target_sources(XER_ContentMve PRIVATE )
+    file(GLOB _mve_cuda_kernel_sources "${CMAKE_CURRENT_SOURCE_DIR}/cuda/*.cu")
+    target_sources(XER_ContentMve PRIVATE ${_mve_cuda_kernel_sources})
     target_compile_definitions(XER_ContentMve PUBLIC XER_MVE_HAS_CUDA_KERNELS=1)
     find_package(CUDAToolkit QUIET)
     if(CUDAToolkit_FOUND)
