@@ -15,6 +15,8 @@ namespace XER::UI::Widgets {
 // `single_open` matches shadcn type="single"; otherwise multiple may open.
 class Accordion final : public Widget {
 public:
+    Accordion() { SetFocusable(true); }
+
     struct Item {
         std::string title;
         std::shared_ptr<Widget> content;
@@ -45,6 +47,8 @@ private:
     std::vector<float> content_heights_;
     bool single_open_ = true;
     int hovered_header_ = -1;
+    // Keyboard-focused header for the WAI-APG accordion key model.
+    int focused_header_ = -1;
     std::function<void(std::size_t, bool)> on_toggled_;
 };
 

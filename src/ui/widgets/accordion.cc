@@ -74,6 +74,9 @@ void Accordion::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
         if (hovered && IsEnabled()) {
             renderer.FillRect(header, tokens.hover, 0.0f);
         }
+        if (static_cast<int>(i) == focused_header_ && IsFocusRingVisible()) {
+            renderer.StrokeRect(header, tokens.ring, 1.5f, 0.0f);
+        }
         renderer.DrawLine(
             Layout::Point{header.x, header.y + header.height - 1.0f},
             Layout::Point{header.x + header.width, header.y + header.height - 1.0f},
@@ -166,6 +169,39 @@ bool Accordion::HandleEvent(const Event& event) {
             SetItemOpen(index, !items_[index].open);
             return true;
         }
+    }
+    if (event.type == Event::Type::KeyDown) {
+        // WAI-APG accordion keyboard model: the headers act as a
+        // composite — Up/Down move between headers (wrapping), Home/End
+        // jump to the ends, Enter/Space toggles the focused header.
+        if (items_.empty()) return false;
+        const int count = static_cast<int>(items_.size());
+        if (event.key == KeyCode::ArrowDown || event.key == KeyCode::ArrowUp) {
+            const int delta = event.key == KeyCode::ArrowDown ? 1 : -1;
+            focused_header_ = focused_header_ < 0
+                ? (delta > 0 ? 0 : count - 1)
+                : (focused_header_ + delta + count) % count;
+            Invalidate();
+            return true;
+        }
+        if (event.key == KeyCode::Home) {
+            focused_header_ = 0;
+            Invalidate();
+            return true;
+        }
+        if (event.key == KeyCode::End) {
+            focused_header_ = count - 1;
+            Invalidate();
+            return true;
+        }
+        if (event.key == KeyCode::Enter || event.key == KeyCode::Space) {
+            if (focused_header_ >= 0 && focused_header_ < count) {
+                SetItemOpen(static_cast<std::size_t>(focused_header_),
+                            !items_[focused_header_].open);
+            }
+            return true;
+        }
+        return false;
     }
     if (event.type == Event::Type::MouseMove) {
         const auto hit = HitHeader(event.position);
