@@ -45,6 +45,7 @@ void Command::Open() {
 }
 
 void Command::Close() {
+    pages_.clear();
     if (!open_) return;
     open_ = false;
     if (on_open_change_) on_open_change_(false);
@@ -105,22 +106,27 @@ int FuzzyScore(const std::string& pattern, const std::string& text) {
 }
 } // namespace
 
+const std::vector<Command::Item>& Command::CurrentItems() const {
+    return pages_.empty() ? items_ : *pages_.back().items;
+}
+
 std::vector<int> Command::Filtered() const {
+    const auto& items = CurrentItems();
     if (query_.empty()) {
         // Empty query: MRU-first ordering — the research consensus is
         // recents answer the most common query without typing. Items
         // never reordered otherwise: spatial memory depends on the
         // stable input order within the non-recent tail.
         std::vector<int> out;
-        std::vector<bool> mru(items_.size(), false);
+        std::vector<bool> mru(items.size(), false);
         for (const size_t idx : recent_) {
-            if (idx < items_.size() && items_[idx].enabled && !mru[idx]) {
+            if (idx < items.size() && items[idx].enabled && !mru[idx]) {
                 mru[idx] = true;
                 out.push_back(static_cast<int>(idx));
             }
         }
-        for (size_t i = 0; i < items_.size(); ++i) {
-            if (items_[i].enabled && !mru[i]) {
+        for (size_t i = 0; i < items.size(); ++i) {
+            if (items[i].enabled && !mru[i]) {
                 out.push_back(static_cast<int>(i));
             }
         }
@@ -128,9 +134,9 @@ std::vector<int> Command::Filtered() const {
     }
     struct Scored { int index; int score; };
     std::vector<Scored> scored;
-    for (size_t i = 0; i < items_.size(); ++i) {
-        if (!items_[i].enabled) continue;
-        const int s = FuzzyScore(query_, items_[i].label);
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (!items[i].enabled) continue;
+        const int s = FuzzyScore(query_, items[i].label);
         if (s >= 0) scored.push_back({static_cast<int>(i), s});
     }
     // Stable sort: ties keep input order — groups must never reorder
@@ -151,11 +157,28 @@ void Command::Execute(int filtered_idx) {
     if (filtered_idx < 0 || filtered_idx >= static_cast<int>(f.size()))
         return;
     const size_t item_idx = static_cast<size_t>(f[filtered_idx]);
-    auto action = items_[item_idx].action;
-    recent_.erase(std::remove(recent_.begin(), recent_.end(), item_idx),
-                  recent_.end());
-    recent_.insert(recent_.begin(), item_idx);
-    if (recent_.size() > 8) recent_.pop_back();
+    const auto& items = CurrentItems();
+
+    // Items with children open a nested page instead of running —
+    // the cmdk pages pattern: "Change theme…" drills into the theme
+    // choices, and the breadcrumb trail says where you are.
+    if (!items[item_idx].children.empty()) {
+        pages_.push_back({&items[item_idx].children, items[item_idx].label});
+        query_.clear();
+        highlight_ = 0;
+        scroll_ = 0.0f;
+        Invalidate();
+        return;
+    }
+
+    auto action = items[item_idx].action;
+    // MRU only tracked at the root level — pages are transient.
+    if (pages_.empty()) {
+        recent_.erase(std::remove(recent_.begin(), recent_.end(), item_idx),
+                      recent_.end());
+        recent_.insert(recent_.begin(), item_idx);
+        if (recent_.size() > 8) recent_.pop_back();
+    }
     Close();
     if (action) action();
 }
@@ -215,8 +238,28 @@ void Command::Render(Rendering::Renderer& renderer,
                     ir.width - 20.0f, qh + 1.0f};
     renderer.DrawText(shown, qr, qstyle);
 
+    // Breadcrumb trail while inside a page: "root / Change theme" —
+    // the user always knows where they are and how deep.
+    if (!pages_.empty()) {
+        std::string trail;
+        for (const auto& page : pages_) {
+            if (!trail.empty()) trail += " / ";
+            trail += page.label;
+        }
+        const Rendering::TextStyle bs{tokens.muted, tokens.font_small, 500};
+        const float bh = renderer.MeasureText(trail, bs).height;
+        Layout::Rect br{ir.x + 2.0f, ir.Bottom() + 4.0f, ir.width - 4.0f,
+                        bh + 1.0f};
+        // Home chevron before the trail — the way back to root.
+        renderer.DrawText("⌂ " + trail, br, bs);
+    }
+
     // Results.
-    const auto lr = ListRect(p);
+    auto lr = ListRect(p);
+    if (!pages_.empty()) {
+        lr.y += 20.0f;
+        lr.height = std::max(0.0f, lr.height - 20.0f);
+    }
     const auto filtered = Filtered();
     const float item_h = 32.0f;
     renderer.PushClip(lr);
@@ -228,7 +271,7 @@ void Command::Render(Rendering::Renderer& renderer,
             renderer.FillRect({lr.x + 4.0f, iy, lr.width - 8.0f, item_h},
                               tokens.accent, tokens.radius_small);
         }
-        const auto& item = items_[filtered[i]];
+        const auto& item = CurrentItems()[filtered[i]];
         const Theme::Color tc =
             hi ? tokens.accent_foreground : tokens.foreground;
         const Rendering::TextStyle ts{tc, tokens.font_small, 500};
@@ -245,6 +288,17 @@ void Command::Render(Rendering::Renderer& renderer,
             Layout::Rect hr{lr.x + lr.width - 110.0f, ity,
                             100.0f, ith + 1.0f};
             renderer.DrawText(item.hint, hr, hs);
+        }
+        if (!item.children.empty()) {
+            // Chevron at the right edge — the drill-down affordance.
+            const float cx = lr.x + lr.width - 18.0f;
+            const float cy = iy + item_h * 0.5f;
+            const Theme::Color cc_col = hi ? tokens.accent_foreground
+                                           : tokens.muted;
+            renderer.DrawLine({cx - 2.5f, cy - 4.5f}, {cx + 2.5f, cy},
+                              cc_col, 1.6f);
+            renderer.DrawLine({cx + 2.5f, cy}, {cx - 2.5f, cy + 4.5f},
+                              cc_col, 1.6f);
         }
     }
     renderer.PopClip();
@@ -306,11 +360,26 @@ bool Command::HandleEvent(const Event& event) {
                     Execute(highlight_);
                     return true;
                 case KeyCode::Escape:
-                    Close();
+                    if (!pages_.empty()) {
+                        pages_.pop_back();
+                        query_.clear();
+                        highlight_ = 0;
+                        scroll_ = 0.0f;
+                        Invalidate();
+                    } else {
+                        Close();
+                    }
                     return true;
                 case KeyCode::Backspace:
                     if (!query_.empty()) {
                         query_.pop_back();
+                        highlight_ = 0;
+                        scroll_ = 0.0f;
+                        Invalidate();
+                    } else if (!pages_.empty()) {
+                        // Backspace on an empty input steps back out of
+                        // the page — the cmdk consensus.
+                        pages_.pop_back();
                         highlight_ = 0;
                         scroll_ = 0.0f;
                         Invalidate();

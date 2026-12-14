@@ -22,6 +22,11 @@ public:
         std::string hint;      // right-aligned shortcut/group hint
         std::function<void()> action;
         bool enabled = true;
+        // Non-empty children turn the item into a sub-menu: selecting
+        // it drills into a nested page rather than running an action
+        // (the cmdk pages pattern). Items ending in an ellipsis signal
+        // drill-down by convention.
+        std::vector<Item> children;
     };
 
     static std::shared_ptr<Command> Create(std::string placeholder = "Type a command…");
@@ -51,7 +56,14 @@ private:
     Layout::Rect InputRect(const Layout::Rect& panel) const;
     Layout::Rect ListRect(const Layout::Rect& panel) const;
 
+    struct Page {
+        const std::vector<Item>* items;
+        std::string label;
+    };
+    const std::vector<Item>& CurrentItems() const;
+
     std::vector<Item> items_;
+    std::vector<Page> pages_;  // drill-down stack; empty = root
     std::string query_;
     std::string placeholder_;
     bool open_ = false;
