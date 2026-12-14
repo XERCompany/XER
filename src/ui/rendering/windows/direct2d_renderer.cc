@@ -136,24 +136,7 @@ void Direct2DRenderer::SetClearColor(Theme::Color color) {
     clear_color_ = color;
 }
 
-void Direct2DRenderer::SetDpi(UINT dpi) {
-    if (dpi == 0) {
-        throw std::invalid_argument("DPI must be greater than zero");
-    }
-    if (dpi_ == dpi) {
-        return;
-    }
-    if (frame_started_) {
-        throw std::logic_error("Cannot change renderer DPI during an active frame");
-    }
 
-    dpi_ = dpi;
-    if (dc_ != nullptr) {
-        dc_->SetDpi(static_cast<float>(dpi_), static_cast<float>(dpi_));
-    }
-    // Canvas bitmap and backbuffer target bake DPI into their properties.
-    ReleaseTargets();
-}
 
 void Direct2DRenderer::EnsureDevice() {
     if (d3d_device_ != nullptr && dc_ != nullptr) {
@@ -576,198 +559,22 @@ void Direct2DRenderer::EndFrame() {
     }
 }
 
-void Direct2DRenderer::PushClip(Layout::Rect rect) {
-    RequireFrame();
-    rect = NormalizeRect(rect);
-    dc_->PushAxisAlignedClip(
-        D2D1::RectF(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height),
-        D2D1_ANTIALIAS_MODE_ALIASED
-    );
-}
+
 
 void Direct2DRenderer::PopClip() {
     RequireFrame();
     dc_->PopAxisAlignedClip();
 }
 
-void Direct2DRenderer::FillRect(Layout::Rect rect, Theme::Color color, float radius) {
-    RequireFrame();
-    rect = NormalizeRect(rect);
-    if (rect.width <= 0.0f || rect.height <= 0.0f) {
-        return;
-    }
-    auto* brush = Brush();
-    brush->SetColor(ToColor(color));
 
-    const auto bounds = ToRect(rect);
-    const float safe_radius = std::clamp(radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
-    if (safe_radius == 0.0f) {
-        dc_->FillRectangle(bounds, brush);
-    } else {
-        const auto rounded = D2D1::RoundedRect(bounds, safe_radius, safe_radius);
-        dc_->FillRoundedRectangle(rounded, brush);
-    }
-    ++counters_.draw_calls;
-}
 
-void Direct2DRenderer::StrokeRect(
-    Layout::Rect rect,
-    Theme::Color color,
-    float width,
-    float radius
-) {
-    RequireFrame();
-    rect = NormalizeRect(rect);
-    if (rect.width <= 0.0f || rect.height <= 0.0f || !(width > 0.0f)) {
-        return;
-    }
-    auto* brush = Brush();
-    brush->SetColor(ToColor(color));
 
-    const auto bounds = ToRect(rect);
-    const float safe_radius = std::clamp(radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
-    if (safe_radius == 0.0f) {
-        dc_->DrawRectangle(bounds, brush, width);
-    } else {
-        const auto rounded = D2D1::RoundedRect(bounds, safe_radius, safe_radius);
-        dc_->DrawRoundedRectangle(rounded, brush, width);
-    }
-    ++counters_.draw_calls;
-}
 
-void Direct2DRenderer::DrawLine(
-    Layout::Point start,
-    Layout::Point end,
-    Theme::Color color,
-    float width
-) {
-    RequireFrame();
-    if (!(width > 0.0f)) {
-        return;
-    }
-    auto* brush = Brush();
-    brush->SetColor(ToColor(color));
-    dc_->DrawLine(
-        D2D1::Point2F(start.x, start.y),
-        D2D1::Point2F(end.x, end.y),
-        brush,
-        width
-    );
-    ++counters_.draw_calls;
-}
 
-void Direct2DRenderer::DrawText(std::string_view text, Layout::Rect rect, TextStyle style) {
-    RequireFrame();
-    rect = NormalizeRect(rect);
-    if (text.empty() || rect.width <= 0.0f || rect.height <= 0.0f) {
-        return;
-    }
-    if (text.size() > std::numeric_limits<UINT32>::max()) {
-        throw std::length_error("Text exceeds the supported DirectWrite length");
-    }
 
-    // Key built into a reused buffer — DrawText runs hundreds of times
-    // per frame, and the previous std::to_string key allocated ~6 small
-    // strings per call.
-    std::string& cache_key = key_scratch_;
-    cache_key.clear();
-    AppendStyleKey(cache_key, style);
-    cache_key.push_back('\x1f');
-    AppendNumber(cache_key, rect.width);
-    cache_key.push_back('\x1f');
-    AppendNumber(cache_key, rect.height);
-    cache_key.push_back('\x1f');
-    cache_key.append(text);
 
-    // Layout reuse across DrawTextLayout calls provokes an access
-    // violation inside d2d1.dll on this driver/OS build (verified
-    // 2026-11-21: cached path crashes at clip depth >=3, uncached
-    // does not). Keep the LRU machinery but gate it behind an
-    // explicit opt-in until the root cause is isolated under a
-    // debugger — XER_DT_CACHE=1 re-enables.
-    const bool text_cache_on = [] {
-        const char* v = std::getenv("XER_DT_CACHE");
-        return v != nullptr && v[0] == '1';
-    }();
-    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
-    auto* cached = text_cache_on
-        ? LruGet(text_layouts_, text_layout_lru_, cache_key)
-        : nullptr;
-    if (cached != nullptr) {
-        layout = *cached;
-    } else {
-        const auto wide_text = ToWideString(text);
-        const auto format = CreateTextFormat(style);
-        ThrowIfFailed(
-            write_factory_->CreateTextLayout(
-                wide_text.data(),
-                static_cast<UINT32>(wide_text.size()),
-                format.Get(),
-                std::max(rect.width, 0.0f),
-                std::max(rect.height, 0.0f),
-                layout.GetAddressOf()
-            ),
-            "IDWriteFactory::CreateTextLayout"
-        );
-        if (text_cache_on) {
-            LruPut(text_layouts_, text_layout_lru_, cache_key, layout, 256);
-        }
-    }
 
-    auto* brush = Brush();
-    brush->SetColor(ToColor(style.color));
-    // DRAW_TEXT_OPTIONS_CLIP is intentionally absent: with an active
-    // axis-aligned clip stack it sends D2D down a glyph-clip path that
-    // access-violates inside D2D1InvertMatrix on some driver builds.
-    // Widget clip rects already bound glyph overhang where it matters.
-    dc_->DrawTextLayout(
-        D2D1::Point2F(rect.x, rect.y),
-        layout.Get(),
-        brush,
-        D2D1_DRAW_TEXT_OPTIONS_NONE
-    );
-    ++counters_.text_calls;
-}
 
-Layout::Size Direct2DRenderer::MeasureText(std::string_view text, TextStyle style) const {
-    if (text.empty()) {
-        return {};
-    }
-    if (text.size() > std::numeric_limits<UINT32>::max()) {
-        throw std::length_error("Text exceeds the supported DirectWrite length");
-    }
-
-    std::string& cache_key = key_scratch_;
-    cache_key.clear();
-    AppendStyleKey(cache_key, style);
-    cache_key.push_back('\x1f');
-    cache_key.append(text);
-    if (auto* cached = LruGet(measure_cache_, measure_lru_, cache_key);
-        cached != nullptr) {
-        return *cached;
-    }
-
-    const auto wide_text = ToWideString(text);
-    const auto format = CreateTextFormat(style);
-    Microsoft::WRL::ComPtr<IDWriteTextLayout> layout;
-    ThrowIfFailed(
-        write_factory_->CreateTextLayout(
-            wide_text.data(),
-            static_cast<UINT32>(wide_text.size()),
-            format.Get(),
-            1'000'000.0f,
-            1'000'000.0f,
-            layout.GetAddressOf()
-        ),
-        "IDWriteFactory::CreateTextLayout"
-    );
-
-    DWRITE_TEXT_METRICS metrics{};
-    ThrowIfFailed(layout->GetMetrics(&metrics), "IDWriteTextLayout::GetMetrics");
-    const Layout::Size size(metrics.widthIncludingTrailingWhitespace, metrics.height);
-    LruPut(measure_cache_, measure_lru_, cache_key, size, 1024);
-    return size;
-}
 
 void Direct2DRenderer::RequireFrame() const {
     if (!frame_started_ || dc_ == nullptr) {
@@ -775,51 +582,9 @@ void Direct2DRenderer::RequireFrame() const {
     }
 }
 
-ID2D1SolidColorBrush* Direct2DRenderer::Brush() {
-    if (brush_ == nullptr) {
-        ThrowIfFailed(
-            dc_->CreateSolidColorBrush(
-                D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f),
-                brush_.GetAddressOf()
-            ),
-            "ID2D1DeviceContext::CreateSolidColorBrush"
-        );
-    }
-    return brush_.Get();
-}
 
-Microsoft::WRL::ComPtr<IDWriteTextFormat> Direct2DRenderer::CreateTextFormat(
-    TextStyle style
-) const {
-    if (!(style.size > 0.0f)) {
-        throw std::invalid_argument("Text size must be greater than zero");
-    }
 
-    const std::string cache_key = FormatKey(style);
-    if (const auto cached = text_formats_.find(cache_key);
-        cached != text_formats_.end()) {
-        return cached->second;
-    }
 
-    // Consolas ships with every Windows since Vista — the guaranteed
-    // monospace face (Cascadia is not installed by default).
-    Microsoft::WRL::ComPtr<IDWriteTextFormat> format;
-    ThrowIfFailed(
-        write_factory_->CreateTextFormat(
-            style.monospace ? L"Consolas" : L"Segoe UI",
-            nullptr,
-            static_cast<DWRITE_FONT_WEIGHT>(std::clamp(style.weight, 1, 999)),
-            DWRITE_FONT_STYLE_NORMAL,
-            DWRITE_FONT_STRETCH_NORMAL,
-            style.size,
-            L"en-us",
-            format.GetAddressOf()
-        ),
-        "IDWriteFactory::CreateTextFormat"
-    );
-    text_formats_.emplace(cache_key, format);
-    return format;
-}
 
 D2D1_COLOR_F Direct2DRenderer::ToColor(Theme::Color color) const {
     return D2D1::ColorF(
@@ -830,209 +595,13 @@ D2D1_COLOR_F Direct2DRenderer::ToColor(Theme::Color color) const {
     );
 }
 
-void Direct2DRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
-    RequireFrame();
-    if (!(radius > 0.0f) || rect.width <= 0.0f || rect.height <= 0.0f) {
-        return;
-    }
 
-    // Pure Direct2D elevation/scrim (no GDI GetDC(nullptr) screen capture,
-    // which reads the desktop behind DWM-extended Direct2D surfaces).
-    RECT client{};
-    float client_dip_w = 0.0f;
-    float client_dip_h = 0.0f;
-    if (hwnd_ != nullptr && GetClientRect(hwnd_, &client)) {
-        const float px_to_dip = 96.0f / static_cast<float>(dpi_);
-        client_dip_w = static_cast<float>(client.right) * px_to_dip;
-        client_dip_h = static_cast<float>(client.bottom) * px_to_dip;
-    }
 
-    auto* brush = Brush();
-    if (client_dip_w > 0.0f && client_dip_h > 0.0f &&
-        rect.width >= client_dip_w * 0.85f &&
-        rect.height >= client_dip_h * 0.85f) {
-        // Full-window modal backdrop (Dialog).
-        brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.48f));
-        dc_->FillRectangle(ToRect(rect), brush);
-        ++counters_.draw_calls;
-        return;
-    }
 
-    // Floating popover (ContextMenu / SelectOverlay): multi-step soft drop
-    // shadow inside the caller's inflated halo rect.
-    constexpr float kAlphas[4] = {0.035f, 0.055f, 0.08f, 0.11f};
-    for (int i = 0; i < 4; ++i) {
-        const float inset = static_cast<float>(i) * 2.0f;
-        const float y_off = static_cast<float>(4 - i) * 1.0f;
-        const float w = rect.width - 2.0f * inset;
-        const float h = rect.height - 2.0f * inset;
-        if (w <= 2.0f || h <= 2.0f) {
-            break;
-        }
-        const D2D1_RECT_F r = D2D1::RectF(
-            rect.x + inset,
-            rect.y + inset + y_off,
-            rect.x + inset + w,
-            rect.y + inset + h + y_off);
-        const float corner = std::min(12.0f - inset * 0.5f, std::min(w, h) * 0.5f);
-        brush->SetColor(D2D1::ColorF(0.0f, 0.0f, 0.0f, kAlphas[i]));
-        dc_->FillRoundedRectangle(
-            D2D1::RoundedRect(r, corner, corner), brush);
-    }
-    ++counters_.draw_calls;
-}
 
-Microsoft::WRL::ComPtr<ID2D1Bitmap> Direct2DRenderer::LoadImageBitmap(
-    const std::string& path) {
-    Microsoft::WRL::ComPtr<ID2D1Bitmap> bitmap;
-    // WIC needs COM; the app may already be initialized (S_FALSE is fine).
-    const HRESULT co_hr =
-        CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-    (void)co_hr;
 
-    Microsoft::WRL::ComPtr<IWICImagingFactory> wic;
-    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
-                                CLSCTX_INPROC_SERVER,
-                                IID_PPV_ARGS(&wic)))) {
-        return bitmap;
-    }
-    const std::wstring wide_path = ToWideString(path);
-    Microsoft::WRL::ComPtr<IWICBitmapDecoder> decoder;
-    if (FAILED(wic->CreateDecoderFromFilename(
-            wide_path.c_str(), nullptr, GENERIC_READ,
-            WICDecodeMetadataCacheOnDemand, &decoder))) {
-        return bitmap;
-    }
-    Microsoft::WRL::ComPtr<IWICBitmapFrameDecode> frame;
-    if (FAILED(decoder->GetFrame(0, &frame))) {
-        return bitmap;
-    }
-    Microsoft::WRL::ComPtr<IWICBitmapSource> source = frame;
-    WICPixelFormatGUID pixel_format{};
-    if (SUCCEEDED(frame->GetPixelFormat(&pixel_format)) &&
-        pixel_format != GUID_WICPixelFormat32bppPBGRA) {
-        Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
-        if (SUCCEEDED(wic->CreateFormatConverter(&converter)) &&
-            SUCCEEDED(converter->Initialize(
-                frame.Get(), GUID_WICPixelFormat32bppPBGRA,
-                WICBitmapDitherTypeNone, nullptr, 0.0,
-                WICBitmapPaletteTypeCustom))) {
-            source = converter;
-        }
-    }
-    dc_->CreateBitmapFromWicBitmap(
-        source.Get(), nullptr, bitmap.GetAddressOf());
-    return bitmap;
-}
 
-bool Direct2DRenderer::DrawImage(std::string_view path, Layout::Rect rect,
-                                 float opacity, float corner_radius) {
-    RequireFrame();
-    rect = NormalizeRect(rect);
-    if (path.empty() || rect.width <= 0.0f || rect.height <= 0.0f ||
-        !(opacity > 0.0f)) {
-        return false;
-    }
 
-    const std::string key(path);
-    auto it = image_cache_.find(key);
-    if (it == image_cache_.end()) {
-        auto bitmap = LoadImageBitmap(key);
-        if (image_cache_.size() >= 64) {
-            image_cache_.clear();
-        }
-        it = image_cache_.emplace(key, std::move(bitmap)).first;
-    }
-    const auto& bitmap = it->second;
-    if (!bitmap) {
-        return false;
-    }
-
-    const auto bounds = ToRect(rect);
-    const D2D1_RECT_F src = D2D1::RectF(
-        0.0f, 0.0f,
-        static_cast<float>(bitmap->GetPixelSize().width),
-        static_cast<float>(bitmap->GetPixelSize().height));
-    const float radius = std::clamp(
-        corner_radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
-    if (radius <= 0.0f) {
-        dc_->DrawBitmap(
-            bitmap.Get(), &bounds,
-            std::clamp(opacity, 0.0f, 1.0f),
-            D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &src);
-        ++counters_.image_calls;
-        return true;
-    }
-
-    // Rounded clip via a geometric-mask layer (works for circles too:
-    // radius == half the side yields an ellipse).
-    Microsoft::WRL::ComPtr<ID2D1RoundedRectangleGeometry> mask;
-    const auto rounded = D2D1::RoundedRect(bounds, radius, radius);
-    if (FAILED(d2d_factory_->CreateRoundedRectangleGeometry(
-            rounded, mask.GetAddressOf()))) {
-        return false;
-    }
-    const D2D1_LAYER_PARAMETERS params = D2D1::LayerParameters(
-        D2D1::InfiniteRect(), mask.Get(),
-        D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-        D2D1::IdentityMatrix(), 1.0f, nullptr,
-        D2D1_LAYER_OPTIONS_NONE);
-    dc_->PushLayer(params, nullptr);
-    dc_->DrawBitmap(
-        bitmap.Get(), &bounds, std::clamp(opacity, 0.0f, 1.0f),
-        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &src);
-    dc_->PopLayer();
-    ++counters_.image_calls;
-    return true;
-}
-
-bool Direct2DRenderer::DrawFrameBgra(const void* bgra, int width, int height,
-                                     Layout::Rect dst_rect, float opacity) {
-    RequireFrame();
-    dst_rect = NormalizeRect(dst_rect);
-    if (bgra == nullptr || width <= 0 || height <= 0 ||
-        dst_rect.width <= 0.0f || dst_rect.height <= 0.0f ||
-        !(opacity > 0.0f)) {
-        return false;
-    }
-
-    // Staging bitmap on the D2D device — recreated only when the frame
-    // dimensions change; pixel data is uploaded per frame.
-    if (frame_bitmap_ == nullptr ||
-        frame_bitmap_size_.width != static_cast<UINT32>(width) ||
-        frame_bitmap_size_.height != static_cast<UINT32>(height)) {
-        frame_bitmap_.Reset();
-        const HRESULT hr = dc_->CreateBitmap(
-            D2D1::SizeU(static_cast<UINT32>(width),
-                        static_cast<UINT32>(height)),
-            nullptr, 0,
-            D2D1::BitmapProperties(
-                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM,
-                                  D2D1_ALPHA_MODE_PREMULTIPLIED),
-                static_cast<float>(dpi_), static_cast<float>(dpi_)),
-            frame_bitmap_.GetAddressOf());
-        if (FAILED(hr)) {
-            return false;
-        }
-        frame_bitmap_size_ = D2D1::SizeU(static_cast<UINT32>(width),
-                                         static_cast<UINT32>(height));
-    }
-    if (FAILED(frame_bitmap_->CopyFromMemory(
-            nullptr, bgra, static_cast<UINT32>(width) * 4u))) {
-        return false;
-    }
-
-    const D2D1_RECT_F dst = ToRect(dst_rect);
-    const D2D1_RECT_F src = D2D1::RectF(0.0f, 0.0f,
-                                       static_cast<float>(width),
-                                       static_cast<float>(height));
-    dc_->DrawBitmap(
-        frame_bitmap_.Get(), &dst,
-        std::clamp(opacity, 0.0f, 1.0f),
-        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &src);
-    ++counters_.image_calls;
-    return true;
-}
 
 void Direct2DRenderer::PushLayer(float opacity,
                                  std::uint32_t blend_mode, float blur) {
@@ -1245,5 +814,9 @@ bool Direct2DRenderer::DrawPerfHud(Layout::Rect* box_out) {
         brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
     return true;
 }
+
+#define D2D_CLASS Direct2DRenderer
+#include "ui/rendering/windows/direct2d_primitives.inc"
+#undef D2D_CLASS
 
 } // namespace XER::UI::Rendering::Windows
