@@ -20,7 +20,9 @@ inline float F16ToF32(uint16_t h) {
         if (mant == 0) {
             bits = sign;
         } else {
-            int e = -1;
+            // Normalize: shift mantissa so bit 10 is the implicit leading one.
+            // mant = 1.f * 2^p  =>  value = 1.f * 2^(p-24)  =>  fexp = 127 + p - 24.
+            int e = 0;
             uint32_t m = mant;
             while (!(m & 0x400)) { m <<= 1; --e; }
             m &= 0x3FF;
@@ -94,6 +96,118 @@ float DotF32(const uint8_t* w, const float* x, int n) {
         sum += x[i] * v;
     }
     return sum;
+}
+
+// --- K-quant row dequantization (256-element super-blocks) ---------------
+// Layouts verified against the reference implementations in the gguf
+// python package (ggml-org) — scalar translation of the vectorized paths.
+
+// Q4_K block: fp16 d, fp16 dmin, 12 packed scale bytes, 128 quant bytes.
+inline void DequantRowQ4K(const uint8_t* w, float* out, int n) {
+    const int nb = n / 256;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const float dm = F16ToF32(ReadU16(w + 2));
+        const uint8_t* scales = w + 4;
+        const uint8_t* qs = w + 16;
+        // Scale unpack — 6-bit values, high bits in bytes 8..11.
+        uint8_t sc[8], mn[8];
+        for (int j = 0; j < 4; ++j) {
+            sc[j] = scales[j] & 0x3F;
+            mn[j] = scales[j + 4] & 0x3F;
+        }
+        for (int j = 4; j < 8; ++j) {
+            sc[j] = (scales[j + 4] & 0x0F) | ((scales[j - 4] >> 2) & 0x30);
+            mn[j] = (scales[j + 4] >> 4) | ((scales[j] >> 2) & 0x30);
+        }
+        for (int j = 0; j < 8; ++j) {
+            const float sd = d * sc[j];
+            const float sm = dm * mn[j];
+            const int shift = (j & 1) * 4;
+            const uint8_t* qrow = qs + (j >> 1) * 32;
+            float* out_row = out + b * 256 + j * 32;
+            for (int l = 0; l < 32; ++l) {
+                out_row[l] = sd * ((qrow[l] >> shift) & 0x0F) - sm;
+            }
+        }
+        w += 144;
+    }
+}
+
+// Q6_K block: 128 ql bytes, 64 qh bytes, 16 int8 scales, fp16 d.
+inline void DequantRowQ6K(const uint8_t* w, float* out, int n) {
+    const int nb = n / 256;
+    for (int b = 0; b < nb; ++b) {
+        const uint8_t* ql = w;
+        const uint8_t* qh = w + 128;
+        const int8_t* sc = reinterpret_cast<const int8_t*>(w + 192);
+        const float d = F16ToF32(ReadU16(w + 208));
+        float* y = out + b * 256;
+        for (int half = 0; half < 2; ++half) {
+            for (int l = 0; l < 32; ++l) {
+                const int is = l / 16;
+                const int8_t q1 = static_cast<int8_t>((ql[l] & 0xF) | (((qh[l] >> 0) & 3) << 4)) - 32;
+                const int8_t q2 = static_cast<int8_t>((ql[l + 32] & 0xF) | (((qh[l] >> 2) & 3) << 4)) - 32;
+                const int8_t q3 = static_cast<int8_t>((ql[l] >> 4) | (((qh[l] >> 4) & 3) << 4)) - 32;
+                const int8_t q4 = static_cast<int8_t>((ql[l + 32] >> 4) | (((qh[l] >> 6) & 3) << 4)) - 32;
+                y[l] = d * sc[is + 0] * q1;
+                y[l + 32] = d * sc[is + 2] * q2;
+                y[l + 64] = d * sc[is + 4] * q3;
+                y[l + 96] = d * sc[is + 6] * q4;
+            }
+            ql += 64;
+            qh += 32;
+            sc += 8;
+            y += 128;
+        }
+        w += 210;
+    }
+}
+
+// Q5_K block: fp16 d, fp16 dmin, 12 scale bytes, 32 qh bytes, 128 qs bytes.
+inline void DequantRowQ5K(const uint8_t* w, float* out, int n) {
+    const int nb = n / 256;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const float dm = F16ToF32(ReadU16(w + 2));
+        const uint8_t* scales = w + 4;
+        const uint8_t* qh = w + 16;
+        const uint8_t* qs = w + 48;
+        uint8_t sc[8], mn[8];
+        for (int j = 0; j < 4; ++j) {
+            sc[j] = scales[j] & 0x3F;
+            mn[j] = scales[j + 4] & 0x3F;
+        }
+        for (int j = 4; j < 8; ++j) {
+            sc[j] = (scales[j + 4] & 0x0F) | ((scales[j - 4] >> 2) & 0x30);
+            mn[j] = (scales[j + 4] >> 4) | ((scales[j] >> 2) & 0x30);
+        }
+        for (int j = 0; j < 8; ++j) {
+            const float sd = d * sc[j];
+            const float sm = dm * mn[j];
+            const int shift = (j & 1) * 4;
+            const uint8_t* qrow = qs + (j >> 1) * 32;
+            float* out_row = out + b * 256 + j * 32;
+            for (int l = 0; l < 32; ++l) {
+                // High bit for element (j,l) is bit j of qh byte l.
+                const uint8_t hbit = (qh[l] >> j) & 1;
+                const uint8_t q = ((qrow[l] >> shift) & 0x0F) | (hbit << 4);
+                out_row[l] = sd * q - sm;
+            }
+        }
+        w += 176;
+    }
+}
+
+// Row dequant dispatch for types without a fused dot. Returns false when
+// the type has no dequant path here.
+bool DequantRowByType(uint32_t type, const uint8_t* w, float* out, int n) {
+    switch (type) {
+        case 12: DequantRowQ4K(w, out, n); return true;  // Q4_K
+        case 13: DequantRowQ5K(w, out, n); return true;  // Q5_K
+        case 14: DequantRowQ6K(w, out, n); return true;  // Q6_K
+        default: return false;
+    }
 }
 
 // Dispatch by ggml type. Returns false for unsupported quant types.
@@ -232,8 +346,20 @@ bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorI
     if (!traits.valid || in_features % traits.block_size != 0) return false;
     const size_t row_bytes = static_cast<size_t>(in_features / traits.block_size) * traits.type_size;
     out->resize(rows);
+    const bool fused = t.ggml_type == 0 || t.ggml_type == 1 || t.ggml_type == 2 || t.ggml_type == 8;
+    if (fused) {
+        for (int64_t j = 0; j < rows; ++j) {
+            if (!DotByType(t.ggml_type, data + j * row_bytes, x, in_features, &(*out)[j])) return false;
+        }
+        return true;
+    }
+    // K-quants: dequantize the row into scratch, then plain f32 dot.
+    std::vector<float> scratch(in_features);
     for (int64_t j = 0; j < rows; ++j) {
-        if (!DotByType(t.ggml_type, data + j * row_bytes, x, in_features, &(*out)[j])) return false;
+        if (!DequantRowByType(t.ggml_type, data + j * row_bytes, scratch.data(), in_features)) return false;
+        float acc = 0.0f;
+        for (int i = 0; i < in_features; ++i) acc += scratch[i] * x[i];
+        (*out)[j] = acc;
     }
     return true;
 }
