@@ -143,6 +143,10 @@ void WidgetTree::SetRoot(std::shared_ptr<Widget> root) {
 void WidgetTree::ShowOverlay(std::shared_ptr<Widget> overlay) {
     HideTooltip();
     ClearFocus(overlay_);
+    // APG dialog pattern: remember who had focus so it can be restored
+    // when the overlay closes — keyboard users must land back on the
+    // invoking element, not lose their place in the tab order.
+    focus_restore_ = FindFocused(root_);
     // Modal layer: drop stale hover state on the main tree so no widget
     // keeps a hover highlight while it is unreachable.
     UpdateHover(nullptr);
@@ -171,6 +175,15 @@ void WidgetTree::HideOverlay() {
     ClearFocus(overlay_);
     UpdateHover(nullptr);
     overlay_.reset();
+    // Focus returns to the invoker when it still exists and is visible;
+    // otherwise leave focus unset — forcing it onto an arbitrary widget
+    // is worse than letting the next Tab start the order fresh.
+    if (auto restore = focus_restore_.lock()) {
+        if (restore->IsEffectivelyVisible() && restore->IsEnabled()) {
+            SetFocusedWidget(restore, FocusReason::kProgrammatic);
+        }
+    }
+    focus_restore_.reset();
     RequestFullDamage();
 }
 

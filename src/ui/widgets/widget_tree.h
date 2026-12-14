@@ -214,6 +214,7 @@ private:
 
     std::shared_ptr<Widget> root_;
     std::shared_ptr<Widget> overlay_;
+    std::weak_ptr<Widget> focus_restore_;  // invoker to refocus on overlay close
     // Passive layer (tooltips): rendered above the root but never
     // hit-tested, so it can't steal input from the widget underneath.
     std::shared_ptr<Widget> passive_overlay_;
