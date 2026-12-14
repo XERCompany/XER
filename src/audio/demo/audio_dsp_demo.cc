@@ -280,15 +280,23 @@ bool RunSelectedProcessorDemo(
 		processor_label = "phase_vocoder";
 		processor_detail = absl::StrFormat("%0.3f", options.phase_vocoder_ratio);
 
-		XER::Audio::DSP::PhaseVocoder vocoder(kFFTSize, kHopSize);
-		if (!vocoder.Initialize(static_cast<float>(input_audio.sample_rate))) {
+		// One-shot identity-phase-locking vocoder: the whole signal in a
+		// single Process call, sized by OutputLengthFor.
+		XER::Audio::DSP::PhaseVocoder vocoder;
+		if (!vocoder.Initialize(static_cast<float>(input_audio.sample_rate), kFFTSize)) {
 			if (error_out != nullptr) {
 				*error_out = "failed to initialize phase vocoder";
 			}
 			return false;
 		}
-		vocoder.SetTimeStretchRatio(options.phase_vocoder_ratio);
-		processed_signal = ProcessSignal(&vocoder, input_audio.samples, kHopSize, latency_samples, &processing_error);
+		const float ratio = options.phase_vocoder_ratio;
+		processed_signal.resize(
+			vocoder.OutputLengthFor(input_audio.samples.size(), ratio), 0.0f);
+		if (!vocoder.Process(input_audio.samples.data(), input_audio.samples.size(),
+				ratio, processed_signal.data())) {
+			processing_error = "phase vocoder process failed";
+			processed_signal.clear();
+		}
 	}
 
 	if (processed_signal.empty()) {
@@ -390,14 +398,13 @@ bool RunSyntheticSmoke(
 		return false;
 	}
 
-	XER::Audio::DSP::PhaseVocoder vocoder(kFFTSize, kHopSize);
-	if (!vocoder.Initialize(static_cast<float>(kDefaultSampleRate))) {
+	XER::Audio::DSP::PhaseVocoder vocoder;
+	if (!vocoder.Initialize(static_cast<float>(kDefaultSampleRate), kFFTSize)) {
 		if (error_out != nullptr) {
 			*error_out = "failed to initialize phase vocoder";
 		}
 		return false;
 	}
-	vocoder.SetTimeStretchRatio(1.0f);
 
 	const size_t latency_samples = kFFTSize - kHopSize;
 	std::string processing_error;
@@ -409,7 +416,13 @@ bool RunSyntheticSmoke(
 		return false;
 	}
 
-	const std::vector<float> vocoder_output = ProcessSignal(&vocoder, input, kHopSize, latency_samples, &processing_error);
+	std::vector<float> vocoder_output(
+		vocoder.OutputLengthFor(input.size(), 1.0f), 0.0f);
+	if (!vocoder.Process(input.data(), input.size(), 1.0f, vocoder_output.data())) {
+		processing_error = "phase vocoder process failed";
+	}
+	// Pad to the streaming layout the metrics expect.
+	vocoder_output.resize(input.size() + latency_samples, 0.0f);
 	if (vocoder_output.empty()) {
 		if (error_out != nullptr) {
 			*error_out = processing_error;

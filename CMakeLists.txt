@@ -779,6 +779,29 @@ endif()
 set_target_properties(audioplayer PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
+# AudioPlayerGUI.exe — dark-themed audio player on the src/ui widget kit
+# (waveform / spectrum / VU / transport / playlist), audio through
+# Content::Audio::AudioPlayer.
+if(WIN32)
+add_executable(AudioPlayerGUI WIN32 tools/AudioPlayerGUI/main.cc)
+target_include_directories(AudioPlayerGUI PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/ui
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/audio
+)
+target_compile_features(AudioPlayerGUI PRIVATE cxx_std_23)
+target_link_libraries(AudioPlayerGUI PRIVATE
+    XER_UI_Core
+    XER_App
+    XER_Flux_Core
+    XER_Helper
+    winmm
+    comdlg32
+)
+set_target_properties(AudioPlayerGUI PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+endif()
+
 # preview.exe — Image viewer/editor (GUI on Windows) + info tool
 add_executable(preview tools/preview/main.cc)
 target_include_directories(preview PRIVATE
