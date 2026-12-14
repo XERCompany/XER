@@ -61,6 +61,7 @@
 #include "../widgets/command.h"
 #include "../widgets/context_menu.h"
 #include "../widgets/dialog.h"
+#include "../widgets/diff_viewer.h"
 #include "../widgets/direction.h"
 #include "../widgets/drawer.h"
 #include "../widgets/dropdown_menu.h"
@@ -435,6 +436,17 @@ std::unordered_map<std::string, BuildFn>& Registry() {
                 PropF(n, "ratio", 16.0f / 9.0f, ctx));
             return std::shared_ptr<Widgets::Widget>(a);
         });
+
+m["DiffViewer"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::DiffViewer::Create();
+    // XML encoding: old/new separated by "
+---
+" for compact demos.
+    if (HasProp(n, "old") || HasProp(n, "new")) {
+        w->SetTexts(PropS(n, "old", ctx), PropS(n, "new", ctx));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
         m["Direction"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto d = std::make_shared<Widgets::Direction>(
