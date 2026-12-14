@@ -31,6 +31,7 @@
 #include "../widgets/step_sequencer.h"
 #include "../widgets/stat_card.h"
 #include "../widgets/uptime_bar.h"
+#include "../widgets/inline_edit.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -675,6 +676,13 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["InlineEdit"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::InlineEdit::Create();
+    w->SetValue(PropS(n, "value", ctx));
+    if (HasProp(n, "placeholder")) w->SetPlaceholder(PropS(n, "placeholder", ctx));
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["UptimeBar"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::UptimeBar::Create();
