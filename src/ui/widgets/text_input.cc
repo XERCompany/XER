@@ -1,5 +1,7 @@
 #include "text_input.h"
 
+#include <chrono>
+
 #include <cmath>
 
 #include <algorithm>
@@ -466,9 +468,18 @@ void TextInput::InsertText(const std::string& text) {
     if (text.empty()) {
         return;
     }
-    if (!coalesce_typing_ || HasSelection()) {
+    // Undo coalescing is time-bounded: a pause longer than ~1s starts a
+    // new undo unit even mid-word. Unbounded merging means one Ctrl+Z
+    // after a long editing session erases minutes of typing — the
+    // coalescing literature (Lexical, cascade-editor) caps bursts at
+    // 500ms-1s for exactly this reason.
+    const auto now = std::chrono::steady_clock::now();
+    const bool burst_broken =
+        now - last_type_time_ > std::chrono::milliseconds(1000);
+    if (!coalesce_typing_ || HasSelection() || burst_broken) {
         PushUndo();
     }
+    last_type_time_ = now;
     DeleteSelection();
     value_.insert(caret_, text);
     caret_ += text.size();

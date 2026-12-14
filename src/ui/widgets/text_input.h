@@ -1,6 +1,7 @@
 #ifndef XER_UI_WIDGETS_TEXT_INPUT_H
 #define XER_UI_WIDGETS_TEXT_INPUT_H
 
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
@@ -90,6 +91,8 @@ private:
     std::vector<EditState> redo_stack_;
     // Consecutive typed characters merge into a single undo step.
     bool coalesce_typing_ = false;
+    // Time bound on the merge: a typing pause starts a new undo unit.
+    std::chrono::steady_clock::time_point last_type_time_{};
     // Horizontal scroll offset (px) applied to the text so the caret stays
     // inside the field when the value is wider than the box.
     float scroll_x_ = 0.0f;
