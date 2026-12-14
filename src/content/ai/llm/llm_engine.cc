@@ -199,10 +199,56 @@ inline void DequantRowQ5K(const uint8_t* w, float* out, int n) {
     }
 }
 
-// Row dequant dispatch for types without a fused dot. Returns false when
-// the type has no dequant path here.
+// Q5_0 block: fp16 scale, 4 high-bit bytes, 16 nibble bytes — 32 values.
+inline void DequantRowQ5_0(const uint8_t* w, float* out, int n) {
+    const int nb = n / 32;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        uint32_t qh;
+        std::memcpy(&qh, w + 2, 4);
+        const uint8_t* qs = w + 6;
+        for (int i = 0; i < 16; ++i) {
+            const int lo = (qs[i] & 0x0F) | (((qh >> i) & 1) << 4);
+            const int hi = (qs[i] >> 4) | (((qh >> (i + 16)) & 1) << 4);
+            out[b * 32 + i] = (lo - 16) * d;
+            out[b * 32 + 16 + i] = (hi - 16) * d;
+        }
+        w += 22;
+    }
+}
+
+// Q4_0 row dequant mirror of the fused kernel layout.
+inline void DequantRowQ4_0(const uint8_t* w, float* out, int n) {
+    const int nb = n / 32;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const uint8_t* qs = w + 2;
+        for (int i = 0; i < 16; ++i) {
+            out[b * 32 + i] = ((qs[i] & 0x0F) - 8) * d;
+            out[b * 32 + 16 + i] = ((qs[i] >> 4) - 8) * d;
+        }
+        w += 18;
+    }
+}
+
+// Q8_0 row dequant.
+inline void DequantRowQ8_0(const uint8_t* w, float* out, int n) {
+    const int nb = n / 32;
+    for (int b = 0; b < nb; ++b) {
+        const float d = F16ToF32(ReadU16(w));
+        const int8_t* qs = reinterpret_cast<const int8_t*>(w + 2);
+        for (int i = 0; i < 32; ++i) out[b * 32 + i] = qs[i] * d;
+        w += 34;
+    }
+}
+
+// Row dequant dispatch. Covers the quant types real models mix; returns
+// false when the type has no dequant path here.
 bool DequantRowByType(uint32_t type, const uint8_t* w, float* out, int n) {
     switch (type) {
+        case 2: DequantRowQ4_0(w, out, n); return true;  // Q4_0
+        case 6: DequantRowQ5_0(w, out, n); return true;  // Q5_0
+        case 8: DequantRowQ8_0(w, out, n); return true;  // Q8_0
         case 12: DequantRowQ4K(w, out, n); return true;  // Q4_K
         case 13: DequantRowQ5K(w, out, n); return true;  // Q5_K
         case 14: DequantRowQ6K(w, out, n); return true;  // Q6_K
@@ -380,6 +426,7 @@ bool MatmulRows(std::vector<float>* out, const GgufFile& gguf, const GgufTensorI
     const size_t row_bytes = static_cast<size_t>(in_features / traits.block_size) * traits.type_size;
     out->resize(rows);
     const bool fused = t.ggml_type == 0 || t.ggml_type == 1 || t.ggml_type == 2 || t.ggml_type == 8;
+    // Q5_0/K-quants take the dequantize-then-dot path below.
     if (fused) {
         for (int64_t j = 0; j < rows; ++j) {
             if (!DotByType(t.ggml_type, data + j * row_bytes, x, in_features, &(*out)[j])) return false;
@@ -440,6 +487,9 @@ std::string LlmEngine::Generate(const std::string& prompt, const LlmGenerateOpti
                 std::memcpy(x.data(), row, n_embd_ * 4);
             } else if (embd_t->ggml_type == 1) {
                 for (int i = 0; i < n_embd_; ++i) x[i] = F16ToF32(ReadU16(row + i * 2));
+            } else if (embd_t->ggml_type != 2 && embd_t->ggml_type != 8) {
+                // Quantized embedding row in any dequant-supported type.
+                if (!DequantRowByType(embd_t->ggml_type, row, x.data(), n_embd_)) return false;
             } else {
                 // Quantized embedding: dot with one-hot = readout per element is
                 // block-coupled; dequantize the whole row blockwise.
@@ -491,17 +541,21 @@ std::string LlmEngine::Generate(const std::string& prompt, const LlmGenerateOpti
             add_bias(&k, impl_->attn_k_bias[l]);
             add_bias(&v, impl_->attn_v_bias[l]);
 
-            // RoPE on q and k per head.
+            // RoPE on q and k per head — half-split pairing (ggml "normal"
+            // mode): dim j pairs with j + head_dim/2. Verified against real
+            // qwen2 inference: adjacent pairing yields degenerate logits,
+            // half-split reproduces the correct continuation.
             auto rope = [&](float* vec, int heads) {
+                const int half = head_dim / 2;
                 for (int h = 0; h < heads; ++h) {
                     float* base = vec + static_cast<size_t>(h) * head_dim;
-                    for (int i = 0; i < head_dim; i += 2) {
-                        const float freq = 1.0f / std::pow(rope_freq_base_, static_cast<float>(i) / head_dim);
+                    for (int j = 0; j < half; ++j) {
+                        const float freq = 1.0f / std::pow(rope_freq_base_, static_cast<float>(2 * j) / head_dim);
                         const float ang = pos * freq;
                         const float c = std::cos(ang), s = std::sin(ang);
-                        const float v0 = base[i], v1 = base[i + 1];
-                        base[i] = v0 * c - v1 * s;
-                        base[i + 1] = v0 * s + v1 * c;
+                        const float v0 = base[j], v1 = base[j + half];
+                        base[j] = v0 * c - v1 * s;
+                        base[j + half] = v0 * s + v1 * c;
                     }
                 }
             };

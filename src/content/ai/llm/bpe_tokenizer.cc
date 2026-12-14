@@ -71,6 +71,10 @@ bool BpeTokenizer::Load(const GgufFile& gguf, std::string* error_out) {
     }
     bos_token_ = static_cast<int32_t>(gguf.GetInt("tokenizer.ggml.bos_token_id", 1));
     eos_token_ = static_cast<int32_t>(gguf.GetInt("tokenizer.ggml.eos_token_id", 2));
+    // Byte-level BPE families (gpt2-style: qwen2, gpt, codex) store pieces
+    // with the byte-to-unicode mapping; decode must invert it.
+    const std::string model = gguf.GetString("tokenizer.ggml.model");
+    byte_level_ = model == "gpt2";
     loaded_ = true;
     return true;
 }
@@ -84,13 +88,33 @@ std::vector<int32_t> BpeTokenizer::Encode(const std::string& text, bool add_bos)
         id_of.emplace(tokens_[i], static_cast<int32_t>(i));
     }
 
+    // Byte-level BPE: map raw input bytes through the GPT-2 byte-to-unicode
+    // table first, so seeding matches how pieces are stored in the vocab.
+    std::string work;
+    if (byte_level_) {
+        for (uint8_t b : text) {
+            const bool printable = (b >= 33 && b <= 126) || (b >= 161 && b <= 172) || b >= 174;
+            if (printable) {
+                work += static_cast<char>(b);
+            } else {
+                int n;
+                if (b <= 32) n = b;
+                else if (b >= 127 && b <= 160) n = 33 + (b - 127);
+                else n = 67;  // 173
+                work += Utf8Encode(256 + n);
+            }
+        }
+    } else {
+        work = text;
+    }
+
     // Seed: split into UTF-8 codepoints, each mapped to its single-char
     // token or the byte-fallback sequence (llama vocabs carry <0xXX>).
     struct Piece { std::string text; int32_t id; };
     std::vector<Piece> pieces;
     size_t pos = 0;
-    while (pos < text.size()) {
-        const uint32_t cp = Utf8Next(text, pos);
+    while (pos < work.size()) {
+        const uint32_t cp = Utf8Next(work, pos);
         const std::string ch = Utf8Encode(cp);
         auto it = id_of.find(ch);
         if (it != id_of.end()) {
@@ -152,6 +176,38 @@ std::string BpeTokenizer::Decode(const std::vector<int32_t>& tokens) const {
         } else {
             out += piece;
         }
+    }
+    if (byte_level_) {
+        // Invert the GPT-2 byte-to-unicode table: codepoints U+0100..U+0143
+        // encode the bytes that are not printable ASCII-ish.
+        std::string bytes_out;
+        size_t j = 0;
+        while (j < out.size()) {
+            uint32_t cp = 0;
+            int len = 0;
+            // minimal utf8 decode for the 2-byte range covering U+0100..U+0143
+            const uint8_t c0 = static_cast<uint8_t>(out[j]);
+            if (c0 < 0x80) { cp = c0; len = 1; }
+            else if ((c0 & 0xE0) == 0xC0 && j + 1 < out.size()) {
+                cp = ((c0 & 0x1F) << 6) | (static_cast<uint8_t>(out[j + 1]) & 0x3F);
+                len = 2;
+            } else if ((c0 & 0xF0) == 0xE0 && j + 2 < out.size()) {
+                cp = ((c0 & 0x0F) << 12) | ((static_cast<uint8_t>(out[j + 1]) & 0x3F) << 6) |
+                     (static_cast<uint8_t>(out[j + 2]) & 0x3F);
+                len = 3;
+            } else { cp = c0; len = 1; }
+            int byte_val = -1;
+            if (cp >= 256 && cp <= 288) byte_val = static_cast<int>(cp - 256);          // bytes 0..32
+            else if (cp >= 289 && cp <= 322) byte_val = 127 + static_cast<int>(cp - 289);  // bytes 127..160
+            else if (cp == 323) byte_val = 173;
+            if (byte_val >= 0) {
+                bytes_out += static_cast<char>(byte_val);
+            } else {
+                bytes_out.append(out, j, len);
+            }
+            j += len;
+        }
+        out = bytes_out;
     }
     // Sentencepiece convention: the leading space marker U+2581 becomes a space.
     std::string cleaned;

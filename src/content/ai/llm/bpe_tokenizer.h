@@ -29,6 +29,7 @@ public:
 
 private:
     bool loaded_ = false;
+    bool byte_level_ = false;  // gpt2-style byte-to-unicode pieces
     std::vector<std::string> tokens_;     // token id -> text
     std::vector<float> scores_;           // token id -> merge priority score
     std::vector<int32_t> token_types_;    // 1=normal 2=unknown 3=control 4=byte...
