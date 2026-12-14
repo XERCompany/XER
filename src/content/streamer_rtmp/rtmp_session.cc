@@ -116,8 +116,46 @@ bool RtmpSession::ConnectPublish(const RtmpUrl& url, std::string* error) {
             return false;
     }
 
-    connected_ = true;
-    return true;
+    // Publish confirmation: ingest servers reject bad stream keys /
+    // unauthorized publishes ONLY via onStatus on the publish stream —
+    // without reading it, failures would surface as silent media loss.
+    for (int guard = 0; guard < 8192; ++guard) {
+        std::vector<std::uint8_t> bytes;
+        if (!transport_->ReadExact(&bytes, 1, error)) return false;
+        const auto msgs = reader_.Feed(bytes.data(), bytes.size());
+        for (const auto& msg : msgs) {
+            if (!HandleControlMessage(msg, error)) return false;
+            if (msg.type !=
+                static_cast<std::uint8_t>(RtmpMessageType::kCommandAmf0))
+                continue;
+            std::size_t pos = 0;
+            Amf0Value name;
+            if (!DecodeAmf0(msg.payload, &pos, &name)) continue;
+            if (name.type != Amf0Value::Type::kString ||
+                name.string != "onStatus")
+                continue;
+            // onStatus, txn 0, null, info object with "code".
+            Amf0Value txn, nullv, info;
+            if (!DecodeAmf0(msg.payload, &pos, &txn)) continue;
+            if (!DecodeAmf0(msg.payload, &pos, &nullv)) continue;
+            if (!DecodeAmf0(msg.payload, &pos, &info)) continue;
+            const auto it = info.object.find("code");
+            if (it == info.object.end()) continue;
+            const std::string& code = it->second.string;
+            if (code == "NetStream.Publish.Start") {
+                connected_ = true;
+                return true;
+            }
+            if (code.find("Failed") != std::string::npos ||
+                code.find("Rejected") != std::string::npos ||
+                code.find("BadAuth") != std::string::npos) {
+                if (error) *error = "publish rejected: " + code;
+                return false;
+            }
+        }
+    }
+    if (error) *error = "no publish onStatus within read budget";
+    return false;
 }
 
 bool RtmpSession::SendCommand(const std::string& name, double transaction_id,
