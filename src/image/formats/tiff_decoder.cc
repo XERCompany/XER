@@ -2,17 +2,12 @@
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 #include "flux/core/logger.h"
 #include <cstring>
+#include "image/formats/format_probe_utils.h"
 
 namespace image {
 
 int TiffDecoder::PageCount(const std::string& path) {
-    if (!XER::Bridge::FFmpeg::IsAvailable()) return 0;
-    XER::Bridge::FFmpeg::MediaInfo info;
-    std::string err;
-    if (!XER::Bridge::FFmpeg::ProbeMedia(path, &info, &err)) return 0;
-    for (auto& s : info.streams)
-        if (s.media_type == "video") return s.frame_count > 0 ? static_cast<int>(s.frame_count) : 1;
-    return 1;
+    return ProbePageCount(path);
 }
 
 std::shared_ptr<ImageBuffer>
