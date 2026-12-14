@@ -941,6 +941,7 @@ void WidgetTree::UpdateHover(const std::shared_ptr<Widget>& target) {
     // Hover moved: restart the tooltip delay; dismiss a tooltip that was
     // anchored to a different widget.
     hover_time_ = 0.0;
+    dwell_position_ = last_pointer_position_;
     if (tooltip_shown_ && tooltip_target_.lock() != target) {
         HideTooltip();
     }
@@ -967,6 +968,8 @@ void WidgetTree::ShowTooltipFor(const std::shared_ptr<Widget>& target) {
     passive_overlay_ = std::move(tip);
     tooltip_target_ = target;
     tooltip_shown_ = true;
+    tooltip_warm_clock_ = 0.0;
+    dwell_position_ = last_pointer_position_;
 }
 
 void WidgetTree::Tick(double dt_seconds) {
@@ -1000,10 +1003,23 @@ void WidgetTree::Tick(double dt_seconds) {
         hover_time_ = 0.0;
         return;
     }
+    // Intent is a stopped cursor: significant drift restarts the dwell.
+    constexpr float kDriftResetPx = 5.0f;
+    const float dx = last_pointer_position_.x - dwell_position_.x;
+    const float dy = last_pointer_position_.y - dwell_position_.y;
+    if (dx * dx + dy * dy > kDriftResetPx * kDriftResetPx) {
+        hover_time_ = 0.0;
+        dwell_position_ = last_pointer_position_;
+    }
     hover_time_ += dt_seconds;
-    if (hover_time_ >= 0.6) {
+    // Warm-up/cool-down convention: once one tooltip was shown the user
+    // is exploring — sibling tooltips appear almost immediately within
+    // the warm window instead of demanding the full dwell again.
+    const double delay = tooltip_warm_clock_ < 2.0 ? 0.1 : 0.5;
+    if (hover_time_ >= delay) {
         ShowTooltipFor(target);
     }
+    tooltip_warm_clock_ += dt_seconds;
 }
 
 } // namespace XER::UI::Widgets

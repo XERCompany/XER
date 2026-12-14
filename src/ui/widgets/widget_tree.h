@@ -220,6 +220,8 @@ private:
     std::weak_ptr<Widget> tooltip_target_;
     double hover_time_ = 0.0;
     bool tooltip_shown_ = false;
+    double tooltip_warm_clock_ = 10.0;  // seconds since last tooltip shown
+    Layout::Point dwell_position_{};    // cursor anchor for stop-detection
     Layout::Rect last_bounds_;
     // Last tokens passed to Layout(bounds, tokens); reused when overlays
     // and tooltips are shown between relayouts.
