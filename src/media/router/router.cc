@@ -39,14 +39,14 @@ RouteId MediaRouter::CreateRoute(const MediaSource& source,
     const RouteId id = route->id() != kInvalidRouteId
                            ? route->id()
                            : next_route_id_++;
-    routes_.push_back({std::move(route), provider});
+    routes_.push_back({std::move(route), provider, id});
     return id;
 }
 
 MediaRoute* MediaRouter::FindRoute(RouteId id) {
     auto it = std::find_if(routes_.begin(), routes_.end(),
                            [id](const RouteRecord& r) {
-                               return r.route && r.route->id() == id;
+                               return r.route && r.id == id;
                            });
     return it == routes_.end() ? nullptr : it->route.get();
 }
@@ -54,7 +54,7 @@ MediaRoute* MediaRouter::FindRoute(RouteId id) {
 bool MediaRouter::TerminateRoute(RouteId route, std::string* error) {
     auto it = std::find_if(routes_.begin(), routes_.end(),
                            [route](const RouteRecord& r) {
-                               return r.route && r.route->id() == route;
+                               return r.route && r.id == route;
                            });
     if (it == routes_.end()) {
         if (error) *error = "unknown route";
@@ -62,6 +62,9 @@ bool MediaRouter::TerminateRoute(RouteId route, std::string* error) {
     }
     bool ok = it->provider->TerminateRoute(route, error);
     routes_.erase(it);
+    // Design doc: notify the client when a route terminates.
+    for (auto& cb : terminated_listeners_)
+        if (cb) cb(route);
     return ok;
 }
 
@@ -69,7 +72,7 @@ bool MediaRouter::SendMessage(RouteId route, const std::string& message,
                               std::string* error) {
     auto it = std::find_if(routes_.begin(), routes_.end(),
                            [route](const RouteRecord& r) {
-                               return r.route && r.route->id() == route;
+                               return r.route && r.id == route;
                            });
     if (it == routes_.end()) {
         if (error) *error = "unknown route";
@@ -92,8 +95,24 @@ MediaRouteProvider* MediaRouter::FindProvider(const std::string& name) {
 std::vector<RouteId> MediaRouter::ActiveRoutes() const {
     std::vector<RouteId> ids;
     for (auto& r : routes_)
-        if (r.route && r.route->active()) ids.push_back(r.route->id());
+        if (r.route && r.route->active()) ids.push_back(r.id);
     return ids;
+}
+
+void MediaRouter::AddRouteTerminatedListener(RouteCallback cb) {
+    terminated_listeners_.push_back(std::move(cb));
+}
+
+void MediaRouter::NotifyRouteTerminated(RouteId route) {
+    // Provider-initiated termination: drop the bookkeeping entry and
+    // notify clients (design doc).
+    const auto it = std::find_if(routes_.begin(), routes_.end(),
+                                 [route](const RouteRecord& r) {
+                                     return r.id == route;
+                                 });
+    if (it != routes_.end()) routes_.erase(it);
+    for (auto& cb : terminated_listeners_)
+        if (cb) cb(route);
 }
 
 bool MediaRouter::HasPendingRequest(const MediaSource& source) const {

@@ -48,10 +48,23 @@ public:
     std::vector<RouteId> ActiveRoutes() const;
     bool HasPendingRequest(const MediaSource& source) const;
 
+    // Design doc: "Terminate media routes, and notify the client and
+    // media route provider when that happens." Observers receive both
+    // user-initiated and provider-initiated terminations.
+    using RouteCallback = std::function<void(RouteId)>;
+    void AddRouteTerminatedListener(RouteCallback cb);
+    // Called by providers when a route dies on the sink side.
+    void NotifyRouteTerminated(RouteId route);
+
 private:
     struct RouteRecord {
         std::unique_ptr<MediaRoute> route;
         MediaRouteProvider* provider;
+        // Router-assigned id. Providers may hand back routes whose own
+        // id() is unset — bookkeeping must not depend on it (was: the
+        // router returned an id the route object did not report, making
+        // FindRoute/SendMessage on it unreachable).
+        RouteId id = kInvalidRouteId;
     };
     struct SinksListener {
         MediaSource source;
@@ -59,6 +72,8 @@ private:
     };
 
     void NotifySinksChanged(const MediaSource& source);
+
+    std::vector<RouteCallback> terminated_listeners_;
 
     std::vector<std::unique_ptr<MediaRouteProvider>> providers_;
     std::vector<RouteRecord> routes_;
