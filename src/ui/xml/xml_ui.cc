@@ -650,6 +650,13 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["CircularProgress"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::CircularProgress::Create();
+            if (HasProp(n, "value")) w->SetValue(PropF(n, "value", 0.0f, ctx));
+            if (HasProp(n, "max")) w->SetMax(PropF(n, "max", 1.0f, ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["NumberTicker"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::NumberTicker::Create();
             if (HasProp(n, "value")) w->SetValueImmediate(PropF(n, "value", 0.0f, ctx));
