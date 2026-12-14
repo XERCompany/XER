@@ -15,6 +15,7 @@ std::shared_ptr<Resizable> Resizable::Create(Direction dir) {
 
 Resizable::Resizable(Direction dir) : dir_(dir) {
     SetClipsChildren(true);
+    SetFocusable(true);
 }
 
 void Resizable::AddPanel(Panel panel) {
@@ -321,6 +322,41 @@ float Resizable::HandleHit(const Layout::Rect& bounds,
     return -1.0f;
 }
 
+void Resizable::ResizePanelsAt(int handle, float new_left_frac) {
+    // Shared redistribution for drag and keyboard: the handle separates
+    // the panel it follows from the next visible one; the pair trades
+    // fraction inside whatever the other panels leave, floored at each
+    // panel's configured minimum.
+    const int n = static_cast<int>(sizes_.size());
+    if (handle < 0 || handle >= static_cast<int>(handle_panels_.size())) return;
+    const int left = handle_panels_[handle];
+    int right = -1;
+    for (int j = left + 1; j < n; ++j) {
+        if (!collapsed_[static_cast<std::size_t>(j)]) {
+            right = j;
+            break;
+        }
+    }
+    if (right < 0) return;
+    const float span =
+        dir_ == Direction::Horizontal ? GetBounds().width : GetBounds().height;
+    const float usable =
+        std::max(1.0f, span - handle_size_ * static_cast<float>(n - 1));
+    const float others =
+        std::accumulate(sizes_.begin(), sizes_.end(), 0.0f) -
+        sizes_[left] - sizes_[right];
+    const float avail = 1.0f - others;
+    const float floor_l =
+        panels_[left].min_size > 0.0f ? panels_[left].min_size / usable : 0.05f;
+    const float floor_r =
+        panels_[right].min_size > 0.0f ? panels_[right].min_size / usable : 0.05f;
+    const float hi = std::max(floor_l, avail - floor_r);
+    const float nl = std::clamp(new_left_frac, floor_l, hi);
+    sizes_[left] = nl;
+    sizes_[right] = avail - nl;
+    RequestLayout();
+}
+
 bool Resizable::HandleEvent(const Event& event) {
     const auto& p = event.position;
     switch (event.type) {
@@ -408,6 +444,49 @@ bool Resizable::HandleEvent(const Event& event) {
                 return true;
             }
             return false;
+        case Event::Type::KeyDown: {
+            // WAI window-splitter keyboard model, adapted to the
+            // per-widget focus system: arrows move the active splitter
+            // by a step, Home/End drive it to its extremes, Enter
+            // collapses or restores the panel before it, and Tab-like
+            // cycling through multiple splitters is on Shift+arrows.
+            if (handle_panels_.empty()) return false;
+            const bool horizontal = dir_ == Direction::Horizontal;
+            const bool forward = horizontal ? event.key == KeyCode::ArrowRight
+                                            : event.key == KeyCode::ArrowDown;
+            const bool backward = horizontal ? event.key == KeyCode::ArrowLeft
+                                             : event.key == KeyCode::ArrowUp;
+            if (event.is_shift && (forward || backward)) {
+                const int count = static_cast<int>(handle_panels_.size());
+                active_handle_ = (active_handle_ + (forward ? 1 : count - 1)) % count;
+                Invalidate();
+                return true;
+            }
+            if (forward || backward) {
+                if (active_handle_ >= static_cast<int>(handle_panels_.size())) {
+                    active_handle_ = 0;
+                }
+                const int left = handle_panels_[active_handle_];
+                constexpr float kStep = 0.02f;  // 2% per press
+                ResizePanelsAt(active_handle_,
+                               sizes_[left] + (forward ? kStep : -kStep));
+                NotifyLayout();
+                return true;
+            }
+            if (event.key == KeyCode::Enter) {
+                // Collapse/restore the panel the active handle follows.
+                if (active_handle_ >= static_cast<int>(handle_panels_.size())) {
+                    active_handle_ = 0;
+                }
+                const int panel = handle_panels_[active_handle_];
+                if (panels_[panel].collapsible) {
+                    SetCollapsed(panel, !IsCollapsed(panel));
+                    NotifyLayout();
+                }
+                return true;
+            }
+            return false;
+        }
         default:
             return false;
     }

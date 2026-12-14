@@ -65,6 +65,9 @@ private:
     // handle index can't double as a panel index.
     std::vector<int> handle_panels_;
     int drag_handle_ = -1;
+    // Keyboard-active splitter for the WAI window-splitter key model.
+    int active_handle_ = 0;
+    void ResizePanelsAt(int handle, float new_left_frac);
     float drag_start_ = 0.0f;
     float drag_start_frac_ = 0.0f;
     std::function<void(const std::vector<float>&)> on_layout_;
