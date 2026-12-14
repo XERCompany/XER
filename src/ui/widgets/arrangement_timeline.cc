@@ -99,8 +99,15 @@ int ArrangementTimeline::ClipAt(Layout::Point point, int* edge) const {
         const Layout::Rect r{x0, y + 2.0f, x1 - x0, th - 4.0f};
         if (r.Contains(point)) {
             if (edge) {
-                if (point.x < x0 + kEdgeWidth) *edge = -1;
-                else if (point.x > x1 - kEdgeWidth) *edge = 1;
+                // Fade grips live in the top corners (Ardour's object-
+                // mode grips); the trim edges stay in the body band
+                // below them so the two never fight.
+                const bool top_strip = point.y < y + 2.0f + 10.0f;
+                if (point.x < x0 + kEdgeWidth) {
+                    *edge = top_strip ? -2 : -1;
+                } else if (point.x > x1 - kEdgeWidth) {
+                    *edge = top_strip ? 2 : 1;
+                }
             }
             return i;
         }
@@ -132,7 +139,13 @@ bool ArrangementTimeline::HandleEvent(const Event& event) {
         }
         Clip& c = clips_[drag_index_];
         const float beat = BeatAtX(event.position.x);
-        if (drag_edge_ == 0) {
+        if (drag_edge_ == -2) {
+            // Fade-in length: how far the grip has been pulled inward.
+            c.fade_in = std::clamp(beat - c.start, 0.0f, c.length);
+        } else if (drag_edge_ == 2) {
+            c.fade_out = std::clamp(c.start + c.length - beat, 0.0f,
+                                    c.length);
+        } else if (drag_edge_ == 0) {
             // Body drag: time only. Vertical lane changes are a
             // deliberate mode in real DAWs, not an accident of sloppy
             // horizontal dragging.
@@ -231,6 +244,23 @@ void ArrangementTimeline::Render(Rendering::Renderer& renderer,
         };
         Theme::Color fill = hsv(hue, 0.45f, 0.75f);
         renderer.FillRect(r, fill, 3.0f);
+
+        // Fade triangles: the slope line every DAW draws from the top
+        // corner down to where the fade completes. The darkened wedge
+        // reads as the silent part of the clip.
+        const float px_per_beat =
+            lanes.width / std::max(visible_beats_, 0.001f);
+        if (c.fade_in > 0.001f) {
+            const float fw = std::min(c.fade_in * px_per_beat, r.width);
+            renderer.DrawLine({r.x, r.y}, {r.x + fw, r.y + r.height * 0.55f},
+                              {0.05f, 0.05f, 0.08f, 0.85f}, 1.2f);
+        }
+        if (c.fade_out > 0.001f) {
+            const float fw = std::min(c.fade_out * px_per_beat, r.width);
+            renderer.DrawLine({r.x + r.width, r.y},
+                              {r.x + r.width - fw, r.y + r.height * 0.55f},
+                              {0.05f, 0.05f, 0.08f, 0.85f}, 1.2f);
+        }
         if (i == drag_index_) {
             renderer.StrokeRect(r, tokens.foreground, 1.5f, 3.0f);
         }

@@ -29,6 +29,11 @@ public:
         float length = 4.0f; // beats
         std::string label;
         float hue = 0.55f;   // 0..1 color identity for the clip family
+        // Fades in beats — every region carries a fade at each end
+        // (Ardour's model): they de-click the edges by default and
+        // become musical transitions as they grow.
+        float fade_in = 0.0f;
+        float fade_out = 0.0f;
     };
 
     static std::shared_ptr<ArrangementTimeline> Create();
@@ -63,7 +68,7 @@ private:
     float TrackHeight() const;
     float BeatAtX(float x) const;
     float XAtBeat(float beat) const;
-    int ClipAt(Layout::Point point, int* edge) const;  // edge: -1 left, 0 body, +1 right
+    int ClipAt(Layout::Point point, int* edge) const;  // edge: -1/+1 trim, 0 body, -2/+2 fade grips (top corners)
     void NotifyChanged();
 
     int track_count_ = 4;
