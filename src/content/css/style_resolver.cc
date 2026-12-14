@@ -87,6 +87,9 @@ ComputedStyle StyleResolver::ResolveStyle(
         style.ApplyInlineImportant(*state.inline_declarations());
     }
     if (state.parent_style()) style.InheritFrom(*state.parent_style());
+    // var(--x) substitution happens at computed-value time, after the
+    // custom properties themselves have cascaded+inherited.
+    style.ResolveVariables();
     // Design doc: rules that failed only on a dynamic pseudo flag the
     // element — later state changes recalc only flagged elements.
     const auto m = state.dynamic_pseudo_mask();

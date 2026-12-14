@@ -18,6 +18,9 @@ namespace XER::Content::CSS {
 // element's own style does not set them (design doc: "combined with
 // inline style and parent style to get computed-style").
 inline bool IsInheritedProperty(std::string_view property) {
+    // Custom properties are ALWAYS inherited — that is what makes
+    // var(--x) cascade down the tree.
+    if (property.starts_with("--")) return true;
     // Text/font/color family — the usual inherited set.
     return property == "color" || property.starts_with("font") ||
            property.starts_with("text") || property == "line-height" ||
@@ -59,6 +62,69 @@ public:
             if (!IsInheritedProperty(prop)) continue;
             if (values_.find(prop) == values_.end())
                 values_.emplace(prop, value);
+        }
+    }
+
+    // CSS custom properties: resolve var(--name[, fallback]) references
+    // in every non-custom value against the computed --* properties of
+    // this style. Runs after inheritance so inherited variables are
+    // visible. Cycles stop expanding after a bounded number of passes
+    // rather than looping forever.
+    void ResolveVariables() {
+        for (int pass = 0; pass < 8; ++pass) {
+            bool expanded_any = false;
+            for (auto& [prop, value] : values_) {
+                if (prop.starts_with("--")) continue;
+                std::string out;
+                bool expanded = false;
+                for (std::size_t i = 0; i < value.size();) {
+                    if (value.compare(i, 4, "var(") != 0) {
+                        out += value[i++];
+                        continue;
+                    }
+                    const std::size_t close = value.find(')', i + 4);
+                    if (close == std::string::npos) {
+                        out += value.substr(i);
+                        break;
+                    }
+                    std::string inner = value.substr(i + 4, close - i - 4);
+                    const std::size_t comma = inner.find(',');
+                    const std::string name =
+                        comma == std::string::npos
+                            ? inner : inner.substr(0, comma);
+                    std::string fallback =
+                        comma == std::string::npos
+                            ? std::string() : inner.substr(comma + 1);
+                    const auto trim = [](std::string s) {
+                        const auto b = s.find_first_not_of(" 	");
+                        const auto e = s.find_last_not_of(" 	");
+                        return b == std::string::npos
+                            ? std::string() : s.substr(b, e - b + 1);
+                    };
+                    const std::string key = trim(name);
+                    std::string replacement;
+                    bool resolved = false;
+                    if (const std::string* v = Get(key)) {
+                        replacement = *v;
+                        resolved = true;
+                    } else if (!fallback.empty()) {
+                        replacement = trim(fallback);
+                        resolved = true;
+                    }
+                    if (resolved) {
+                        out += replacement;
+                        expanded = true;
+                    } else {
+                        out += value.substr(i, close - i + 1);
+                    }
+                    i = close + 1;
+                }
+                if (expanded) {
+                    value = out;
+                    expanded_any = true;
+                }
+            }
+            if (!expanded_any) break;
         }
     }
 
