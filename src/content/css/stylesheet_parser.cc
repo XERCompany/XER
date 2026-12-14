@@ -57,8 +57,24 @@ StyleSheet ParseStyleSheet(const std::string& css_text,
             if (colon == std::string::npos) continue;
             auto prop = Trim(decl.substr(0, colon));
             auto val = Trim(decl.substr(colon + 1));
+            bool important = false;
+            // !important — case-insensitive trailing marker, per spec.
+            if (val.size() >= 10) {
+                const std::size_t bang = val.rfind('!');
+                if (bang != std::string::npos) {
+                    std::string suffix = Trim(val.substr(bang + 1));
+                    for (auto& c : suffix)
+                        c = static_cast<char>(
+                            std::tolower(static_cast<unsigned char>(c)));
+                    if (suffix == "important") {
+                        important = true;
+                        val = Trim(val.substr(0, bang));
+                    }
+                }
+            }
             if (!prop.empty() && !val.empty())
-                decls.push_back({std::move(prop), std::move(val)});
+                decls.push_back(
+                    {std::move(prop), std::move(val), important});
         }
         if (decls.empty()) continue;
 

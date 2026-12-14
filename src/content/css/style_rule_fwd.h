@@ -11,6 +11,9 @@ namespace XER::Content::CSS {
 struct StyleDeclaration {
     std::string property;
     std::string value;
+    // CSS cascade: !important declarations form a higher cascade tier —
+    // they beat every normal declaration regardless of specificity.
+    bool important = false;
 };
 
 }  // namespace XER::Content::CSS

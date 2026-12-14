@@ -25,9 +25,19 @@ void ApplyCascade(const std::vector<const RuleData*>& matched,
                       return a->specificity < b->specificity;
                   return a->position < b->position;
               });
+    // Two passes per the cascade spec: normal declarations first, then
+    // important ones — an important declaration beats every normal one
+    // no matter how specific the normal rule was.
+    for (int pass = 0; pass < 2; ++pass) {
+        const bool want_important = pass == 1;
+        for (const auto* d : sorted) {
+            for (const auto& decl : d->rule->declarations) {
+                if (decl.important != want_important) continue;
+                style->Set(decl.property, decl.value);
+            }
+        }
+    }
     for (const auto* d : sorted) {
-        for (const auto& decl : d->rule->declarations)
-            style->Set(decl.property, decl.value);
         // Design doc: mark AffectedBy* flags so pseudo-state changes
         // recalc only elements whose style actually depends on them.
         for (const auto& comp : d->rule->selector.compounds)
@@ -71,8 +81,11 @@ ComputedStyle StyleResolver::ResolveStyle(
     ApplyCascade(state.matched_rules(), &style);
     // Design doc: inline style wins over every rule; inherited props
     // fall back to the parent's computed value.
-    if (state.inline_declarations())
+    if (state.inline_declarations()) {
         style.ApplyInline(*state.inline_declarations());
+        // Topmost cascade tier: !important inline wins over everything.
+        style.ApplyInlineImportant(*state.inline_declarations());
+    }
     if (state.parent_style()) style.InheritFrom(*state.parent_style());
     // Design doc: rules that failed only on a dynamic pseudo flag the
     // element — later state changes recalc only flagged elements.

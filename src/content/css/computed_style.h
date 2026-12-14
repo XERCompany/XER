@@ -41,9 +41,15 @@ public:
     }
 
     // Design doc: inline declarations win over every matched rule —
-    // applied last in the cascade.
+    // applied last in the cascade. !important inline declarations form
+    // the topmost tier: ApplyInlineImportant runs after everything.
     void ApplyInline(const std::vector<StyleDeclaration>& decls) {
-        for (const auto& d : decls) Set(d.property, d.value);
+        for (const auto& d : decls)
+            if (!d.important) Set(d.property, d.value);
+    }
+    void ApplyInlineImportant(const std::vector<StyleDeclaration>& decls) {
+        for (const auto& d : decls)
+            if (d.important) Set(d.property, d.value);
     }
 
     // Design doc: inherited properties fall back to the parent's
