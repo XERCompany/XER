@@ -37,6 +37,7 @@
 #include "../widgets/synced_transcript.h"
 #include "../widgets/segmented_meter.h"
 #include "../widgets/password_strength.h"
+#include "../widgets/playback_speed.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -681,6 +682,12 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["PlaybackSpeed"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::PlaybackSpeed::Create();
+    if (HasProp(n, "rate")) w->SetRate(PropF(n, "rate", 1.0f, ctx));
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["PasswordStrength"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::PasswordStrength::Create();
