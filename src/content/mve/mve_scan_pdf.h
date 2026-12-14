@@ -18,6 +18,10 @@ struct ScanPdfOptions {
     // Optional contrast enhancement before export — scans read better
     // with stretched contrast when the source is a photo of paper.
     bool enhance_contrast = true;
+    // JPEG-compress page images (much smaller files for photos); falls
+    // back to lossless Flate when libjpeg is not linked.
+    bool jpeg = true;
+    int jpeg_quality = 85;
 };
 
 // Export one scanned page (RGBA) — returns false on malformed input.

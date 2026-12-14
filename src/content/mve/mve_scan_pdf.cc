@@ -55,6 +55,11 @@ bool ExportScanPdf(const std::vector<RgbaImage>& scans, const std::string& path,
     pdf_opts.page_height_pt = options.page_height_pt;
     pdf_opts.margin_pt = options.margin_pt;
     pdf_opts.title = options.title;
+    if (options.jpeg) {
+        pdf_opts.compression = XER::Content::Pdf::PdfImageCompression::kJpeg;
+        pdf_opts.jpeg_quality = options.jpeg_quality;
+    }
+    pdf_opts.stamp_page_numbers = true;
     XER::Content::Pdf::PdfWriter writer(pdf_opts);
     for (const RgbaImage& scan : scans) {
         if (!scan.Valid()) return false;

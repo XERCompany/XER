@@ -42,6 +42,14 @@ if(TARGET ZLIB::ZLIB)
     target_link_libraries(XER_ContentPdf PUBLIC ZLIB::ZLIB)
 endif()
 
+# JPEG page embedding in PdfWriter (DCTDecode streams). Optional: without
+# the port, kJpeg falls back to Flate compression at runtime.
+find_package(JPEG QUIET)
+if(TARGET JPEG::JPEG)
+    target_link_libraries(XER_ContentPdf PUBLIC JPEG::JPEG)
+    target_compile_definitions(XER_ContentPdf PRIVATE XER_PDF_HAS_JPEG=1)
+endif()
+
 target_compile_features(XER_ContentPdf PUBLIC cxx_std_23)
 
 if(MSVC)
