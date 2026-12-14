@@ -13,7 +13,6 @@ constexpr int kVisibleRows = 5;  // odd: one center, two either side
 // Exponential settle time constants (hairline-ui measurements): a
 // nudge settles fast, a fling coasts longer.
 constexpr float kSettleTau = 0.28f;
-constexpr float kKeyTau = 0.11f;
 // Rubber band: past-the-end drag stretches with diminishing returns.
 constexpr float kRubberLimit = 1.5f;
 } // namespace

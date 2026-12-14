@@ -12,7 +12,6 @@ constexpr float kPadX = 8.0f;
 constexpr float kPadY = 4.0f;
 constexpr float kTextHeight = 18.0f;
 constexpr float kHeight = kTextHeight + 2.0f * kPadY;
-constexpr float kPencilGap = 6.0f;
 constexpr float kFlashSeconds = 0.15f;
 constexpr float kBlinkPeriod = 0.53f;
 } // namespace

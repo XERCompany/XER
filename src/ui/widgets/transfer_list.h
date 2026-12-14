@@ -62,7 +62,6 @@ private:
     float scroll_[2] = {0.0f, 0.0f};
     int hovered_row_ = -1;
     int hovered_side_ = -1;
-    int pressed_button_ = -1;  // 0 → right, 1 → left, 2 all-right, 3 all-left
     std::chrono::steady_clock::time_point last_click_time_{};
     int last_click_side_ = -1;
     int last_click_row_ = -1;
