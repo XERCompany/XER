@@ -23,6 +23,8 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_biquad_processor.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_windowing_functions.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_pitch_shifter_granular.cc
+    ${XER_ROOT}/src/audio/dsp_algorithms/dsp_oversampler.cc
+    ${XER_ROOT}/src/audio/audio_core/audio_bit_depth_converter.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_compressor.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_limiter.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_gate.cc
