@@ -83,6 +83,7 @@
 #include "../widgets/select.h"
 #include "../widgets/separator.h"
 #include "../widgets/sheet.h"
+#include "../widgets/shortcut_recorder.h"
 #include "../widgets/sidebar.h"
 #include "../widgets/skeleton.h"
 #include "../widgets/sortable_list.h"
