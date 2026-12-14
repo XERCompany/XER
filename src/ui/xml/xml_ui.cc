@@ -650,6 +650,13 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["HoldToConfirm"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::HoldToConfirm::Create();
+            if (HasProp(n, "label")) w->SetLabel(PropS(n, "label", ctx));
+            if (HasProp(n, "duration")) w->SetHoldDuration(PropF(n, "duration", 1.2f, ctx));
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["MixerStrip"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::MixerStrip::Create();
             if (HasProp(n, "label")) w->SetLabel(PropS(n, "label", ctx));
