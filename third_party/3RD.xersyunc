@@ -169,7 +169,13 @@
             "package_name": "llvm-mingw",
             "platforms": ["windows"],
             "url": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-x86_64.zip",
-            "notes": "toolchain: clang+lld+libc++/ucrt — lands under third_party/llvm-mingw"
+            "notes": "toolchain: clang+lld+libc++/ucrt — stays the compile toolchain: every prebuilt dep (ffmpeg-builds, ORT, fftw3) is mingw-ABI (libc++/ucrt/.dll.a); the MSVC-target clang below cannot link them"
+        },
+        {
+            "package_name": "llvm-project",
+            "platforms": ["windows"],
+            "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-21.1.0/clang+llvm-21.1.0-x86_64-pc-windows-msvc.tar.xz",
+            "notes": "full official LLVM+Clang binary: bin/include/lib with the Clang C++ API (clang/AST, clang/Tooling, clang-c, libclang, clang-cpp, LLVM IR libs) — for C++ tooling/analysis, NOT the compile toolchain (MSVC-target ABI)"
         },
         {
             "package_name": "pkg-config-lite",
