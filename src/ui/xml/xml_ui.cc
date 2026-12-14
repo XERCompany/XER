@@ -32,6 +32,7 @@
 #include "../widgets/stat_card.h"
 #include "../widgets/uptime_bar.h"
 #include "../widgets/inline_edit.h"
+#include "../widgets/transfer_list.h"
 #include "../widgets/transport_bar.h"
 #include "../widgets/tuner_display.h"
 #include "../widgets/value_display.h"
@@ -676,6 +677,26 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             if (HasProp(n, "text")) w->SetCopyText(PropS(n, "text", ctx));
             return std::shared_ptr<Widgets::Widget>(w);
         });
+
+m["TransferList"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+    auto w = Widgets::TransferList::Create();
+    auto split = [](const std::string& s) {
+        std::vector<std::string> out;
+        std::string cur;
+        for (char c : s) {
+            if (c == '|') { if (!cur.empty()) out.push_back(cur); cur.clear(); }
+            else cur += c;
+        }
+        if (!cur.empty()) out.push_back(cur);
+        return out;
+    };
+    if (HasProp(n, "available")) w->SetAvailable(split(PropS(n, "available", ctx)));
+    if (HasProp(n, "chosen")) w->SetChosen(split(PropS(n, "chosen", ctx)));
+    if (HasProp(n, "titleleft") || HasProp(n, "titleright")) {
+        w->SetTitles(PropS(n, "titleleft", ctx), PropS(n, "titleright", ctx));
+    }
+    return std::shared_ptr<Widgets::Widget>(w);
+});
 
 m["InlineEdit"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
     auto w = Widgets::InlineEdit::Create();
