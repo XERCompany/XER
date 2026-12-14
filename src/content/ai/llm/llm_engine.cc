@@ -242,6 +242,8 @@ struct LlmEngine::Impl {
     // Dequantized small tensors (norms, embeddings stay in gguf image).
     std::vector<float> output_norm;
     std::vector<std::vector<float>> attn_norm, ffn_norm;
+    // Optional attention biases (qwen2-family archs carry them).
+    std::vector<std::vector<float>> attn_q_bias, attn_k_bias, attn_v_bias;
     // KV cache: [layer][kv_head][pos][head_dim].
     int head_dim = 0;
     std::vector<std::vector<float>> key_cache, value_cache;  // flat per layer
@@ -327,6 +329,37 @@ bool LlmEngine::Load(const std::string& path, std::string* error_out) {
             if (error_out) *error_out = "ffn_norm missing at layer " + std::to_string(l);
             return false;
         }
+    }
+    // Optional attention bias vectors (qwen2-family). Load elementwise when
+    // present; absence is fine — llama-family models have no biases.
+    impl_->attn_q_bias.resize(n_layer_);
+    impl_->attn_k_bias.resize(n_layer_);
+    impl_->attn_v_bias.resize(n_layer_);
+    auto load_bias = [&](const std::string& name, std::vector<float>* out) {
+        const GgufTensorInfo* bt = gguf_.FindTensor(name);
+        if (!bt) return false;
+        const uint8_t* data;
+        size_t size;
+        if (!gguf_.TensorData(*bt, &data, &size)) return false;
+        const int64_t count = bt->dims.empty() ? 0 : bt->dims[0];
+        out->assign(count, 0.0f);
+        for (int64_t i = 0; i < count; ++i) {
+            if (bt->ggml_type == 0) {
+                std::memcpy(&(*out)[i], data + i * 4, 4);
+            } else if (bt->ggml_type == 1) {
+                (*out)[i] = F16ToF32(ReadU16(data + i * 2));
+            } else {
+                out->clear();
+                return false;
+            }
+        }
+        return true;
+    };
+    for (int l = 0; l < n_layer_; ++l) {
+        const std::string lp = "blk." + std::to_string(l) + ".";
+        load_bias(lp + "attn_q.bias", &impl_->attn_q_bias[l]);
+        load_bias(lp + "attn_k.bias", &impl_->attn_k_bias[l]);
+        load_bias(lp + "attn_v.bias", &impl_->attn_v_bias[l]);
     }
     loaded_ = true;
     return true;
@@ -448,6 +481,15 @@ std::string LlmEngine::Generate(const std::string& prompt, const LlmGenerateOpti
             if (!MatmulRows(&q, gguf_, *qw, xb.data(), n_embd_)) return false;
             if (!MatmulRows(&k, gguf_, *kw, xb.data(), n_embd_)) return false;
             if (!MatmulRows(&v, gguf_, *vw, xb.data(), n_embd_)) return false;
+
+            // Optional attention biases (qwen2-family archs).
+            auto add_bias = [](std::vector<float>* vec, const std::vector<float>& bias) {
+                if (bias.size() == vec->size())
+                    for (size_t i = 0; i < vec->size(); ++i) (*vec)[i] += bias[i];
+            };
+            add_bias(&q, impl_->attn_q_bias[l]);
+            add_bias(&k, impl_->attn_k_bias[l]);
+            add_bias(&v, impl_->attn_v_bias[l]);
 
             // RoPE on q and k per head.
             auto rope = [&](float* vec, int heads) {
