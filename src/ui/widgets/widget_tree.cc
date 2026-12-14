@@ -1,4 +1,5 @@
 #include "widget_tree.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <chrono>
@@ -646,6 +647,24 @@ void WidgetTree::RenderSubtree(
     }
 
     try {
+        // Universal box paint: background-color / border-* apply to
+        // every widget without per-widget code — the CSS box model
+        // paints these layers beneath the element's own content.
+        // Widgets with their own surface treatment (buttons, inputs)
+        // simply overpaint it; container-type widgets (panels, divs)
+        // get their background for free.
+        if (const auto computed = widget->GetComputedStyle()) {
+            const auto css = CSS::ReadCssVisuals(*computed);
+            if (css.fill && css.fill->a > 0.0f) {
+                renderer.FillRect(widget->bounds_, *css.fill,
+                                  css.radius.value_or(0.0f));
+            }
+            if (css.stroke && css.stroke->a > 0.0f) {
+                renderer.StrokeRect(widget->bounds_, *css.stroke,
+                                    css.stroke_width.value_or(1.0f),
+                                    css.radius.value_or(0.0f));
+            }
+        }
         widget->Render(renderer, tokens);
         ++frame_widget_stats_.painted;
     } catch (const std::exception& error) {

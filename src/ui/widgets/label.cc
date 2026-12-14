@@ -1,4 +1,5 @@
 #include "label.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -62,9 +63,18 @@ bool Label::IsMuted() const {
 }
 
 void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
+    Theme::Color text_color =
+        !IsEnabled() || muted_ ? tokens.muted : tokens.foreground;
+    float font_size = tokens.font_body;
+    // CSS bridge: explicit color/font-size win over theme+muted state.
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.text) text_color = *css.text;
+        if (css.font_size) font_size = *css.font_size;
+    }
     const Rendering::TextStyle style{
-        !IsEnabled() || muted_ ? tokens.muted : tokens.foreground,
-        tokens.font_body,
+        text_color,
+        font_size,
         400
     };
     // Populate the measure cache so GetMinSize/GetPreferredSize report
@@ -103,7 +113,13 @@ Rendering::TextStyle Label::MeasureStyle() const {
     // that it is zero-initialized, so fall back to the stock 14px body
     // size (Theme::Provider's default tokens) rather than measure a
     // 0pt font.
-    const float size = CachedLayoutTokens().font_body;
+    float size = CachedLayoutTokens().font_body;
+    // Measurement must agree with Render — an explicit CSS font-size
+    // changes the honest extents, not just the paint.
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.font_size) size = *css.font_size;
+    }
     return Rendering::TextStyle{
         Theme::Color{},
         size > 0.0f ? size : 14.0f,
