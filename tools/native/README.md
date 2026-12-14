@@ -10,6 +10,7 @@
 | `tools/native/AudioConverter/` | `xer-audio-converter-<tag>.apk` | конвертер `wav/mp3/ogg` через `XER::Audio::CodecIO` |
 | `tools/native/AudioProbe/` | `xer-audio-probe-<tag>.apk` | метаданные, уровни, спектр и BPM на базе `src/audio` DSP |
 | `tools/native/FxLab/` | `xer-fxlab-<tag>.apk` | офлайн-рендер цепочки эффектов в файл |
+| `tools/native/XERPlayer/` | `xer-player-<tag>.apk` | музыкальный плеер с тёмной темой: плейлист, seek, repeat/shuffle, громкость, авто-переход на следующий трек |
 
 Каждое приложение является самостоятельным Gradle-проектом:
 

@@ -101,6 +101,48 @@ Java_com_xer_native_sdk_XerAudioNative_playerIsPlaying(JNIEnv*, jclass) {
     return Player().IsPlaying() ? JNI_TRUE : JNI_FALSE;
 }
 
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerSeek(JNIEnv*, jclass, jdouble seconds) {
+    return Player().Seek(seconds) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jdouble JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerGetPosition(JNIEnv*, jclass) {
+    return Player().PositionSeconds();
+}
+
+extern "C" JNIEXPORT jdouble JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerGetDuration(JNIEnv*, jclass) {
+    return Player().DurationSeconds();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerSetVolume(JNIEnv*, jclass, jfloat volume) {
+    Player().SetVolume(volume);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerSetLooping(JNIEnv*, jclass, jboolean looping) {
+    Player().SetLooping(looping == JNI_TRUE);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerPause(JNIEnv*, jclass) {
+    return Player().Pause() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerResume(JNIEnv* env, jclass) {
+    std::string error;
+    const bool ok = Player().Resume(&error);
+    return ToJString(env, ok ? "" : error);
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerIsLoaded(JNIEnv*, jclass) {
+    return Player().IsLoaded() ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_xer_native_sdk_XerAudioNative_playerDescribe(JNIEnv* env, jclass) {
     return ToJString(env, Player().Describe());

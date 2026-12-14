@@ -22,6 +22,15 @@ object XerAudioNative {
     external fun voiceTransform(inputPath: String, outputPath: String, preset: String): String
     external fun supportedVoicePresets(): String
 
+    external fun playerSeek(seconds: Double): Boolean
+    external fun playerGetPosition(): Double
+    external fun playerGetDuration(): Double
+    external fun playerSetVolume(volume: Float)
+    external fun playerSetLooping(looping: Boolean)
+    external fun playerPause(): Boolean
+    external fun playerResume(): String
+    external fun playerIsLoaded(): Boolean
+
     external fun playerLoad(path: String): String
     external fun playerStart(): String
     external fun playerStop()

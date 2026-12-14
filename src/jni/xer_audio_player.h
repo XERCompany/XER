@@ -31,6 +31,20 @@ public:
     bool IsPlaying() const;
     std::string Describe() const;
 
+    // Music-player surface. Position and duration are in seconds of the
+    // decoded timeline; Seek clamps into the file. Volume is a linear
+    // output gain applied after the effect chain. Loop defaults to true
+    // (the FX-demo behavior); a music player clears it so playback ends
+    // at the file end and PositionSeconds pins at DurationSeconds.
+    bool Seek(double seconds);
+    double PositionSeconds() const;
+    double DurationSeconds() const;
+    void SetVolume(float volume);
+    float Volume() const { return volume_.load(); }
+    void SetLooping(bool looping) { looping_.store(looping); }
+    bool Pause();
+    bool Resume(std::string* error);
+
     bool SetEffectEnabled(const std::string& effect, bool enabled);
     bool SetEffectParameter(const std::string& effect, const std::string& parameter, float value);
 
@@ -45,6 +59,8 @@ private:
     XerEffectChain effects_;
     std::atomic<size_t> position_{0};
     std::atomic<bool> playing_{false};
+    std::atomic<bool> looping_{true};
+    std::atomic<float> volume_{1.0f};
     std::atomic<int> output_channels_{0};
     mutable std::mutex mutex_;
 

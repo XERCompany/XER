@@ -80,6 +80,8 @@ jobs:
             artifact: xer-audio-probe
           - app: FxLab
             artifact: xer-fxlab
+          - app: XERPlayer
+            artifact: xer-player
 
     steps:
       - name: Checkout

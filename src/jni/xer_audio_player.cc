@@ -67,18 +67,42 @@ aaudio_data_callback_result_t XerAudioPlayer::RenderCallback(void* audio_data, i
     const int input_channels = std::max(1, audio_.channels);
     size_t position = position_.load();
 
+    const bool looping = looping_.load();
+    bool reached_end = false;
     for (int32_t frame = 0; frame < frame_count; ++frame) {
-        const size_t source_frame = total_frames == 0 ? 0 : position % total_frames;
+        size_t source_frame = 0;
+        if (total_frames != 0) {
+            if (position >= total_frames) {
+                if (!looping) {
+                    reached_end = true;
+                    break;
+                }
+                position = position % total_frames;
+            }
+            source_frame = position;
+        }
         for (int channel = 0; channel < output_channels; ++channel) {
             const int source_channel = std::min(channel, input_channels - 1);
             block[static_cast<size_t>(frame) * static_cast<size_t>(output_channels) + static_cast<size_t>(channel)] =
+                total_frames == 0 ? 0.0f :
                 audio_.samples[source_frame * static_cast<size_t>(input_channels) + static_cast<size_t>(source_channel)];
         }
         ++position;
     }
-    position_.store(total_frames == 0 ? 0 : position % total_frames);
+    if (reached_end) {
+        // Pin the playhead at the end: the UI reads a stable
+        // position == duration instead of a wrapped zero.
+        position_.store(total_frames);
+        playing_.store(false);
+    } else {
+        position_.store(total_frames == 0 ? 0 : position % total_frames);
+    }
 
     effects_.ProcessInterleaved(block.data(), static_cast<size_t>(frame_count));
+    const float volume = volume_.load();
+    if (volume != 1.0f) {
+        for (float& sample : block) sample *= volume;
+    }
     std::copy(block.begin(), block.end(), output);
     return playing_.load() ? AAUDIO_CALLBACK_RESULT_CONTINUE : AAUDIO_CALLBACK_RESULT_STOP;
 }
@@ -179,6 +203,55 @@ std::string XerAudioPlayer::Describe() const {
         << " frames=" << audio_.FrameCount()
         << " position=" << position_.load();
     return out.str();
+}
+
+bool XerAudioPlayer::Seek(double seconds) {
+    std::lock_guard lock(mutex_);
+    if (audio_.samples.empty() || audio_.sample_rate <= 0) return false;
+    const double clamped = std::clamp(seconds, 0.0, DurationSeconds());
+    position_.store(static_cast<size_t>(clamped * audio_.sample_rate));
+    return true;
+}
+
+double XerAudioPlayer::PositionSeconds() const {
+    if (audio_.sample_rate <= 0) return 0.0;
+    return static_cast<double>(position_.load()) / audio_.sample_rate;
+}
+
+double XerAudioPlayer::DurationSeconds() const {
+    if (audio_.sample_rate <= 0) return 0.0;
+    return static_cast<double>(audio_.FrameCount()) / audio_.sample_rate;
+}
+
+void XerAudioPlayer::SetVolume(float volume) {
+    volume_.store(std::clamp(volume, 0.0f, 1.0f));
+}
+
+bool XerAudioPlayer::Pause() {
+    if (!playing_.load()) return false;
+    playing_.store(false);
+    // The callback stops itself at the next block; the stream object
+    // stays alive so Resume can restart from the pinned position.
+    return true;
+}
+
+bool XerAudioPlayer::Resume(std::string* error) {
+#ifndef __ANDROID__
+    SetError(error, "AAudio output is available only on Android");
+    return false;
+#else
+    if (stream_ == nullptr || audio_.samples.empty()) {
+        return Start(error);
+    }
+    playing_.store(true);
+    const aaudio_result_t result = AAudioStream_requestStart(stream_);
+    if (result != AAUDIO_OK) {
+        playing_.store(false);
+        SetError(error, std::string("AAudio resume failed: ") + AAudio_convertResultToText(result));
+        return false;
+    }
+    return true;
+#endif
 }
 
 bool XerAudioPlayer::SetEffectEnabled(const std::string& effect, bool enabled) {
