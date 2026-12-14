@@ -1,5 +1,7 @@
 #include "fx_eq_parametric.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 #include <future>
@@ -60,6 +62,7 @@ ParametricBand ParametricEQ::GetBand(size_t index) const {
 }
 
 bool ParametricEQ::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

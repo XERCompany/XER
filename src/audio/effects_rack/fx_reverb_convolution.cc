@@ -1,5 +1,7 @@
 #include "fx_reverb_convolution.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 
 namespace XER::Audio::FX {
@@ -29,6 +31,7 @@ void ReverbConvolution::SetMix(float mix) {
 }
 
 bool ReverbConvolution::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr || frame_count == 0) {
 		return false;
 	}

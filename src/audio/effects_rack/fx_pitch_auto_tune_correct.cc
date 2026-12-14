@@ -1,5 +1,7 @@
 #include "fx_pitch_auto_tune_correct.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -96,6 +98,7 @@ void AutoTuneCorrectPitch::SetWetMix(float mix) {
 }
 
 bool AutoTuneCorrectPitch::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr || frame_count == 0 || frame_count > max_block_size_) {
 		return false;
 	}

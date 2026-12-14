@@ -1,5 +1,7 @@
 #include "fx_mod_tremolo.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -80,6 +82,7 @@ float FxModTremolo::LfoValue(float phase) const {
 }
 
 bool FxModTremolo::ProcessBlock(const float* input, size_t frame_count, float* output, int channels) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr || channels < 1) {
 		return false;
 	}

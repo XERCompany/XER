@@ -1,5 +1,7 @@
 #include "fx_filter_wah.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include "../dsp_algorithms/dsp_filter_svf_tpt.h"
 
 #include <algorithm>
@@ -38,6 +40,7 @@ void FxFilterWah::SetRangeHz(float low_hz, float high_hz) {
 void FxFilterWah::SetMix(float wet) { mix_ = std::clamp(wet, 0.0f, 1.0f); }
 
 bool FxFilterWah::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

@@ -1,5 +1,7 @@
 #include "fx_master_maximizer.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -64,6 +66,7 @@ float FxMasterMaximizer::OversampledPeak(float x0, float x1) const {
 }
 
 bool FxMasterMaximizer::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

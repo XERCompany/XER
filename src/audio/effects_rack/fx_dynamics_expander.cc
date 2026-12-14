@@ -1,5 +1,7 @@
 #include "fx_dynamics_expander.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -39,6 +41,7 @@ void DynamicsExpander::SetRangeDb(float range_db) {
 }
 
 bool DynamicsExpander::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

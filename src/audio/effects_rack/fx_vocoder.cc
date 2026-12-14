@@ -1,5 +1,7 @@
 #include "fx_vocoder.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -61,6 +63,7 @@ void FxVocoder::ConfigureBands() {
 
 bool FxVocoder::ProcessBlock(const float* modulator, const float* carrier,
 	size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (modulator == nullptr || carrier == nullptr || output == nullptr || bands_.empty()) {
 		return false;
 	}

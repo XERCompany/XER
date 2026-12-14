@@ -1,5 +1,7 @@
 #include "fx_dynamics_compressor.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -70,6 +72,7 @@ void DynamicsCompressor::SetMakeupGainDb(float gain_db) {
 }
 
 bool DynamicsCompressor::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

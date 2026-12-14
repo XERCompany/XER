@@ -1,5 +1,7 @@
 #include "fx_mod_chorus.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 #include <future>
@@ -51,6 +53,7 @@ void ModChorus::SetMix(float mix) {
 }
 
 bool ModChorus::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

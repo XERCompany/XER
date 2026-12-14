@@ -1,5 +1,7 @@
 #include "fx_voice_transformer.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 #include <sstream>
@@ -88,6 +90,7 @@ void FxVoiceTransformer::SetDrive(float drive) {
 }
 
 bool FxVoiceTransformer::ProcessBlock(const float* input, size_t frames, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr || frames == 0 || frames > max_block_frames_) return false;
 	if (!pitch_shifter_.ProcessBlock(input, frames, pitch_buffer_.data())) return false;
 

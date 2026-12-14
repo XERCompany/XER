@@ -1,5 +1,7 @@
 #include "fx_mod_phaser.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 #include <future>
@@ -58,6 +60,7 @@ void ModPhaser::SetMix(float mix) {
 }
 
 bool ModPhaser::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

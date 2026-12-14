@@ -1,5 +1,7 @@
 #include "fx_dynamics_gluecomp.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -83,6 +85,7 @@ float FxDynamicsGlueComp::SampleToMs(Attack a) const {
 }
 
 bool FxDynamicsGlueComp::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}

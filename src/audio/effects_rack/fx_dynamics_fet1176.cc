@@ -1,5 +1,7 @@
 #include "fx_dynamics_fet1176.h"
 
+#include "../dsp_algorithms/dsp_denormal_guard.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -56,6 +58,7 @@ float FxDynamicsFet1176::RatioValue() const {
 }
 
 bool FxDynamicsFet1176::ProcessBlock(const float* input, size_t frame_count, float* output) {
+	const DSP::DenormalGuard denormal_guard_;
 	if (input == nullptr || output == nullptr) {
 		return false;
 	}
