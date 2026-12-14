@@ -650,6 +650,13 @@ std::unordered_map<std::string, BuildFn>& Registry() {
             return std::shared_ptr<Widgets::Widget>(Widgets::EnvelopeEditor::Create());
         });
 
+        m["RockerSwitch"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
+            auto w = Widgets::RockerSwitch::Create();
+            if (HasProp(n, "caption")) w->SetCaption(PropS(n, "caption", ctx));
+            if (HasProp(n, "on")) w->SetOn(PropF(n, "on", 0.0f, ctx) != 0.0f);
+            return std::shared_ptr<Widgets::Widget>(w);
+        });
+
         m["ArrangementTimeline"] = Simple([](xmlNodePtr n, BuildCtx& ctx) {
             auto w = Widgets::ArrangementTimeline::Create();
             if (HasProp(n, "tracks")) w->SetTrackCount(PropI(n, "tracks", 4, ctx));
