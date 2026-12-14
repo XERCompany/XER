@@ -153,7 +153,8 @@
         "ENABLE_CUDA": "OFF",
         "ENABLE_CUDNN": "OFF",
         "XER_BUILD_APP": "ON",
-        "BUILD_TESTING": "OFF"
+        "BUILD_TESTING": "OFF",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded"
       }
     }
   ],
