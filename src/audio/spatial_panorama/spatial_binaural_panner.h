@@ -31,6 +31,11 @@ public:
 	std::string GetReport() const;
 
 private:
+	// Previous-block HRTF cue values for click-free parameter ramps.
+	float prev_left_delay_ = 0.0f;
+	float prev_right_delay_ = 0.0f;
+	float prev_left_gain_ = 1.0f;
+	float prev_right_gain_ = 1.0f;
 	float sample_rate_ = 48000.0f;
 	size_t max_block_frames_ = 0;
 	SpatialCoordinate coordinate_;

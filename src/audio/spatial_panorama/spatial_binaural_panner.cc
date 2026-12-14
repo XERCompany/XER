@@ -94,16 +94,40 @@ bool BinauralPanner::ProcessBlock(const float* input, size_t frames, float* left
 	const float rear_gain = DbToLinear(-cues.rear_shadow_db);
 	const float presence_gain = DbToLinear(cues.frontal_presence_db);
 	const float direct_scale = depth.gain * (0.72f + externalization_ * 0.28f);
+
+	// Moving-source smoothing: the HRTF cues are evaluated once per
+	// block, so an azimuth change would otherwise step the ITD delays
+	// and gains at the block boundary — audible as clicks and as a
+	// jump instead of a continuous pan. Linearly ramp delays and gains
+	// across the block from the previous values. The delay ramp also
+	// produces the correct physical artifact: a continuously sweeping
+	// ITD IS the Doppler shift of a moving source.
+	const float inv_frames = frames > 1 ? 1.0f / static_cast<float>(frames) : 1.0f;
+	const float left_gain_target = cues.left_gain * rear_gain * presence_gain;
+	const float right_gain_target = cues.right_gain * rear_gain * presence_gain;
+	float left_delay = prev_left_delay_;
+	float right_delay = prev_right_delay_;
+	float left_gain = prev_left_gain_;
+	float right_gain = prev_right_gain_;
+	const float left_delay_step = (cues.left_delay_samples - prev_left_delay_) * inv_frames;
+	const float right_delay_step = (cues.right_delay_samples - prev_right_delay_) * inv_frames;
+	const float left_gain_step = (left_gain_target - prev_left_gain_) * inv_frames;
+	const float right_gain_step = (right_gain_target - prev_right_gain_) * inv_frames;
+
 	for (size_t frame = 0; frame < frames; ++frame) {
+		left_delay += left_delay_step;
+		right_delay += right_delay_step;
+		left_gain += left_gain_step;
+		right_gain += right_gain_step;
 		const float dry = input[frame] * direct_scale;
-		float left = left_itd_.ProcessFractional(dry, cues.left_delay_samples);
-		float right = right_itd_.ProcessFractional(dry, cues.right_delay_samples);
+		float left = left_itd_.ProcessFractional(dry, left_delay);
+		float right = right_itd_.ProcessFractional(dry, right_delay);
 		left = left_lowpass_.ProcessSample(left);
 		right = right_lowpass_.ProcessSample(right);
 		left = left_pinna_notch_.ProcessSample(left);
 		right = right_pinna_notch_.ProcessSample(right);
-		left *= cues.left_gain * rear_gain * presence_gain;
-		right *= cues.right_gain * rear_gain * presence_gain;
+		left *= left_gain;
+		right *= right_gain;
 
 		// Room contribution stays externalized but is not allowed to dominate
 		// the direct HRTF cue. A small cross-bleed imitates acoustic crosstalk.
@@ -113,6 +137,10 @@ bool BinauralPanner::ProcessBlock(const float* input, size_t frames, float* left
 		left_output[frame] = std::tanh(left + wet_left + wet_right * 0.055f);
 		right_output[frame] = std::tanh(right + wet_right + wet_left * 0.055f);
 	}
+	prev_left_delay_ = cues.left_delay_samples;
+	prev_right_delay_ = cues.right_delay_samples;
+	prev_left_gain_ = left_gain_target;
+	prev_right_gain_ = right_gain_target;
 	return true;
 }
 
