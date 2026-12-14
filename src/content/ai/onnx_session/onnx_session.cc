@@ -27,6 +27,7 @@
 #include "onnx_session.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -489,6 +490,37 @@ std::unique_ptr<SessionImpl> MakeOrtSession(
     (void)s->Check(api->SetSessionGraphOptimizationLevel(
                        s->opts, ORT_ENABLE_ALL),
                    "SetSessionGraphOptimizationLevel", nullptr);
+    // Execution-provider selection (NVIDIA CUDA/TensorRT, Intel OpenVINO).
+    // Priority order comes from XER_ONNX_EP (comma-separated) or defaults to
+    // hardware accelerators before CPU. Append failures are non-fatal: the
+    // runtime falls back to the CPU provider regardless, so probing every
+    // requested EP costs nothing when the hardware or the provider plugin
+    // is absent.
+#if defined(ORT_API_VERSION) && ORT_API_VERSION >= 16
+    if (api->SessionOptionsAppendExecutionProvider != nullptr) {
+        std::vector<std::string> eps;
+        if (const char* env = std::getenv("XER_ONNX_EP")) {
+            std::string cur;
+            for (const char* p = env; ; ++p) {
+                if (*p == ',' || *p == 0) {
+                    if (!cur.empty()) eps.push_back(cur);
+                    cur.clear();
+                    if (*p == 0) break;
+                } else {
+                    cur += *p;
+                }
+            }
+        } else {
+            eps = {"CUDA", "TensorRT", "OpenVINO"};
+        }
+        for (const std::string& ep : eps) {
+            // No provider options: defaults select device 0 / AUTO.
+            (void)s->Check(api->SessionOptionsAppendExecutionProvider(
+                               s->opts, ep.c_str(), nullptr, nullptr, 0),
+                           "SessionOptionsAppendExecutionProvider", nullptr);
+        }
+    }
+#endif
 #if defined(_WIN32)
     const std::wstring wpath = Utf8ToWide(model_path);
     const ORTCHAR_T* session_path = wpath.c_str();

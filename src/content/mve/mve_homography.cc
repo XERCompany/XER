@@ -1,5 +1,7 @@
 #include "mve_homography.h"
 
+#include "cuda/mve_cuda.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -132,6 +134,18 @@ GrayImage WarpPerspective(const GrayImage& src, const Matrix3x3& inv_h, int dst_
 }
 
 RgbaImage WarpPerspective(const RgbaImage& src, const Matrix3x3& inv_h, int dst_w, int dst_h) {
+    if (src.Valid()) {
+        // Matrix3x3 row-major m[3][3]; CUDA path wants the 8 coefficients
+        // with the homogeneous divisor implied by m[2][2] = 1.
+        double h[8] = {inv_h.At(0, 0), inv_h.At(0, 1), inv_h.At(0, 2),
+                       inv_h.At(1, 0), inv_h.At(1, 1), inv_h.At(1, 2),
+                       inv_h.At(2, 0), inv_h.At(2, 1)};
+        RgbaImage gpu(dst_w, dst_h);
+        if (Cuda::WarpRgba(src.pixels.data(), src.width, src.height,
+                           gpu.pixels.data(), dst_w, dst_h, h)) {
+            return gpu;
+        }
+    }
     RgbaImage out(dst_w, dst_h);
     for (int y = 0; y < dst_h; ++y) {
         for (int x = 0; x < dst_w; ++x) {

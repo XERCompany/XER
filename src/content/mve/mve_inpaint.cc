@@ -1,5 +1,7 @@
 #include "mve_inpaint.h"
 
+#include "cuda/mve_cuda.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -89,6 +91,10 @@ RgbaImage InpaintDiffusion(const RgbaImage& src, const GrayImage& mask, int iter
     // replaces a hole pixel with the average of its 4-neighbors. Because
     // boundary pixels are fixed, the iteration converges to the harmonic
     // interpolant — the same solution Telea's method approximates.
+    // GPU path: the whole Jacobi loop runs on-device when CUDA is present.
+    if (Cuda::DiffusionInpaint(out.pixels.data(), hole.data(), w, h, iterations)) {
+        return out;
+    }
     std::vector<uint8_t> buffer = out.pixels;
     for (int iter = 0; iter < iterations; ++iter) {
         for (int y = 0; y < h; ++y) {

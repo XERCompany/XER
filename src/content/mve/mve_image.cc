@@ -1,5 +1,7 @@
 #include "mve_image.h"
 
+#include "cuda/mve_cuda.h"
+
 #include <algorithm>
 #include <cmath>
 
@@ -81,6 +83,13 @@ GrayImage ResizeBilinear(const GrayImage& src, int dst_w, int dst_h) {
 }
 
 RgbaImage ResizeBilinear(const RgbaImage& src, int dst_w, int dst_h) {
+    if (src.Valid()) {
+        RgbaImage gpu(dst_w, dst_h);
+        if (Cuda::ResizeRgbaBilinear(src.pixels.data(), src.width, src.height,
+                                     gpu.pixels.data(), dst_w, dst_h)) {
+            return gpu;
+        }
+    }
     RgbaImage out(dst_w, dst_h);
     if (!src.Valid() || dst_w <= 0 || dst_h <= 0) {
         return out;
