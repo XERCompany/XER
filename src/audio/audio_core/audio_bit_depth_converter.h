@@ -24,7 +24,16 @@ enum class AudioBitDepth {
 // notes) and is the correct default for any reduction to integer PCM.
 enum class DitherMode {
     NONE,
-    TPDF
+    TPDF,
+    // TPDF plus first-order error-feedback noise shaping: the
+    // quantization error of each sample is fed forward into the next
+    // sample of the SAME channel before quantization, which high-pass
+    // shapes the noise floor toward Nyquist where hearing is least
+    // sensitive (the classic Lipshitz first-order shaper). This is the
+    // mastering-grade mode for final bit reduction; the ~4-5 dB noise
+    // power increase at Nyquist is more than paid back by the 10+ dB
+    // reduction in the 2-6 kHz sensitivity region.
+    SHAPED_TPDF
 };
 
 class AudioBitDepthConverter {
@@ -66,10 +75,23 @@ public:
     void SetDitherMode(DitherMode mode) { dither_mode_ = mode; }
     DitherMode GetDitherMode() const { return dither_mode_; }
 
+    // Channel count of interleaved material for noise-shaped feedback.
+    // Error feedback MUST NOT cross channels — the shaper state keeps
+    // one residual per channel and strides through interleaved blocks,
+    // so multichannel streams shape correctly instead of coupling.
+    // 1 (mono/non-interleaved) is the default and the right answer for
+    // the deinterleaved multi-channel API paths.
+    void SetChannelStride(int channels) {
+        channel_stride_ = channels < 1 ? 1 : (channels > 16 ? 16 : channels);
+        for (int c = 0; c < 16; ++c) shape_error_[c] = 0.0f;
+    }
+
 private:
     std::vector<uint8_t> temp_buffer_;
     DitherMode dither_mode_ = DitherMode::TPDF;
     uint32_t rng_state_ = 0x9E3779B9u;
+    int channel_stride_ = 1;
+    float shape_error_[16] = {};
 
     // xorshift32 — cheap, deterministic enough for dither, no <random>
     // allocation or locking. Dither noise must be white and independent

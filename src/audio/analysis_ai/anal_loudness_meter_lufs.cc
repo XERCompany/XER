@@ -45,9 +45,7 @@ void LoudnessMeterLUFS::Biquad::Reset() {
 }
 
 LoudnessMeterLUFS::LoudnessMeterLUFS()
-	: buffer_pool_(65536, 2),
-	  mutex_("loudness_meter_lufs"),
-	  momentary_lufs_(0.0),
+	: momentary_lufs_(0.0),
 	  short_term_lufs_(0.0),
 	  integrated_lufs_(0.0),
 	  true_peak_dbfs_(0.0),
@@ -61,7 +59,6 @@ LoudnessMeterLUFS::LoudnessMeterLUFS()
 LoudnessMeterLUFS::~LoudnessMeterLUFS() = default;
 
 void LoudnessMeterLUFS::SetFormat(double sample_rate, int channels) {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	if (sample_rate <= 0.0 || channels <= 0) {
 		return;
 	}
@@ -285,7 +282,6 @@ bool LoudnessMeterLUFS::ProcessBlock(const float* interleaved_audio, size_t fram
 		return false;
 	}
 
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	perf_counter_.StartCounter("lufs_process");
 
 	if (channels != format_channels_) {
@@ -334,22 +330,12 @@ bool LoudnessMeterLUFS::ProcessBlock(const float* interleaved_audio, size_t fram
 
 	true_peak_dbfs_ = 20.0 * std::log10(std::max(true_peak_lin_, 1e-9));
 
-	auto buffer = buffer_pool_.AcquireBuffer();
-	if (buffer != nullptr && !buffer->data.empty()) {
-		const size_t sample_count = frame_count * static_cast<size_t>(channels);
-		const size_t copy_bytes = std::min(buffer->data.size(), sample_count * sizeof(float));
-		std::memcpy(buffer->data.data(), interleaved_audio, copy_bytes);
-		buffer->used_bytes = copy_bytes;
-		buffer_pool_.ReleaseBuffer(buffer);
-	}
-
 	++processed_blocks_;
 	perf_counter_.StopCounter("lufs_process");
 	return true;
 }
 
 void LoudnessMeterLUFS::Reset() {
-	XER::AsyncIO::IO::Sync::MutexWrapper::ScopedLock lock(mutex_);
 	loudness_history_.clear();
 	momentary_lufs_ = 0.0;
 	short_term_lufs_ = 0.0;

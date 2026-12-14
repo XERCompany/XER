@@ -189,10 +189,19 @@ bool AudioBitDepthConverter::ConvertDoubleToFloat(const double* in, float* out, 
 }
 
 bool AudioBitDepthConverter::ConvertFloatTo16(const float* in, int16_t* out, size_t count) {
-    const bool dither = (dither_mode_ == DitherMode::TPDF);
+    const bool dither = (dither_mode_ == DitherMode::TPDF || dither_mode_ == DitherMode::SHAPED_TPDF);
+    const bool shaped = (dither_mode_ == DitherMode::SHAPED_TPDF);
+    const int stride = channel_stride_ < 1 ? 1 : channel_stride_;
     for (size_t i = 0; i < count; ++i) {
+        const int ch = static_cast<int>(i % static_cast<size_t>(stride));
         float clamped = std::clamp(in[i], -1.0f, 1.0f);
         float scaled = clamped * 32767.0f;
+        if (shaped) {
+            // Error feedback: the previous residual of THIS channel is
+            // added before quantization — first-order high-pass shaping
+            // of the noise floor (see the enum documentation).
+            scaled += shape_error_[ch];
+        }
         if (dither) {
             // 1 LSB peak-to-peak triangular dither before rounding.
             scaled += NextTPDF() * 1.0f;
@@ -201,6 +210,11 @@ bool AudioBitDepthConverter::ConvertFloatTo16(const float* in, int16_t* out, siz
         // both distorts and biases the noise floor).
         int32_t q = static_cast<int32_t>(std::lrintf(scaled));
         q = std::clamp(q, -32768, 32767);
+        if (shaped) {
+            // Residual of the pre-quantized (unclamped) value; clamping
+            // prevents runaway on overload transients.
+            shape_error_[ch] = std::clamp(scaled - static_cast<float>(q), -2.0f, 2.0f);
+        }
         out[i] = static_cast<int16_t>(q);
     }
     return true;

@@ -6,12 +6,17 @@
 #include <string>
 #include <vector>
 
-#include "async_io/async_buffer_pool.h"
 #include "async_io/log_and_debug/io_perf_counter.h"
-#include "async_io/sync_primitives/mutex_wrapper.h"
 
 namespace XER::Audio::AnalysisAI {
 
+// Threading contract (Ross Bencina rules): ProcessBlock runs on the
+// real-time audio thread and never locks, allocates pool memory, or
+// copies the input. SetFormat/Reset must be called from the control
+// thread before processing starts — not concurrently — and the meter
+// getters may be read from any thread; they publish once per 100 ms
+// sub-block and a torn read is at most one block stale, the standard
+// metering trade-off.
 // Loudness meter implementing ITU-R BS.1770-4 / EBU R128 semantics:
 //
 //   - K-weighting per channel: the two-stage pre-filter defined by the
@@ -67,9 +72,7 @@ private:
 	double WindowEnergyLUFS(size_t window_blocks) const;
 	void UpdateIntegrated();
 
-	XER::AsyncIO::IO::Async::AsyncBufferPool buffer_pool_;
 	XER::AsyncIO::IO::LogDebug::PerformanceCounter perf_counter_;
-	XER::AsyncIO::IO::Sync::MutexWrapper mutex_;
 	std::vector<double> loudness_history_;
 	double momentary_lufs_;
 	double short_term_lufs_;
