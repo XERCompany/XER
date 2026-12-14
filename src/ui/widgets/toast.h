@@ -30,7 +30,8 @@ public:
     enum class Severity { Info, Success, Warning, Error };
 
     struct Options {
-        Severity severity = Severity::Info;
+        Options() : severity(Severity::Info) {}
+        Severity severity;
         // Seconds before auto-dismiss; 0 picks the text-length default.
         // Negative means sticky (close button only) — use for errors
         // that demand action.
