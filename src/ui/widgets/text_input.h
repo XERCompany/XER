@@ -42,9 +42,14 @@ public:
     Layout::Size GetMaxSize() const override;
 
 private:
+    // Stripe-style error feedback: shake the field briefly — invalid
+    // input reads instantly without popping a dialog or toast.
+    void ShakeError();
     bool CaretVisible() const;
     void ResetBlink();
     double blink_clock_ = 0.0;
+    double shake_clock_ = 1.0;  // starts finished
+    static constexpr double kShakeDuration = 0.4;
 
     struct EditState {
         std::string value;

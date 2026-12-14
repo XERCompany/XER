@@ -1,5 +1,7 @@
 #include "text_input.h"
 
+#include <cmath>
+
 #include <algorithm>
 #include <utility>
 
@@ -90,7 +92,16 @@ void TextInput::SetOnSubmit(std::function<void()> callback) {
 }
 
 void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
-    const auto bounds = GetBounds();
+    auto bounds = GetBounds();
+    // Error shake: critically visible without any dialog — decaying
+    // oscillation, ~2.5 cycles over 400ms (the Stripe checkout pattern
+    // for invalid input). Painted by translating the whole field.
+    if (shake_clock_ < kShakeDuration) {
+        const float t = static_cast<float>(shake_clock_ / kShakeDuration);
+        const float envelope = (1.0f - t) * (1.0f - t);
+        bounds.x += std::sin(static_cast<float>(shake_clock_) * 40.0f) *
+            7.0f * envelope;
+    }
     constexpr float kHorizontalPadding = 12.0f;
     const bool enabled = IsEnabled();
     const bool focused = IsFocused();
@@ -199,6 +210,10 @@ void TextInput::Layout(const Layout::Rect& bounds) {
 }
 
 void TextInput::Tick(double dt_seconds) {
+    if (shake_clock_ < kShakeDuration) {
+        shake_clock_ += dt_seconds;
+        Invalidate();
+    }
     if (!IsFocused()) {
         return;
     }
@@ -217,6 +232,11 @@ bool TextInput::CaretVisible() const {
 
 void TextInput::ResetBlink() {
     blink_clock_ = 0.0;
+}
+
+void TextInput::ShakeError() {
+    shake_clock_ = 0.0;
+    Invalidate();
 }
 
 bool TextInput::HandleEvent(const Event& event) {
