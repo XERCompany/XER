@@ -4,22 +4,27 @@
 #include <cmath>
 
 #include "content/pdf/pdf_writer.h"
+#include "mve_preprocess.h"
 
 namespace XER::MVE {
 
 namespace {
 
-// RGBA scan -> RGB24 with optional per-channel contrast stretch.
+// RGBA scan -> RGB24 with optional deshadow + per-channel contrast stretch.
 // Paper photos are typically low-contrast in the highlights; stretching
 // the 2nd..98th percentile luminance range to full scale makes print-scan
 // output read like a flatbed scan.
 std::vector<uint8_t> ScanToRgb24(const RgbaImage& scan, bool enhance) {
     const int w = scan.width, h = scan.height;
+    // Photographed paper almost always carries illumination gradients;
+    // divide them out before anything else (classical dilation+median
+    // background estimation, no AI needed).
+    const RgbaImage flat = Deshadow(scan);
     std::vector<uint8_t> rgb(static_cast<size_t>(w) * h * 3);
     for (size_t i = 0; i < static_cast<size_t>(w) * h; ++i) {
-        rgb[i * 3 + 0] = scan.pixels[i * 4 + 0];
-        rgb[i * 3 + 1] = scan.pixels[i * 4 + 1];
-        rgb[i * 3 + 2] = scan.pixels[i * 4 + 2];
+        rgb[i * 3 + 0] = flat.pixels[i * 4 + 0];
+        rgb[i * 3 + 1] = flat.pixels[i * 4 + 1];
+        rgb[i * 3 + 2] = flat.pixels[i * 4 + 2];
     }
     if (!enhance) return rgb;
 

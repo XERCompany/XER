@@ -43,4 +43,16 @@ GrayImage MorphOpen(const GrayImage& src, int iterations = 1);
 // adaptive-threshold failure mode that erases uniform dark regions.
 GrayImage HybridBinarize(const GrayImage& src, int block = 8);
 
+// Shadow removal for photographed documents (DocRes-style classical prior):
+// estimate the background by dilating away the text then median-smoothing,
+// then divide the image by the background and rescale to paper white.
+// radius_text: dilation radius covering the thickest stroke (pixels).
+// radius_smooth: median filter radius for background smoothing.
+GrayImage Deshadow(const GrayImage& src, int radius_text = 9, int radius_smooth = 25);
+RgbaImage Deshadow(const RgbaImage& src, int radius_text = 9, int radius_smooth = 25);
+
+// Median filter (per-channel, square window). Edge-preserving smoother used
+// by the deshadow background estimation.
+GrayImage MedianFilter(const GrayImage& src, int radius);
+
 }  // namespace XER::MVE

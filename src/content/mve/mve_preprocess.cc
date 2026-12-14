@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <type_traits>
 #include <deque>
 
 namespace XER::MVE {
@@ -306,6 +307,83 @@ GrayImage HybridBinarize(const GrayImage& src, int block) {
     return out;
 }
 
+GrayImage MedianFilter(const GrayImage& src, int radius) {
+    GrayImage out(src.width, src.height);
+    if (!src.Valid() || radius < 1) return src;
+    const int w = src.width, h = src.height;
+    std::vector<uint8_t> window;
+    window.reserve((2 * radius + 1) * (2 * radius + 1));
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            window.clear();
+            for (int dy = -radius; dy <= radius; ++dy) {
+                const int yy = std::clamp(y + dy, 0, h - 1);
+                for (int dx = -radius; dx <= radius; ++dx) {
+                    const int xx = std::clamp(x + dx, 0, w - 1);
+                    window.push_back(src.At(xx, yy));
+                }
+            }
+            const size_t mid = window.size() / 2;
+            std::nth_element(window.begin(), window.begin() + mid, window.end());
+            out.At(x, y) = window[mid];
+        }
+    }
+    return out;
+}
+
+namespace {
+
+// Core division-normalize once the background estimate exists.
+template <typename Img>
+Img DeshadowDivide(const Img& src, const GrayImage& bg) {
+    Img out = src;
+    const int w = src.width, h = src.height;
+    const int ch = std::is_same<Img, RgbaImage>::value ? 4 : 1;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const float b = std::max<int>(bg.At(x, y), 16);  // avoid amplifying noise in true black
+            const float scale = 255.0f / b;
+            if constexpr (std::is_same<Img, RgbaImage>::value) {
+                uint8_t* px = &out.pixels[(static_cast<size_t>(y) * w + x) * 4];
+                for (int c = 0; c < 3; ++c) {
+                    px[c] = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(px[c] * scale), 0, 255));
+                }
+            } else {
+                const int v = out.At(x, y);
+                out.At(x, y) = static_cast<uint8_t>(std::clamp<int>(static_cast<int>(v * scale), 0, 255));
+            }
+        }
+    }
+    (void)ch;
+    return out;
+}
+
+GrayImage EstimateBackground(const GrayImage& src, int radius_text, int radius_smooth) {
+    // Dilation spreads the bright paper into the dark strokes; large radius
+    // relative to stroke width removes text almost entirely.
+    GrayImage dilated = Dilate(src, std::max(1, radius_text / 2));
+    // Median smoothing kills dilation artifacts and edges of shadows.
+    return MedianFilter(dilated, radius_smooth);
+}
+
+}  // namespace
+
+GrayImage Deshadow(const GrayImage& src, int radius_text, int radius_smooth) {
+    if (!src.Valid()) return src;
+    const GrayImage bg = EstimateBackground(src, radius_text, radius_smooth);
+    return DeshadowDivide(src, bg);
+}
+
+RgbaImage Deshadow(const RgbaImage& src, int radius_text, int radius_smooth) {
+    if (!src.Valid()) return src;
+    // Background estimate comes from luminance so chroma shadows divide out too.
+    GrayImage lum(src.width, src.height);
+    for (size_t i = 0; i < static_cast<size_t>(src.width) * src.height; ++i) {
+        lum.pixels[i] = static_cast<uint8_t>(
+            (src.pixels[i * 4] * 77 + src.pixels[i * 4 + 1] * 150 + src.pixels[i * 4 + 2] * 29) >> 8);
+    }
+    const GrayImage bg = EstimateBackground(lum, radius_text, radius_smooth);
+    return DeshadowDivide(src, bg);
+}
+
 }  // namespace XER::MVE
-
-
