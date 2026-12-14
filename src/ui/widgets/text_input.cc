@@ -180,7 +180,7 @@ void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
                           style);
     }
 
-    if (focused) {
+    if (focused && CaretVisible()) {
         const float caret_x = x_for(caret_);
         renderer.DrawLine(
             {caret_x, text_bounds.y},
@@ -198,7 +198,31 @@ void TextInput::Layout(const Layout::Rect& bounds) {
     SetBounds(bounds);
 }
 
+void TextInput::Tick(double dt_seconds) {
+    if (!IsFocused()) {
+        return;
+    }
+    constexpr double kBlinkHalfPeriod = 0.53;  // ~1 Hz platform standard
+    const int prev_phase = static_cast<int>(blink_clock_ / kBlinkHalfPeriod);
+    blink_clock_ += dt_seconds;
+    if (static_cast<int>(blink_clock_ / kBlinkHalfPeriod) != prev_phase) {
+        Invalidate();
+    }
+}
+
+bool TextInput::CaretVisible() const {
+    constexpr double kBlinkHalfPeriod = 0.53;
+    return static_cast<int>(blink_clock_ / kBlinkHalfPeriod) % 2 == 0;
+}
+
+void TextInput::ResetBlink() {
+    blink_clock_ = 0.0;
+}
+
 bool TextInput::HandleEvent(const Event& event) {
+    // Any interaction re-solidifies the caret: the blink phase restarts
+    // visible so typing never lands on an invisible frame.
+    ResetBlink();
     if (!IsEnabled()) {
         return false;
     }

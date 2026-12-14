@@ -33,6 +33,7 @@ public:
 
     void Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) override;
     void Layout(const Layout::Rect& bounds) override;
+    void Tick(double dt_seconds) override;
     using Widget::Layout;
     bool HandleEvent(const Event& event) override;
 
@@ -41,6 +42,10 @@ public:
     Layout::Size GetMaxSize() const override;
 
 private:
+    bool CaretVisible() const;
+    void ResetBlink();
+    double blink_clock_ = 0.0;
+
     struct EditState {
         std::string value;
         std::size_t caret = 0;
