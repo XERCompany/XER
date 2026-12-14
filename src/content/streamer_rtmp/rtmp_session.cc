@@ -55,6 +55,27 @@ bool RtmpSession::ConnectPublish(const RtmpUrl& url, std::string* error) {
     const auto c2 = BuildHandshakeC2(s1);
     if (!transport_->WriteAll(c2.data(), c2.size(), error)) return false;
 
+    // Outbound chunk size negotiation (spec 5.4.1): the protocol
+    // default is 128 bytes — every video packet would fragment into
+    // dozens of chunks, multiplying header overhead. 4096 is the
+    // de-facto ingest value (OBS/ffmpeg both use it).
+    {
+        RtmpMessage scs;
+        scs.type = static_cast<std::uint8_t>(RtmpMessageType::kSetChunkSize);
+        scs.chunk_stream_id = 2;
+        scs.stream_id = 0;
+        const std::uint32_t size = 4096;
+        scs.payload = {static_cast<std::uint8_t>(size >> 24),
+                       static_cast<std::uint8_t>(size >> 16),
+                       static_cast<std::uint8_t>(size >> 8),
+                       static_cast<std::uint8_t>(size)};
+        std::vector<std::uint8_t> bytes;
+        writer_.WriteMessage(scs, &bytes);
+        if (!transport_->WriteAll(bytes.data(), bytes.size(), error))
+            return false;
+        writer_.SetChunkSize(size);
+    }
+
     // ---- connect(app) ----
     std::map<std::string, Amf0Value> props;
     props["app"] = Amf0Value::String(url.app);

@@ -57,9 +57,22 @@ bool MediaFileStreamer::StreamFile(const std::string& file_path,
     if (!SendSequenceHeaders(config, error)) return false;
 
     const auto start = std::chrono::steady_clock::now();
+    // Timestamp epoch normalization: mp4 edit lists often produce
+    // negative initial dts, and RTMP timestamps are unsigned ms since
+    // stream start — the first packet's dts becomes the zero point.
+    std::int64_t epoch_ms = 0;
+    bool epoch_set = false;
     CodedPacket packet;
     while (source.ReadNext(&packet, error)) {
         if (packet.type == CodedPacket::Type::kOther) continue;
+        if (!epoch_set) {
+            epoch_ms = packet.dts_ms;
+            epoch_set = true;
+        }
+        packet.pts_ms -= epoch_ms;
+        packet.dts_ms -= epoch_ms;
+        if (packet.pts_ms < 0) packet.pts_ms = 0;
+        if (packet.dts_ms < 0) packet.dts_ms = 0;
 
         // Real-time pacing: hold the output timeline to the file's dts.
         if (options_.realtime) {
