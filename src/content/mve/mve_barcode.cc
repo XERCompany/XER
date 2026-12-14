@@ -1,4 +1,5 @@
 #include "mve_barcode.h"
+#include <cstdio>
 
 #include "mve_preprocess.h"
 
@@ -230,4 +231,168 @@ BarcodeResult DecodeBarcode(const GrayImage& src) {
     return result;
 }
 
+// ---- Code 128 -------------------------------------------------------------
+
+namespace {
+
+// Code 128 symbol patterns: 106 symbols, each 11 modules wide encoded as
+// 6 alternating bar/space widths (sum of bar widths even, spaces odd).
+// Generated from the specification widths table.
+const uint8_t kC128[107][6] = {
+    {2,1,2,2,2,2},{2,2,2,1,2,2},{2,2,2,2,2,1},{1,2,1,2,2,3},{1,2,1,3,2,2},
+    {1,3,1,2,2,2},{1,2,2,2,1,3},{1,2,2,3,1,2},{1,3,2,2,1,2},{2,2,1,2,1,3},
+    {2,2,1,3,1,2},{2,3,1,2,1,2},{1,1,2,2,3,2},{1,2,2,1,3,2},{1,2,2,2,3,1},
+    {1,1,3,2,2,2},{1,2,3,1,2,2},{1,2,3,2,2,1},{2,2,3,2,1,1},{2,2,1,1,3,2},
+    {2,2,1,2,3,1},{2,1,3,2,1,2},{2,2,3,1,1,2},{3,1,2,1,3,1},{3,1,1,2,2,2},
+    {3,2,1,1,2,2},{3,2,1,2,2,1},{3,1,2,2,1,2},{3,2,2,1,1,2},{3,2,2,2,1,1},
+    {2,1,2,1,2,3},{2,1,2,3,2,1},{2,3,2,1,2,1},{1,1,1,3,2,3},{1,3,1,1,2,3},
+    {1,3,1,3,2,1},{1,1,2,3,1,3},{1,3,2,1,1,3},{1,3,2,3,1,1},{2,1,1,3,1,3},
+    {2,3,1,1,1,3},{2,3,1,3,1,1},{1,1,2,1,3,3},{1,1,2,3,3,1},{1,3,2,1,3,1},
+    {1,1,3,1,2,3},{1,1,3,3,2,1},{1,3,3,1,2,1},{3,1,3,1,2,1},{2,1,1,3,3,1},
+    {2,3,1,1,3,1},{2,1,3,1,1,3},{2,1,3,3,1,1},{2,1,3,1,3,1},{3,1,1,1,2,3},
+    {3,1,1,3,2,1},{3,3,1,1,2,1},{3,1,2,1,1,3},{3,1,2,3,1,1},{3,3,2,1,1,1},
+    {3,1,4,1,1,1},{2,2,1,4,1,1},{4,3,1,1,1,1},{1,1,1,2,2,4},{1,1,1,4,2,2},
+    {1,2,1,1,2,4},{1,2,1,4,2,1},{1,4,1,1,2,2},{1,4,1,2,2,1},{1,1,2,2,1,4},
+    {1,1,2,4,1,2},{1,2,2,1,1,4},{1,2,2,4,1,1},{1,4,2,1,1,2},{1,4,2,2,1,1},
+    {2,4,1,2,1,1},{2,2,1,1,1,4},{4,1,3,1,1,1},{2,4,1,1,1,2},{1,3,4,1,1,1},
+    {1,1,1,2,4,2},{1,2,1,1,4,2},{1,2,1,2,4,1},{1,1,4,2,1,2},{1,2,4,1,1,2},
+    {1,2,4,2,1,1},{4,1,1,2,1,2},{4,2,1,1,1,2},{4,2,1,2,1,1},{2,1,2,1,4,1},
+    {2,1,4,1,2,1},{4,1,2,1,2,1},{1,1,1,1,4,3},{1,1,1,3,4,1},{1,3,1,1,4,1},
+    {1,1,4,1,1,3},{1,1,4,3,1,1},{4,1,1,1,1,3},{4,1,1,3,1,1},{1,1,3,1,4,1},
+    {1,1,4,1,3,1},{3,1,1,1,4,1},{4,1,1,1,3,1},{2,1,1,4,1,2},{2,1,1,2,1,4},
+    {2,1,1,2,3,2},{2,3,3,1,1,1}
+};
+
+}  // namespace
+
+std::string DecodeCode128Scanline(const std::vector<uint8_t>& scanline) {
+    const int n = static_cast<int>(scanline.size());
+    uint8_t lo = 255, hi = 0;
+    for (uint8_t v : scanline) {
+        lo = std::min(lo, v);
+        hi = std::max(hi, v);
+    }
+    if (hi - lo < 40) {
+        return {};
+    }
+    const int thresh = (lo + hi) / 2;
+    std::vector<int> runs;
+    std::vector<bool> dark;
+    int run = 1;
+    for (int i = 1; i < n; ++i) {
+        const bool b0 = scanline[i - 1] < thresh;
+        const bool b1 = scanline[i] < thresh;
+        if (b0 == b1) {
+            ++run;
+        } else {
+            runs.push_back(run);
+            dark.push_back(b0);
+            run = 1;
+        }
+    }
+    runs.push_back(run);
+    dark.push_back(scanline[n - 1] < thresh);
+
+    // Decode one symbol (6 runs) at run index ri. Returns symbol value or -1.
+    auto decode_symbol = [&](size_t ri) -> int {
+        if (ri + 6 > runs.size()) {
+            return -1;
+        }
+        const float total = static_cast<float>(runs[ri] + runs[ri+1] + runs[ri+2] + runs[ri+3] + runs[ri+4] + runs[ri+5]);
+        const float module = total / 11.0f;
+        if (module < 0.5f) {
+            return -1;
+        }
+        int widths[6];
+        int wsum = 0;
+        for (int k = 0; k < 6; ++k) {
+            widths[k] = std::max(1, static_cast<int>(std::lround(runs[ri + k] / module)));
+            wsum += widths[k];
+        }
+        if (wsum != 11) {
+            return -1;  // width quantization must reproduce the 11-module grid
+        }
+        for (int sym = 0; sym < 107; ++sym) {
+            if (sym == 106) {
+                continue;  // stop is terminator structure, not data
+            }
+            bool eq = true;
+            for (int k = 0; k < 6; ++k) {
+                if (kC128[sym][k] != widths[k]) {
+                    eq = false;
+                    break;
+                }
+            }
+            if (eq) {
+                return sym;
+            }
+        }
+        return -1;
+    };
+
+    for (size_t start = 0; start + 8 < runs.size() && start < 12; ++start) {
+        if (!dark[start]) {
+            continue;  // every symbol begins on a bar
+        }
+        std::vector<int> values;
+        size_t ri = start;
+        for (;;) {
+            const int sym = decode_symbol(ri);
+            if (sym < 0) {
+                break;
+            }
+            values.push_back(sym);
+            ri += 6;
+            if (values.size() > 200) {
+                break;
+            }
+        }
+        // Layout: [start, data..., checksum] — anything trailing failed to
+        // decode (typically the stop pattern, whose width signature differs).
+
+        if (values.size() < 3) {
+            continue;
+        }
+        const int start_val = values[0];
+        if (start_val < 103 || start_val > 105) {
+            continue;
+        }
+        const int check_pos = static_cast<int>(values.size()) - 1;
+        int sum = start_val;
+        for (int i = 1; i < check_pos; ++i) {
+            sum += values[i] * i;
+        }
+        if (sum % 103 != values[check_pos]) {
+            continue;
+        }
+        std::string out;
+        int set = start_val == 103 ? 0 : start_val == 104 ? 1 : 2;
+        bool good = true;
+        for (int i = 1; i < check_pos && good; ++i) {
+            const int v = values[i];
+            if (v == 99) { set = 2; continue; }
+            if (v == 100) { set = 1; continue; }
+            if (v == 101) { set = 0; continue; }
+            if (v >= 102) { good = false; break; }
+            if (set == 2) {
+                if (v <= 99) {
+                    out += static_cast<char>('0' + v / 10);
+                    out += static_cast<char>('0' + v % 10);
+                } else {
+                    good = false;
+                }
+            } else if (set == 1) {
+                out += static_cast<char>(32 + v);
+            } else {
+                out += static_cast<char>(v < 64 ? 32 + v : v - 64);
+            }
+        }
+        if (good && !out.empty()) {
+            return out;
+        }
+    }
+    return {};
+}
+
 }  // namespace XER::MVE
+

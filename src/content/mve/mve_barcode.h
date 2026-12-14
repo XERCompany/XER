@@ -31,4 +31,7 @@ BarcodeResult DecodeBarcode(const GrayImage& src);
 // Returns empty string when no valid EAN-13 pattern is present.
 std::string DecodeEan13Scanline(const std::vector<uint8_t>& scanline);
 
+// Decode a single scanline as Code 128. Returns empty on failure.
+std::string DecodeCode128Scanline(const std::vector<uint8_t>& scanline);
+
 }  // namespace XER::MVE
