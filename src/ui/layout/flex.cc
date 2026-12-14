@@ -120,9 +120,15 @@ std::vector<Rect> DistributeRow(
             gap += extra / static_cast<float>(n - 1);
             extra = 0.0f;
         } else if (align == FlexAlign::SpaceAround) {
-            const float side = extra / static_cast<float>(n);
-            start_x += side;
-            gap += 2.0f * side;
+            // CSS space-around: every item is surrounded by equal space,
+            // so the inter-item gaps are DOUBLE the edge gaps. With n
+            // items there are n half-gap pairs: total slack divides into
+            // 2n edge-sized units, the edge getting one unit and each
+            // inner gap two. (Previously the edge consumed a full inner
+            // gap's share, overflowing the container by extra/n.)
+            const float edge = extra / (2.0f * static_cast<float>(n));
+            start_x += edge;
+            gap += 2.0f * edge;
             extra = 0.0f;
         } else if (align == FlexAlign::SpaceEvenly) {
             const float step = extra / static_cast<float>(n + 1);
