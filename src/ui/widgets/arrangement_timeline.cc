@@ -223,11 +223,11 @@ void ArrangementTimeline::Render(Rendering::Renderer& renderer,
         // labels stay readable — the Ableton/Logic pastel-clip look.
         const float hue = c.hue - std::floor(c.hue);
         auto hsv = [](float h, float s, float v) {
-            const float f = [&](int n) {
-                const float k = std::fmod(n + h * 6.0f, 6.0f);
+            auto channel = [h, s, v](int n) -> float {
+                const float k = std::fmod(static_cast<float>(n) + h * 6.0f, 6.0f);
                 return v - v * s * std::max(0.0f, std::min({k, 4.0f - k, 1.0f}));
             };
-            return Theme::Color{f(5), f(3), f(1), 1.0f};
+            return Theme::Color{channel(5), channel(3), channel(1), 1.0f};
         };
         Theme::Color fill = hsv(hue, 0.45f, 0.75f);
         renderer.FillRect(r, fill, 3.0f);
