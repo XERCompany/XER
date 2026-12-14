@@ -2,6 +2,12 @@
 
 #include "../widgets/widget.h"
 #include "../widgets/widget_tree.h"
+
+#include <fstream>
+#include <sstream>
+
+#include "../style/style_values.h"
+#include "../style/widget_style_host.h"
 #include "ui_events.h"
 #include "../rendering/windows/direct2d_renderer.h"
 #include "../rendering/renderer_provider.h"
@@ -265,6 +271,63 @@ public:
 
     void ClearTheme() {
         theme_.ClearTokens();
+        if (hwnd_ != nullptr) {
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+    }
+
+    // ── CSS styling bridge ─────────────────────────────────────────
+    // Sheets live on the WidgetTree style host; the window wires the
+    // default apply callback once so design-token properties on the
+    // root widget cascade into Theme::Tokens automatically.
+    void EnsureCssApplyWired() {
+        if (css_apply_wired_) return;
+        css_apply_wired_ = true;
+        auto* host = widget_tree_.GetStyleHost();
+        if (host == nullptr) return;
+        host->SetApplyCallback(
+            [this](Widgets::Widget& widget,
+                   const Content::CSS::ComputedStyle& style) {
+                if (&widget != root_widget_.get()) return;
+                Theme::Tokens tokens = theme_.GetTokens();
+                CSS::ApplyComputedToTokens(style, &tokens);
+                theme_.SetTokens(tokens, theme_.GetVariant());
+            });
+    }
+
+    void SetStyleSheet(std::string_view css_text) {
+        widget_tree_.SetStyleSheet(css_text);
+        EnsureCssApplyWired();
+        if (hwnd_ != nullptr) {
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+    }
+
+    void AddStyleSheet(std::string_view css_text) {
+        widget_tree_.AddStyleSheet(css_text);
+        EnsureCssApplyWired();
+        if (hwnd_ != nullptr) {
+            InvalidateRect(hwnd_, nullptr, FALSE);
+        }
+    }
+
+    bool SetStyleSheetFile(const std::string& path, std::string* error) {
+        std::ifstream in(path, std::ios::binary);
+        if (!in) {
+            if (error != nullptr) *error = "cannot open " + path;
+            return false;
+        }
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        SetStyleSheet(ss.str());
+        return true;
+    }
+
+    void ClearStyleSheets() {
+        if (auto* host = widget_tree_.GetStyleHost()) {
+            host->ClearStyleSheets();
+        }
+        widget_tree_.RequestFullDamage();
         if (hwnd_ != nullptr) {
             InvalidateRect(hwnd_, nullptr, FALSE);
         }
@@ -1240,6 +1303,7 @@ private:
     Window* window_;
     std::shared_ptr<Widgets::Widget> root_widget_;
     Widgets::WidgetTree widget_tree_;
+    bool css_apply_wired_ = false;
     Theme::Provider theme_;
     Platform::Windows::InputTranslator input_translator_;
     std::unique_ptr<Rendering::Renderer> renderer_;
@@ -1352,6 +1416,22 @@ void Window::SetTokens(Theme::Tokens tokens) {
 
 void Window::ClearTheme() {
     impl_->ClearTheme();
+}
+
+void Window::SetStyleSheet(std::string_view css_text) {
+    impl_->SetStyleSheet(css_text);
+}
+
+void Window::AddStyleSheet(std::string_view css_text) {
+    impl_->AddStyleSheet(css_text);
+}
+
+bool Window::SetStyleSheetFile(const std::string& path, std::string* error) {
+    return impl_->SetStyleSheetFile(path, error);
+}
+
+void Window::ClearStyleSheets() {
+    impl_->ClearStyleSheets();
 }
 
 std::string Window::GetLastRenderError() const {

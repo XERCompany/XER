@@ -74,6 +74,11 @@ private:
     std::function<void(Widgets::Widget&,
                        const Content::CSS::ComputedStyle&)>
         apply_;
+    // Widgets currently hidden through CSS (display:none /
+    // visibility:hidden) — tracked so the universal applier can restore
+    // visibility when the rule stops matching without force-showing
+    // widgets the application hid for its own reasons.
+    std::unordered_map<Widgets::Widget*, bool> css_hidden_;
     bool sheets_dirty_ = false;
 };
 

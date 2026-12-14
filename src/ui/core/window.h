@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <windows.h>
 
 #include "../layout/geometry.h"
@@ -87,6 +88,42 @@ public:
     // Drops any custom token set (SetTokens/SetThemeFile) so the window
     // renders with the builtin Light/Dark variant again.
     void ClearTheme();
+
+    // ── CSS styling (XER::Content::CSS engine) ─────────────────────
+    // Replaces the window's active stylesheet. Selectors match widget
+    // style identity: tag (widget type, lowercased — e.g. `button`),
+    // `#id` (SetStyleId), `.class` (AddStyleClass), `[attr]` /
+    // `[attr=v]` (SetStyleAttribute; `disabled` is synthesized),
+    // pseudo-states `:hover` `:active` `:focus`, combinators ` ` `>`
+    // `+` `~`, and inline declarations via SetInlineStyle.
+    //
+    // Universally applied without per-widget code: margin (+longhands),
+    // width/height fixed extents, display:none, visibility:hidden,
+    // opacity/filter/transform in the compositor. Design-token
+    // properties (background-color, accent-color, radius, font-size...
+    // — see style/style_values.h) set on the ROOT selector cascade
+    // into the window Theme::Tokens automatically. Widget-specific
+    // visuals read GetComputedStyle()/StyleValue().
+    //
+    // Example:
+    //   window.SetStyleSheet(R"(
+    //       :root { accent-color: #7c3aed; radius: 10px; }
+    //       button { margin: 4px; }
+    //       button:hover { opacity: 0.85; }
+    //       .hidden { display: none; }
+    //   )");
+    void SetStyleSheet(std::string_view css_text);
+    // Appends an additional sheet (later sheets win at equal
+    // specificity) — e.g. an application theme over the base widgets
+    // sheet.
+    void AddStyleSheet(std::string_view css_text);
+    // Loads a stylesheet from a .css file (UTF-8). Returns false and
+    // fills `error` when the file cannot be read; the current sheets
+    // stay untouched in that case.
+    bool SetStyleSheetFile(const std::string& path,
+                           std::string* error = nullptr);
+    // Drops all stylesheets; widgets return to unstyled geometry.
+    void ClearStyleSheets();
     // Empty after a successful paint; otherwise returns the most recent native paint error.
     std::string GetLastRenderError() const;
     // Frame-time and damage-coverage counters for the last painted frames.

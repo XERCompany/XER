@@ -1,5 +1,7 @@
 #include "style/widget_style_host.h"
 
+#include "style/style_values.h"
+
 #include <algorithm>
 #include <cctype>
 #include <typeindex>
@@ -64,6 +66,109 @@ std::string DerivedTagFor(const Widgets::Widget& w) {
 bool SameIdentity(const std::vector<std::string>& a,
                   const std::vector<std::string>& b) {
     return a == b;
+}
+
+// ── Universal CSS application ─────────────────────────────────────
+// The bridge is only "connected" when computed properties drive widget
+// mechanics without per-widget code. This layer maps the universal
+// box/visibility properties onto the Widget base contract for every
+// recalculated widget:
+//   margin (+ longhands, shorthand TRBL)  -> SetMargin
+//   width / height (lengths)              -> fixed extents
+//   display:none / visibility:hidden      -> SetVisible(false), tracked
+//     in css_hidden_ so a rule that stops matching restores visibility
+//     without force-showing widgets hidden by the application itself.
+// Paint-level properties (colors, fonts) stay widget-specific and are
+// consumed through GetComputedStyle()/StyleValue() or the apply
+// callback.
+void ApplyUniversalStyle(Widgets::Widget& widget,
+                         const Content::CSS::ComputedStyle& style,
+                         std::unordered_map<Widgets::Widget*, bool>& hidden) {
+    using Content::CSS::ComputedStyle;
+
+    // visibility/display -> mechanics
+    const std::string* display = style.Get("display");
+    const std::string* visibility = style.Get("visibility");
+    const bool css_wants_hidden =
+        (display != nullptr && *display == "none") ||
+        (visibility != nullptr &&
+         (*visibility == "hidden" || *visibility == "collapse"));
+    const bool tracked = hidden.count(&widget) != 0;
+    if (css_wants_hidden) {
+        if (widget.IsVisible()) widget.SetVisible(false);
+        hidden[&widget] = true;
+    } else if (tracked) {
+        hidden.erase(&widget);
+        if (!widget.IsVisible()) widget.SetVisible(true);
+    }
+
+    // margin: CSS order is top/right/bottom/left; EdgeInsets is
+    // left/top/right/bottom.
+    auto length_or = [](const std::string* v, float fallback) {
+        if (v == nullptr) return fallback;
+        const auto parsed = ParseLength(*v);
+        return parsed.has_value() ? *parsed : fallback;
+    };
+    float mtop = 0.0f, mright = 0.0f, mbottom = 0.0f, mleft = 0.0f;
+    bool has_margin = false;
+    if (const std::string* shorthand = style.Get("margin")) {
+        // whitespace-split shorthand: 1..4 values (CSS TRBL fan-out).
+        std::vector<float> vals;
+        std::string cur;
+        for (const char ch : *shorthand) {
+            if (ch == ' ' || ch == '	') {
+                if (!cur.empty()) {
+                    const auto v = ParseLength(cur);
+                    if (v.has_value()) vals.push_back(*v);
+                    cur.clear();
+                }
+            } else {
+                cur.push_back(ch);
+            }
+        }
+        if (!cur.empty()) {
+            const auto v = ParseLength(cur);
+            if (v.has_value()) vals.push_back(*v);
+        }
+        if (!vals.empty()) {
+            mtop = vals[0];
+            mright = vals.size() > 1 ? vals[1] : vals[0];
+            mbottom = vals.size() > 2 ? vals[2] : vals[0];
+            mleft = vals.size() > 3 ? vals[3] : mright;
+            has_margin = true;
+        }
+    }
+    if (const std::string* v = style.Get("margin-top")) {
+        mtop = length_or(v, mtop);
+        has_margin = true;
+    }
+    if (const std::string* v = style.Get("margin-right")) {
+        mright = length_or(v, mright);
+        has_margin = true;
+    }
+    if (const std::string* v = style.Get("margin-bottom")) {
+        mbottom = length_or(v, mbottom);
+        has_margin = true;
+    }
+    if (const std::string* v = style.Get("margin-left")) {
+        mleft = length_or(v, mleft);
+        has_margin = true;
+    }
+    if (has_margin) {
+        widget.SetMargin(Layout::Insets(mleft, mtop, mright, mbottom));
+    }
+
+    // width/height lengths become fixed extents; anything else
+    // (auto/percent — the box model cannot resolve percentages without
+    // a containing block here) leaves the axis untouched.
+    if (const std::string* v = style.Get("width")) {
+        if (const auto len = ParseLength(*v))
+            widget.SetFixedWidth(*len);
+    }
+    if (const std::string* v = style.Get("height")) {
+        if (const auto len = ParseLength(*v))
+            widget.SetFixedHeight(*len);
+    }
 }
 
 }  // namespace
@@ -305,6 +410,7 @@ int WidgetStyleHost::Update(const std::shared_ptr<Widgets::Widget>& root) {
         const auto it = widget_of_.find(node);
         if (it != widget_of_.end() && it->second) {
             it->second->SetComputedStyle(cs);
+            ApplyUniversalStyle(*it->second, *cs, css_hidden_);
             if (apply_) apply_(*it->second, *cs);
         }
     }
