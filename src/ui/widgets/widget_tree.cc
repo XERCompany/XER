@@ -712,8 +712,12 @@ void WidgetTree::RenderSubtree(
                             widget->Invalidate();
                         }
                     } else {
-                        anim.current = target;
+                        // Converged: erase the entry. Finished
+                        // transitions must not linger in the map -
+                        // a dead widget's reused address would
+                        // otherwise resurrect its animation state.
                         opacity = target;
+                        transition_opacity_.erase(it);
                     }
                 }
             }
@@ -823,8 +827,11 @@ void WidgetTree::RenderSubtree(
                                     widget->Invalidate();
                                 }
                             } else {
-                                anim.current = anim.target;
+                                // Converged: drop the entry - see the
+                                // opacity path for why lingering state
+                                // is a use-after-reuse hazard.
                                 paint_fill = anim.target;
+                                transition_fill_.erase(it);
                             }
                         }
                     }
