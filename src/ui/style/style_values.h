@@ -47,6 +47,9 @@ struct CssVisualOverrides {
     std::optional<Theme::Color> text;     // color
     std::optional<float> radius;          // border-radius
     std::optional<float> stroke_width;    // border-width
+    // border-style: 0=solid 1=dashed 2=dotted (none/hidden suppress
+    // the border entirely by clearing stroke at consumption time).
+    std::optional<int> stroke_dash;
     std::optional<float> font_size;       // font-size
     std::optional<float> padding;         // padding (uniform shorthand)
     // text-align: 0=left (default), 1=center, 2=right. Only the values
@@ -93,6 +96,7 @@ struct CssVisualOverrides {
     std::optional<Theme::Color> accent;
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
+               stroke_dash ||
                font_size || padding || text_align || font_family ||
                font_weight || accent || text_transform || text_decoration || italic || shadow_color || outline_color || cursor || letter_spacing;
     }

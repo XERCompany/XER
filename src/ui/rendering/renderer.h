@@ -105,6 +105,14 @@ public:
         (void)offset_x; (void)offset_y;
     }
     virtual void StrokeRect(Layout::Rect rect, Theme::Color color, float width, float radius) = 0;
+    // Dashed/dotted variant: dash_style 0=solid 1=dashed 2=dotted.
+    // The base implementation degrades to solid so renderers without
+    // dash support (Vulkan, stream) stay correct; Direct2D overrides
+    // with real stroke-style dashes.
+    virtual void StrokeRectDashed(Layout::Rect rect, Theme::Color color, float width, float radius, int dash_style) {
+        (void)dash_style;
+        StrokeRect(rect, color, width, radius);
+    }
     virtual void DrawLine(
         Layout::Point start,
         Layout::Point end,

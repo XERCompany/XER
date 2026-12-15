@@ -678,9 +678,12 @@ void WidgetTree::RenderSubtree(
                                   css.radius.value_or(0.0f));
             }
             if (css.stroke && css.stroke->a > 0.0f) {
-                renderer.StrokeRect(widget->bounds_, *css.stroke,
-                                    css.stroke_width.value_or(1.0f),
-                                    css.radius.value_or(0.0f));
+                const float bw = css.stroke_width.value_or(1.0f);
+                if (bw > 0.0f) {
+                    renderer.StrokeRectDashed(widget->bounds_, *css.stroke,
+                                              bw, css.radius.value_or(0.0f),
+                                              css.stroke_dash.value_or(0));
+                }
             }
         }
         widget->Render(renderer, tokens);

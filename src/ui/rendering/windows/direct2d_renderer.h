@@ -48,6 +48,7 @@ public:
                     Theme::Color color, float offset_x,
                     float offset_y) override;
     void StrokeRect(Layout::Rect rect, Theme::Color color, float width, float radius) override;
+    void StrokeRectDashed(Layout::Rect rect, Theme::Color color, float width, float radius, int dash_style) override;
     void DrawLine(
         Layout::Point start,
         Layout::Point end,

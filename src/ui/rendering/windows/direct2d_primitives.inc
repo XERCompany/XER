@@ -76,6 +76,56 @@ void D2D_CLASS::StrokeRect(
     ++counters_.draw_calls;
 }
 
+void D2D_CLASS::StrokeRectDashed(
+    Layout::Rect rect,
+    Theme::Color color,
+    float width,
+    float radius,
+    int dash_style
+) {
+    if (dash_style == 0) {
+        StrokeRect(rect, color, width, radius);
+        return;
+    }
+    RequireFrame();
+    rect = NormalizeRect(rect);
+    if (rect.width <= 0.0f || rect.height <= 0.0f || !(width > 0.0f)) {
+        return;
+    }
+    // Dash pattern units are multiples of the stroke width: the CSS
+    // dashed/dotted rendering in browsers is UA-defined, so the common
+    // 3/1 (dash) and 1/1 (dot, rounded caps) conventions apply.
+    D2D1_STROKE_STYLE_PROPERTIES props{};
+    props.dashCap = D2D1_CAP_STYLE_ROUND;
+    props.startCap = D2D1_CAP_STYLE_ROUND;
+    props.endCap = D2D1_CAP_STYLE_ROUND;
+    float dashes[2] = {3.0f, 1.0f};
+    UINT32 count = 2;
+    if (dash_style == 2) {
+        dashes[0] = 0.1f;  // near-zero dash + round cap reads as a dot
+        dashes[1] = 2.0f;
+    }
+    Microsoft::WRL::ComPtr<ID2D1StrokeStyle> stroke_style;
+    if (FAILED(d2d_factory_->CreateStrokeStyle(
+            props, dashes, count, stroke_style.GetAddressOf())) ||
+        stroke_style == nullptr) {
+        StrokeRect(rect, color, width, radius);
+        return;
+    }
+    auto* brush = Brush();
+    brush->SetColor(ToColor(color));
+    const auto bounds = ToRect(rect);
+    const float safe_radius = std::clamp(
+        radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
+    if (safe_radius == 0.0f) {
+        dc_->DrawRectangle(bounds, brush, width, stroke_style.Get());
+    } else {
+        const auto rounded = D2D1::RoundedRect(bounds, safe_radius, safe_radius);
+        dc_->DrawRoundedRectangle(rounded, brush, width, stroke_style.Get());
+    }
+    ++counters_.draw_calls;
+}
+
 void D2D_CLASS::DrawLine(
     Layout::Point start,
     Layout::Point end,
