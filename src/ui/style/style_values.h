@@ -121,6 +121,7 @@ struct CssVisualOverrides {
         float x = 0.0f;
         float y = 0.0f;
         float blur = 0.0f;
+        float spread = 0.0f;
     };
     std::vector<ShadowLayer> shadows;
     // text-shadow layers (same grammar as box-shadow).

@@ -855,8 +855,18 @@ void WidgetTree::RenderSubtree(
             // iteration runs back-to-front and later layers land on top.
             for (auto it = css.shadows.rbegin(); it != css.shadows.rend(); ++it) {
                 if (it->color.a > 0.0f) {
-                    renderer.DrawShadow(widget->bounds_,
-                                        css.radius.value_or(0.0f),
+                    // Spread expands the shadow geometry in every
+                    // direction (negative contracts) before blur.
+                    auto sr = widget->bounds_;
+                    if (it->spread != 0.0f) {
+                        sr.x -= it->spread;
+                        sr.y -= it->spread;
+                        sr.width += 2.0f * it->spread;
+                        sr.height += 2.0f * it->spread;
+                    }
+                    renderer.DrawShadow(sr,
+                                        css.radius.value_or(0.0f) +
+                                            std::max(0.0f, it->spread),
                                         it->blur, it->color, it->x, it->y);
                 }
             }

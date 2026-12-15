@@ -719,8 +719,11 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                 if (have_color && lens.size() >= 2) {
                     layer.x = lens[0];
                     layer.y = lens[1];
-                    layer.blur = (lens.size() >= 3 ? lens[2] : 0.0f) +
-                                 (lens.size() >= 4 ? lens[3] : 0.0f);
+                    layer.blur = lens.size() >= 3 ? lens[2] : 0.0f;
+                    // The 4th length is spread: geometry expansion,
+                    // not extra blur - kept separate so the renderer
+                    // inflates the shadow rect properly.
+                    layer.spread = lens.size() >= 4 ? lens[3] : 0.0f;
                     dst->push_back(layer);
                 }
             }
