@@ -538,6 +538,7 @@ bool Button::HandleEvent(const Event& event) {
         if (held_) {
             held_ = false;
             press_.SetTarget(0.0f);
+            SetActive(false);
         }
         return false;
     }
@@ -563,6 +564,8 @@ bool Button::HandleEvent(const Event& event) {
             if (event.mouse_button == MouseButton::Left) {
                 held_ = true;
                 press_.SetTarget(1.0f);
+                // The widget active state is what CSS :active matches.
+                SetActive(true);
                 Invalidate();
                 return true;
             }
@@ -571,6 +574,7 @@ bool Button::HandleEvent(const Event& event) {
             if (held_ && event.mouse_button == MouseButton::Left) {
                 held_ = false;
                 press_.SetTarget(0.0f);
+                SetActive(false);
                 Invalidate();
                 return true;
             }
@@ -583,6 +587,7 @@ bool Button::HandleEvent(const Event& event) {
             if (event.mouse_button == MouseButton::Left) {
                 held_ = false;
                 press_.SetTarget(0.0f);
+                SetActive(false);
                 if (loading_) {
                     return true; // busy: consume but don't fire
                 }
