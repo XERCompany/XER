@@ -447,6 +447,12 @@ public:
     void SetFixedSize(float w, float h);
     void SetFixedWidth(float w);
     void SetFixedHeight(float h);
+    // CSS min/max-width/height constraints, applied in the same
+    // ResolveBoundsInCell funnel as fixed extents: -1 means unset.
+    void SetMinWidth(float w);
+    void SetMaxWidth(float w);
+    void SetMinHeight(float h);
+    void SetMaxHeight(float h);
     void ClearFixedSize();
     bool HasFixedWidth() const { return fixed_width_ >= 0.0f; }
     bool HasFixedHeight() const { return fixed_height_ >= 0.0f; }
@@ -509,7 +515,11 @@ private:
     int indent_ = 0;
     bool scaled_contents_ = false;
     float fixed_width_ = -1.0f;   // < 0 = unset
-    float fixed_height_ = -1.0f;  // < 0 = unset
+    float fixed_height_ = -1.0f;
+    float min_width_ = -1.0f;
+    float max_width_ = -1.0f;
+    float min_height_ = -1.0f;
+    float max_height_ = -1.0f;  // < 0 = unset
     Theme::Tokens cached_tokens_{};
     bool visible_ = true;
     bool enabled_ = true;

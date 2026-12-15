@@ -179,6 +179,44 @@ void ApplyUniversalStyle(
         widget.SetFixedWidth(-1.0f);
         applied.width = false;
     }
+    // min/max constraints follow the same release-when-gone pattern as
+    // fixed extents; clamping happens in ResolveBoundsInCell.
+    if (const std::string* v = style.Get("min-width")) {
+        if (const auto len = ParseLength(*v)) {
+            widget.SetMinWidth(*len);
+            applied.min_width = true;
+        }
+    } else if (applied.min_width) {
+        widget.SetMinWidth(-1.0f);
+        applied.min_width = false;
+    }
+    if (const std::string* v = style.Get("max-width")) {
+        if (const auto len = ParseLength(*v)) {
+            widget.SetMaxWidth(*len);
+            applied.max_width = true;
+        }
+    } else if (applied.max_width) {
+        widget.SetMaxWidth(-1.0f);
+        applied.max_width = false;
+    }
+    if (const std::string* v = style.Get("min-height")) {
+        if (const auto len = ParseLength(*v)) {
+            widget.SetMinHeight(*len);
+            applied.min_height = true;
+        }
+    } else if (applied.min_height) {
+        widget.SetMinHeight(-1.0f);
+        applied.min_height = false;
+    }
+    if (const std::string* v = style.Get("max-height")) {
+        if (const auto len = ParseLength(*v)) {
+            widget.SetMaxHeight(*len);
+            applied.max_height = true;
+        }
+    } else if (applied.max_height) {
+        widget.SetMaxHeight(-1.0f);
+        applied.max_height = false;
+    }
     if (const std::string* v = style.Get("height")) {
         if (const auto len = ParseLength(*v)) {
             widget.SetFixedHeight(*len);

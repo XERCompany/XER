@@ -336,3 +336,30 @@ XER_UI_TEST(WidgetTree_OpacityTransitionInterpolates) {
                               "converged to target", __FILE__, __LINE__);
     }
 }
+
+XER_UI_TEST(WidgetTree_MinMaxSizeClamps) {
+    using XER::UI::Theme::Tokens;
+    auto root = std::make_shared<CssBox>("div");
+    auto child = std::make_shared<CssBox>("button");
+    root->AddChild(child);
+    WidgetTree tree;
+    tree.SetRoot(root);
+    // Narrower than the slot: min-width wins over the fill width.
+    tree.SetStyleSheet("button { min-width: 300px; max-height: 20px; }");
+    tree.Layout({0, 0, 100, 40}, Tokens{});
+    // CssBox::Layout is a no-op, so drive the cell resolution funnel
+    // directly: every real container reaches it through SetBounds.
+    child->SetBounds({0, 0, 100, 40});
+    XER::UI::Test::ExpectEqual(300.0f, child->GetBounds().width,
+                               "min-width clamps fill", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(20.0f, child->GetBounds().height,
+                               "max-height clamps fill", __FILE__, __LINE__);
+    // Rule removal releases the constraint, restoring the fill size.
+    tree.SetStyleSheet("button { margin: 0px; }");
+    tree.Layout({0, 0, 100, 40}, Tokens{});
+    child->SetBounds({0, 0, 100, 40});
+    XER::UI::Test::ExpectEqual(100.0f, child->GetBounds().width,
+                               "released min-width", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(40.0f, child->GetBounds().height,
+                               "released max-height", __FILE__, __LINE__);
+}

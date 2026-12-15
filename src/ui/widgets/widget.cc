@@ -409,7 +409,9 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
     // verbatim — the legacy contract every existing widget relies on.
     if (margin_.IsEmpty() && indent_ <= 0 &&
         alignment_ == Alignment::Default &&
-        fixed_width_ < 0.0f && fixed_height_ < 0.0f) {
+        fixed_width_ < 0.0f && fixed_height_ < 0.0f &&
+        min_width_ < 0.0f && max_width_ < 0.0f &&
+        min_height_ < 0.0f && max_height_ < 0.0f) {
         return cell;
     }
 
@@ -464,10 +466,22 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
         vm = Layout::AlignMode::Leading;
     }
 
-    const Layout::Size desired{
+    Layout::Size desired{
         fixed_width_ >= 0.0f ? fixed_width_ : preferred.width,
         fixed_height_ >= 0.0f ? fixed_height_ : preferred.height};
-    return Layout::AlignedRect(box, desired, hm, vm);
+    // min/max constraints clamp the desired extents; a fill axis still
+    // fills, but the aligned result is clamped again below since fill
+    // sizes come from the box rather than the desired size.
+    if (min_width_ >= 0.0f) desired.width = std::max(desired.width, min_width_);
+    if (max_width_ >= 0.0f) desired.width = std::min(desired.width, max_width_);
+    if (min_height_ >= 0.0f) desired.height = std::max(desired.height, min_height_);
+    if (max_height_ >= 0.0f) desired.height = std::min(desired.height, max_height_);
+    Layout::Rect resolved = Layout::AlignedRect(box, desired, hm, vm);
+    if (min_width_ >= 0.0f) resolved.width = std::max(resolved.width, min_width_);
+    if (max_width_ >= 0.0f) resolved.width = std::min(resolved.width, max_width_);
+    if (min_height_ >= 0.0f) resolved.height = std::max(resolved.height, min_height_);
+    if (max_height_ >= 0.0f) resolved.height = std::min(resolved.height, max_height_);
+    return resolved;
 }
 
 // ── Universal layout-geometry contract ──────────────────────────────
@@ -559,6 +573,34 @@ void Widget::SetFixedHeight(float h) {
         return;
     }
     fixed_height_ = next;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetMinWidth(float w) {
+    if (min_width_ == w) return;
+    min_width_ = w;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetMaxWidth(float w) {
+    if (max_width_ == w) return;
+    max_width_ = w;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetMinHeight(float h) {
+    if (min_height_ == h) return;
+    min_height_ = h;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetMaxHeight(float h) {
+    if (max_height_ == h) return;
+    max_height_ = h;
     RequestLayout();
     Invalidate();
 }
