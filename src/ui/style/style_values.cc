@@ -399,8 +399,24 @@ std::string ApplyTextTransform(std::string_view text, int transform) {
 CssVisualOverrides
 ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     CssVisualOverrides out;
+    // currentColor resolves against the computed 'color' of the same
+    // element, so it is evaluated first and captured by the resolver.
+    if (const std::string* v = style.Get("color")) {
+        if (const auto c = ParseColor(*v)) out.text = *c;
+    }
+    auto resolve_color = [&](const std::string& raw)
+        -> std::optional<XER::UI::Theme::Color> {
+        std::string lower = raw;
+        for (auto& ch : lower) ch = static_cast<char>(std::tolower(ch));
+        if (lower == "currentcolor") {
+            // Fallback when no color cascaded: the spec initial is
+            // canvastext - opaque black on light themes.
+            return out.text.value_or(XER::UI::Theme::Color{0, 0, 0, 1});
+        }
+        return ParseColor(raw);
+    };
     if (const std::string* v = style.Get("background-color")) {
-        if (const auto c = ParseColor(*v)) out.fill = *c;
+        if (const auto c = resolve_color(*v)) out.fill = *c;
     }
     if (const std::string* v = style.Get("border-style")) {
         if (*v == "dashed") out.stroke_dash = 1;
@@ -413,10 +429,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         } else out.stroke_dash = 0;
     }
     if (const std::string* v = style.Get("border-color")) {
-        if (const auto c = ParseColor(*v)) out.stroke = *c;
-    }
-    if (const std::string* v = style.Get("color")) {
-        if (const auto c = ParseColor(*v)) out.text = *c;
+        if (const auto c = resolve_color(*v)) out.stroke = *c;
     }
     if (const std::string* v = style.Get("border-radius")) {
         if (const auto l = ParseLength(*v)) out.radius = *l;
@@ -527,7 +540,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else out.cursor = 0;
     }
     if (const std::string* v = style.Get("outline-color")) {
-        if (const auto c = ParseColor(*v)) out.outline_color = *c;
+        if (const auto c = resolve_color(*v)) out.outline_color = *c;
     }
     if (const std::string* v = style.Get("outline-width")) {
         if (const auto l = ParseLength(*v)) out.outline_width = *l;
@@ -572,7 +585,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                 bool have_color = false;
                 for (const auto& tok : toks) {
                     if (tok == "inset") continue;
-                    if (const auto c = ParseColor(tok)) {
+                    if (const auto c = resolve_color(tok)) {
                         layer.color = *c;
                         have_color = true;
                     } else if (const auto l = ParseLength(tok)) {
@@ -600,7 +613,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
-            if (const auto c = ParseColor(*v)) out.accent = *c;
+            if (const auto c = resolve_color(*v)) out.accent = *c;
         }
     }
     if (const std::string* v = style.Get("font-family")) {
