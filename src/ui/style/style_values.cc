@@ -600,6 +600,26 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     for (const char* key : bg_keys) {
         const std::string* v = style.Get(key);
         if (v == nullptr) continue;
+        // url(...) backgrounds: quoted or bare path, stored for the
+        // paint path (renderer caches decoded bitmaps by path).
+        const auto url_at = v->find("url(");
+        if (url_at != std::string::npos) {
+            const auto uclose = v->find(')', url_at);
+            if (uclose != std::string::npos) {
+                std::string path = v->substr(url_at + 4,
+                                             uclose - url_at - 4);
+                // strip quotes and whitespace
+                while (!path.empty() &&
+                       (path.front() == ' ' || path.front() == '"' ||
+                        path.front() == '\''))
+                    path.erase(path.begin());
+                while (!path.empty() &&
+                       (path.back() == ' ' || path.back() == '"' ||
+                        path.back() == '\''))
+                    path.pop_back();
+                if (!path.empty()) out.background_image = path;
+            }
+        }
         bool radial = false;
         auto fn = v->find("linear-gradient(");
         if (fn == std::string::npos) {

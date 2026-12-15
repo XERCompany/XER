@@ -1149,6 +1149,13 @@ void WidgetTree::RenderSubtree(
                                       css.radius.value_or(0.0f));
                 }
             }
+            // background-image: url() — stretched into the widget box
+            // clipped to the border radius, between the fill and the
+            // widget's own content.
+            if (!css.background_image.empty()) {
+                renderer.DrawImage(css.background_image, widget->bounds_,
+                                   1.0f, css.radius.value_or(0.0f));
+            }
             // XER signature shimmer: a soft light band sweeping left to
             // right once per period, wall-clock synced across widgets.
             // Three alpha-graded bands approximate a gaussian falloff
