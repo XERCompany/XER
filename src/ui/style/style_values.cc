@@ -219,6 +219,24 @@ CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "right" || *v == "end") out.text_align = 2;
         else out.text_align = 0;  // left/start/justify — default flow
     }
+    if (const std::string* v = style.Get("font-family")) {
+        // First face in the comma list, quotes stripped. Generic CSS
+        // families map onto guaranteed-installed Windows faces; the
+        // empty default (sans-serif/system-ui) keeps the renderer
+        // default so absence of the property is indistinguishable.
+        std::string first = v->substr(0, v->find(','));
+        std::size_t b = first.find_first_not_of(" 	");
+        std::size_t e = first.find_last_not_of(" 	");
+        first = b == std::string::npos ? "" : first.substr(b, e - b + 1);
+        if (first.size() >= 2 && (first.front() == '"' || first.front() == 0x27) &&
+            first.back() == first.front())
+            first = first.substr(1, first.size() - 2);
+        if (first == "monospace") out.font_family = "Consolas";
+        else if (first == "serif") out.font_family = "Georgia";
+        else if (!first.empty() && first != "sans-serif" &&
+                 first != "system-ui")
+            out.font_family = first;
+    }
     return out;
 }
 

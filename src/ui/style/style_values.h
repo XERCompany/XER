@@ -2,6 +2,7 @@
 #define XER_UI_STYLE_STYLE_VALUES_H
 
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "theme/color.h"
@@ -51,9 +52,10 @@ struct CssVisualOverrides {
     // meaningful for single-line widget text are mapped; justify/start/
     // end collapse onto the default so theme behavior survives.
     std::optional<int> text_align;
+    std::optional<std::string> font_family;  // font-family (first face)
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
-               font_size || padding || text_align;
+               font_size || padding || text_align || font_family;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

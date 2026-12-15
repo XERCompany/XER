@@ -1,6 +1,7 @@
 #ifndef XER_UI_RENDERING_RENDERER_H
 #define XER_UI_RENDERING_RENDERER_H
 
+#include <string>
 #include <cstdint>
 #include <string_view>
 
@@ -26,6 +27,10 @@ struct TextStyle {
     // columns). Renderers map this to the platform monospace face
     // (Consolas on Windows); false keeps the proportional UI font.
     bool monospace = false;
+    // Explicit font family name (CSS font-family). Empty keeps the
+    // renderer default. Trailing member so positional aggregate init
+    // in existing callers still compiles unchanged.
+    std::string family;
 };
 
 class Renderer {

@@ -67,18 +67,21 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
         !IsEnabled() || muted_ ? tokens.muted : tokens.foreground;
     float font_size = tokens.font_body;
     int text_align = 0;  // 0 left, 1 center, 2 right
+    std::string font_family;
     // CSS bridge: explicit color/font-size win over theme+muted state.
     if (const auto computed = GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
         if (css.text) text_color = *css.text;
         if (css.font_size) font_size = *css.font_size;
         if (css.text_align) text_align = *css.text_align;
+        if (css.font_family) font_family = *css.font_family;
     }
-    const Rendering::TextStyle style{
+    Rendering::TextStyle style{
         text_color,
         font_size,
         400
     };
+    style.family = font_family;
     // Populate the measure cache so GetMinSize/GetPreferredSize report
     // real metrics even when no text-measure target is installed. A
     // changed measurement means the preferred size just moved — flag a
@@ -128,15 +131,21 @@ Rendering::TextStyle Label::MeasureStyle() const {
     float size = CachedLayoutTokens().font_body;
     // Measurement must agree with Render — an explicit CSS font-size
     // changes the honest extents, not just the paint.
+    std::string family;
     if (const auto computed = GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
         if (css.font_size) size = *css.font_size;
+        if (css.font_family) family = *css.font_family;
     }
-    return Rendering::TextStyle{
+    Rendering::TextStyle style{
         Theme::Color{},
         size > 0.0f ? size : 14.0f,
         400
     };
+    // Measurement must use the same face as Render — family metrics
+    // differ (wider/narrower), so a CSS font-family changes extents.
+    style.family = family;
+    return style;
 }
 
 Layout::Size Label::Measure(std::string_view text) const {

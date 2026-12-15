@@ -232,11 +232,28 @@ Microsoft::WRL::ComPtr<IDWriteTextFormat> D2D_CLASS::CreateTextFormat(
     }
 
     // Consolas ships with every Windows since Vista — the guaranteed
-    // monospace face (Cascadia is not installed by default).
+    // monospace face (Cascadia is not installed by default). An explicit
+    // CSS font-family wins over both defaults; DirectWrite falls back
+    // through the system font link chain for unknown names, so a
+    // misspelled family degrades instead of failing the frame.
+    std::wstring family_wide;
+    const wchar_t* family = style.monospace ? L"Consolas" : L"Segoe UI";
+    if (!style.family.empty()) {
+        const int need = MultiByteToWideChar(
+            CP_UTF8, 0, style.family.data(),
+            static_cast<int>(style.family.size()), nullptr, 0);
+        if (need > 0) {
+            family_wide.resize(static_cast<std::size_t>(need));
+            MultiByteToWideChar(CP_UTF8, 0, style.family.data(),
+                                static_cast<int>(style.family.size()),
+                                family_wide.data(), need);
+            family = family_wide.c_str();
+        }
+    }
     Microsoft::WRL::ComPtr<IDWriteTextFormat> format;
     ThrowIfFailed(
         write_factory_->CreateTextFormat(
-            style.monospace ? L"Consolas" : L"Segoe UI",
+            family,
             nullptr,
             static_cast<DWRITE_FONT_WEIGHT>(std::clamp(style.weight, 1, 999)),
             DWRITE_FONT_STYLE_NORMAL,
