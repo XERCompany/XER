@@ -1219,7 +1219,8 @@ void WidgetTree::RenderSubtree(
             // widget's own content.
             if (!css.background_image.empty()) {
                 renderer.DrawImage(css.background_image, widget->bounds_,
-                                   1.0f, css.radius.value_or(0.0f));
+                                   1.0f, css.radius.value_or(0.0f),
+                                   css.background_fit);
             }
             // XER signature shimmer: a soft light band sweeping left to
             // right once per period, wall-clock synced across widgets.

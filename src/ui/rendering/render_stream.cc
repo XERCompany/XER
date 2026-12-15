@@ -624,7 +624,10 @@ void StreamRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
     Emit(std::move(m));
 }
 bool StreamRenderer::DrawImage(std::string_view path, Layout::Rect rect,
-                               float opacity, float corner_radius) {
+                               float opacity, float corner_radius, int fit) {
+    // The stream format carries two floats; fit is applied process-side
+    // v1, remote workers stretch (documented lossy fallback).
+    (void)fit;
     std::vector<uint8_t> m;
     Stream::StreamWriter::DrawImage(m, path, rect, opacity,
                                     corner_radius);

@@ -1619,7 +1619,8 @@ void VulkanRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
 }
 
 bool VulkanRenderer::DrawImage(std::string_view path, Layout::Rect rect,
-                               float opacity, float corner_radius) {
+                               float opacity, float corner_radius, int fit) {
+    (void)fit;  // fit modes fall back to stretch in the vulkan path.
     Impl& impl = *impl_;
     if (!impl.frame_started) {
         return false;
@@ -1821,7 +1822,7 @@ void VulkanRenderer::PushClip(Layout::Rect) {}
 void VulkanRenderer::PopClip() {}
 void VulkanRenderer::DrawBackdropBlur(Layout::Rect, float) {}
 bool VulkanRenderer::DrawImage(std::string_view, Layout::Rect, float,
-                               float) {
+                               float, int) {
     return false;
 }
 bool VulkanRenderer::DrawFrameBgra(const void*, int, int, Layout::Rect,

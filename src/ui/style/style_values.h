@@ -133,6 +133,8 @@ struct CssVisualOverrides {
     float backdrop_blur = 0.0f;
     // background-image: url(...) — filesystem path, empty = none.
     std::string background_image;
+    // background-size fit mode: 0 stretch (default), 1 cover, 2 contain.
+    int background_fit = 0;
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).

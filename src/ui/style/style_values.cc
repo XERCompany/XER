@@ -618,6 +618,10 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                         path.back() == '\''))
                     path.pop_back();
                 if (!path.empty()) out.background_image = path;
+    if (const std::string* bs = style.Get("background-size")) {
+        if (bs->find("cover") != std::string::npos) out.background_fit = 1;
+        else if (bs->find("contain") != std::string::npos) out.background_fit = 2;
+    }
             }
         }
         bool radial = false;

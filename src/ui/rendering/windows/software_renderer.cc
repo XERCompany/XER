@@ -654,7 +654,8 @@ void SoftwareRenderer::BlendImage(const Image& img, Layout::Rect dst_dip,
 }
 
 bool SoftwareRenderer::DrawImage(std::string_view path, Layout::Rect rect,
-                                 float opacity, float corner_radius) {
+                                 float opacity, float corner_radius, int fit) {
+    (void)fit;  // fit modes are a D2D refinement; software stretches.
     RequireFrame();
     rect = NormalizeRect(rect);
     if (path.empty() || rect.width <= 0.0f || rect.height <= 0.0f ||

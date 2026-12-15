@@ -661,7 +661,8 @@ Microsoft::WRL::ComPtr<ID2D1Bitmap> D2D_CLASS::LoadImageBitmap(
 }
 
 bool D2D_CLASS::DrawImage(std::string_view path, Layout::Rect rect,
-                                 float opacity, float corner_radius) {
+                                 float opacity, float corner_radius,
+                                 int fit) {
     RequireFrame();
     rect = NormalizeRect(rect);
     if (path.empty() || rect.width <= 0.0f || rect.height <= 0.0f ||
@@ -683,11 +684,45 @@ bool D2D_CLASS::DrawImage(std::string_view path, Layout::Rect rect,
         return false;
     }
 
-    const auto bounds = ToRect(rect);
-    const D2D1_RECT_F src = D2D1::RectF(
+    auto bounds = ToRect(rect);
+    D2D1_RECT_F src = D2D1::RectF(
         0.0f, 0.0f,
         static_cast<float>(bitmap->GetPixelSize().width),
         static_cast<float>(bitmap->GetPixelSize().height));
+    // background-size fit modes: cover crops the source to the box's
+    // aspect (centered); contain letterboxes the destination the same
+    // way. Both keep the bitmap's aspect instead of stretching.
+    if (fit != 0 && src.right > 0.0f && src.bottom > 0.0f) {
+        const float img_aspect = src.right / src.bottom;
+        const float box_aspect = rect.width / rect.height;
+        if (fit == 1) {
+            // cover: crop the longer source axis symmetrically.
+            if (img_aspect > box_aspect) {
+                const float want_w = src.bottom * box_aspect;
+                const float crop = (src.right - want_w) * 0.5f;
+                src.left += crop;
+                src.right -= crop;
+            } else {
+                const float want_h = src.right / box_aspect;
+                const float crop = (src.bottom - want_h) * 0.5f;
+                src.top += crop;
+                src.bottom -= crop;
+            }
+        } else {
+            // contain: shrink the destination into a centered fit.
+            if (img_aspect > box_aspect) {
+                const float want_h = rect.width / img_aspect;
+                const float pad = (rect.height - want_h) * 0.5f;
+                bounds.top += pad;
+                bounds.bottom -= pad;
+            } else {
+                const float want_w = rect.height * img_aspect;
+                const float pad = (rect.width - want_w) * 0.5f;
+                bounds.left += pad;
+                bounds.right -= pad;
+            }
+        }
+    }
     const float radius = std::clamp(
         corner_radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
     if (radius <= 0.0f) {

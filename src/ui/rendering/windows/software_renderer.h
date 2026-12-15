@@ -59,7 +59,8 @@ public:
     void PopClip() override;
     void DrawBackdropBlur(Layout::Rect rect, float radius) override;
     bool DrawImage(std::string_view path, Layout::Rect rect,
-                   float opacity, float corner_radius) override;
+                   float opacity, float corner_radius,
+                   int fit = 0) override;
     bool DrawFrameBgra(const void* bgra, int width, int height,
                        Layout::Rect dst_rect, float opacity) override;
     void PushLayer(float opacity, std::uint32_t blend_mode,

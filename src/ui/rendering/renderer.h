@@ -181,7 +181,8 @@ public:
     // Returns false when the path is empty or the image cannot be decoded,
     // so callers can fall back to a placeholder.
     virtual bool DrawImage(std::string_view path, Layout::Rect rect,
-                           float opacity = 1.0f, float corner_radius = 0.0f) {
+                           float opacity = 1.0f, float corner_radius = 0.0f,
+                           int fit = 0) {
         (void)path;
         (void)rect;
         (void)opacity;
