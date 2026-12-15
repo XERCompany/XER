@@ -520,6 +520,9 @@ ep_cmake(libaom
 ep_cmake(libavif
     GIT https://github.com/AOMediaCodec/libavif.git
     TAG v1.2.0
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/libavif/merge_static_libs.cmake"
+            "<SOURCE_DIR>/cmake/Modules/"
     DEFINES AVIF_CODEC_AOM=ON AVIF_LIBYUV=OFF AVIF_CODEC_DAV1D=OFF AVIF_BUILD_TESTS=OFF
             AVIF_BUILD_APPS=OFF AVIF_BUILD_SHARED_LIBS=OFF
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
