@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,12 +21,16 @@ struct SimpleSelector {
         kFocus, kHover, kActive,
         kFirstChild, kLastChild, kNthChild, kRoot,
         kDisabled, kEnabled, kChecked,
+        kNot,  // :not(<compound>) — nested negation
     };
     Type type = Type::kTag;
     std::string value;       // tag / id / class / attribute name
     std::string attr_value;  // [attr=val]
     int nth_a = 0;           // :nth-child(an+b) — a
     int nth_b = 0;           // :nth-child(an+b) — b
+    // :not(...) — the negated inner compound. Indirected because
+    // CompoundSelector recursively contains SimpleSelectors.
+    std::shared_ptr<struct CompoundSelector> nested;
 };
 
 // Dynamic pseudo mask bits (design doc: elements whose style fails

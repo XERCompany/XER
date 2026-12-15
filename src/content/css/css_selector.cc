@@ -87,6 +87,21 @@ bool CompoundSelector::Matches(const CSSElement& el,
                 // Stateless, so no dynamic-pseudo bit.
                 if (el.Parent() != nullptr) return false;
                 break;
+            case SimpleSelector::Type::kNot: {
+                // Negation: strict-match the inner compound against the
+                // element's real state. In conditional mode the inner
+                // dynamic pseudos still subscribe the element to
+                // invalidation — :not(:hover) must reevaluate when the
+                // hover state flips either way.
+                if (!s.nested) return false;
+                if (ignored) {
+                    std::uint8_t inner = 0;
+                    s.nested->Matches(el, cache, &inner);
+                    *ignored |= inner;
+                }
+                if (s.nested->Matches(el, cache, nullptr)) return false;
+                break;
+            }
             case SimpleSelector::Type::kDisabled:
                 // State pseudos ride the attribute channel — hosts
                 // synthesize disabled/checked attributes from their
@@ -127,6 +142,74 @@ void ParseNth(const std::string& expr, int* a, int* b) {
 }
 
 bool ParsePseudo(CompoundSelector* comp, const std::string& tok,
+                 std::size_t* i);
+
+static void ParseCompoundSimples(const std::string& tok,
+                                 CompoundSelector* comp) {
+    std::size_t i = 0;
+    if (i < tok.size() && tok[i] == '*') {
+        comp->simples.push_back({SimpleSelector::Type::kUniversal, {}});
+        ++i;
+    }
+    std::size_t start = i;
+    while (start < tok.size() &&
+           std::isalpha(static_cast<unsigned char>(tok[start])))
+        ++start;
+    if (start > i) {
+        comp->simples.push_back(
+            {SimpleSelector::Type::kTag, tok.substr(i, start - i)});
+    }
+    i = start;
+    while (i < tok.size()) {
+        if (tok[i] == '.') {
+            std::size_t j = i + 1;
+            while (j < tok.size() &&
+                   (std::isalnum(static_cast<unsigned char>(tok[j])) ||
+                    tok[j] == '_' || tok[j] == '-'))
+                ++j;
+            comp->simples.push_back(
+                {SimpleSelector::Type::kClass,
+                 tok.substr(i + 1, j - i - 1), {}});
+            i = j;
+        } else if (tok[i] == '#') {
+            std::size_t j = i + 1;
+            while (j < tok.size() &&
+                   (std::isalnum(static_cast<unsigned char>(tok[j])) ||
+                    tok[j] == '_' || tok[j] == '-'))
+                ++j;
+            comp->simples.push_back(
+                {SimpleSelector::Type::kId,
+                 tok.substr(i + 1, j - i - 1), {}});
+            i = j;
+        } else if (tok[i] == '[') {
+            const std::size_t j = tok.find(']', i);
+            std::string body = tok.substr(
+                i + 1, j == std::string::npos ? j : j - i - 1);
+            const auto eq = body.find('=');
+            SimpleSelector s{SimpleSelector::Type::kAttribute, {}, {}};
+            if (eq == std::string::npos) {
+                s.value = std::move(body);
+            } else {
+                s.value = body.substr(0, eq);
+                s.attr_value = body.substr(eq + 1);
+                // strip optional quotes around the value
+                if (s.attr_value.size() >= 2 &&
+                    (s.attr_value.front() == '"' ||
+                     s.attr_value.front() == '\''))
+                    s.attr_value = s.attr_value.substr(
+                        1, s.attr_value.size() - 2);
+            }
+            comp->simples.push_back(std::move(s));
+            i = j == std::string::npos ? tok.size() : j + 1;
+        } else if (tok[i] == ':') {
+            if (!ParsePseudo(comp, tok, &i)) ++i;
+        } else {
+            ++i;  // skip unrecognized character
+        }
+    }
+}
+
+bool ParsePseudo(CompoundSelector* comp, const std::string& tok,
                  std::size_t* i) {
     using T = SimpleSelector::Type;
     struct P { const char* name; T type; };
@@ -145,6 +228,21 @@ bool ParsePseudo(CompoundSelector* comp, const std::string& tok,
             *i += len;
             return true;
         }
+    }
+    static const char kNot[] = ":not(";
+    if (tok.compare(*i, sizeof(kNot) - 1, kNot) == 0) {
+        const std::size_t open = *i + sizeof(kNot) - 1;
+        const std::size_t close = tok.find(')', open);
+        SimpleSelector s;
+        s.type = SimpleSelector::Type::kNot;
+        auto inner = std::make_shared<CompoundSelector>();
+        ParseCompoundSimples(tok.substr(
+            open, close == std::string::npos ? close : close - open),
+            inner.get());
+        s.nested = std::move(inner);
+        comp->simples.push_back(std::move(s));
+        *i = close == std::string::npos ? tok.size() : close + 1;
+        return true;
     }
     static const char kNth[] = ":nth-child(";
     if (tok.compare(*i, sizeof(kNth) - 1, kNth) == 0) {
@@ -171,9 +269,15 @@ Selector ParseSelector(const std::string& text) {
         parts;  // left-to-right
     std::string cur;
     auto comb = CompoundSelector::Combinator::kSelf;
+    int paren_depth = 0;
     for (std::size_t i = 0; i <= text.size(); ++i) {
         const char c = i < text.size() ? text[i] : ' ';
-        if (c == ' ' || c == '\t' || c == '>' || c == '~' || c == '+') {
+        if (c == '(') ++paren_depth;
+        else if (c == ')') --paren_depth;
+        // Combinators inside functional pseudos - nth-child(2n+1),
+        // :not(a > b) - are text of the pseudo, not combinators.
+        if (paren_depth == 0 &&
+            (c == ' ' || c == '\t' || c == '>' || c == '~' || c == '+')) {
             if (!cur.empty()) {
                 parts.emplace_back(comb, cur);
                 cur.clear();
@@ -200,67 +304,7 @@ Selector ParseSelector(const std::string& text) {
         comp.combinator = right_link;
         right_link = rit->first;
         const std::string& tok = rit->second;
-        std::size_t i = 0;
-        if (i < tok.size() && tok[i] == '*') {
-            comp.simples.push_back({SimpleSelector::Type::kUniversal, {}});
-            ++i;
-        }
-        std::size_t start = i;
-        while (start < tok.size() &&
-               std::isalpha(static_cast<unsigned char>(tok[start])))
-            ++start;
-        if (start > i) {
-            comp.simples.push_back(
-                {SimpleSelector::Type::kTag, tok.substr(i, start - i)});
-        }
-        i = start;
-        while (i < tok.size()) {
-            if (tok[i] == '.') {
-                std::size_t j = i + 1;
-                while (j < tok.size() &&
-                       (std::isalnum(static_cast<unsigned char>(tok[j])) ||
-                        tok[j] == '_' || tok[j] == '-'))
-                    ++j;
-                comp.simples.push_back(
-                    {SimpleSelector::Type::kClass,
-                     tok.substr(i + 1, j - i - 1), {}});
-                i = j;
-            } else if (tok[i] == '#') {
-                std::size_t j = i + 1;
-                while (j < tok.size() &&
-                       (std::isalnum(static_cast<unsigned char>(tok[j])) ||
-                        tok[j] == '_' || tok[j] == '-'))
-                    ++j;
-                comp.simples.push_back(
-                    {SimpleSelector::Type::kId,
-                     tok.substr(i + 1, j - i - 1), {}});
-                i = j;
-            } else if (tok[i] == '[') {
-                const std::size_t j = tok.find(']', i);
-                std::string body = tok.substr(
-                    i + 1, j == std::string::npos ? j : j - i - 1);
-                const auto eq = body.find('=');
-                SimpleSelector s{SimpleSelector::Type::kAttribute, {}, {}};
-                if (eq == std::string::npos) {
-                    s.value = std::move(body);
-                } else {
-                    s.value = body.substr(0, eq);
-                    s.attr_value = body.substr(eq + 1);
-                    // strip optional quotes around the value
-                    if (s.attr_value.size() >= 2 &&
-                        (s.attr_value.front() == '"' ||
-                         s.attr_value.front() == '\''))
-                        s.attr_value = s.attr_value.substr(
-                            1, s.attr_value.size() - 2);
-                }
-                comp.simples.push_back(std::move(s));
-                i = j == std::string::npos ? tok.size() : j + 1;
-            } else if (tok[i] == ':') {
-                if (!ParsePseudo(&comp, tok, &i)) ++i;
-            } else {
-                ++i;  // skip unrecognized character
-            }
-        }
+        ParseCompoundSimples(tok, &comp);
         sel.compounds.push_back(std::move(comp));
     }
     return sel;

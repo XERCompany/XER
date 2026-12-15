@@ -409,3 +409,39 @@ XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {
     XER::UI::Test::ExpectEqual(1, target->hits,
                                "auto restores hit", __FILE__, __LINE__);
 }
+
+XER_UI_TEST(StyleHost_NotPseudoAndNthChild) {
+    auto root = std::make_shared<CssBox>("panel");
+    auto first = std::make_shared<CssBox>("button");
+    auto second = std::make_shared<CssBox>("button");
+    auto third = std::make_shared<CssBox>("button");
+    first->AddStyleClass("special");
+    root->AddChild(first);
+    root->AddChild(second);
+    root->AddChild(third);
+
+    WidgetStyleHost host;
+    host.SetStyleSheet(
+        // :not - every button except .special gets the color.
+        "button:not(.special) { color: #111111 } "
+        // nth-child with the plus form - the tokenizer must not split
+        // the functional pseudo at the '+'.
+        "button:nth-child(2n+1) { font-size: 30px }");
+    host.Update(root);
+
+    XER::UI::Test::ExpectEqual(std::string(""), ValueOf(*first, "color"),
+                               ":not excludes .special", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(std::string("#111111"),
+                               ValueOf(*second, "color"),
+                               ":not includes plain", __FILE__, __LINE__);
+    // 2n+1 matches children 1 and 3 (1-based).
+    XER::UI::Test::ExpectEqual(std::string("30px"),
+                               ValueOf(*first, "font-size"),
+                               "nth 2n+1 hits first", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(std::string(""),
+                               ValueOf(*second, "font-size"),
+                               "nth 2n+1 skips second", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(std::string("30px"),
+                               ValueOf(*third, "font-size"),
+                               "nth 2n+1 hits third", __FILE__, __LINE__);
+}
