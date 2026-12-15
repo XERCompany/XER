@@ -763,6 +763,9 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         {
             std::size_t pos = 0;
             bool shorthand_duration_taken = false;
+            // Note: whitespace-separated scanning means functional
+            // timing tokens (cubic-bezier/steps) only survive when
+            // written without inner spaces - the common minified form.
             while (pos < v->size()) {
                 while (pos < v->size() && (*v)[pos] == ' ') ++pos;
                 std::size_t end = pos;
@@ -776,6 +779,68 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                     tok == "all")
                     out.transition_fill = true;
                 else if (tok == "linear") out.transition_ease = 0;
+                else if (tok == "ease-in" || tok == "ease-out" ||
+                         tok == "ease-in-out") {
+                    // Mirror the longhand preset curves.
+                    if (tok == "ease-in") {
+                        out.bezier[0] = 0.42f; out.bezier[1] = 0.0f;
+                        out.bezier[2] = 1.0f;  out.bezier[3] = 1.0f;
+                    } else if (tok == "ease-out") {
+                        out.bezier[0] = 0.0f;  out.bezier[1] = 0.0f;
+                        out.bezier[2] = 0.58f; out.bezier[3] = 1.0f;
+                    } else {
+                        out.bezier[0] = 0.42f; out.bezier[1] = 0.0f;
+                        out.bezier[2] = 0.58f; out.bezier[3] = 1.0f;
+                    }
+                    out.transition_ease = 2;
+                }
+                else if (tok.rfind("cubic-bezier(", 0) == 0 ||
+                         tok.rfind("steps(", 0) == 0) {
+                    // Reuse the longhand parser by parsing the token as
+                    // a timing function value.
+                    std::string tv = tok;
+                    if (tv.rfind("cubic-bezier(", 0) == 0) {
+                        const auto open = tv.find('(');
+                        const auto close = tv.rfind(')');
+                        if (close > open) {
+                            std::string inner = tv.substr(open + 1, close - open - 1);
+                            std::replace(inner.begin(), inner.end(), ',', ' ');
+                            float pts[4];
+                            int n = 0;
+                            const char* bp = inner.c_str();
+                            char* bend = nullptr;
+                            while (n < 4) {
+                                const float f = std::strtof(bp, &bend);
+                                if (bend == bp) break;
+                                pts[n++] = f;
+                                bp = bend;
+                            }
+                            if (n == 4) {
+                                for (int k = 0; k < 4; ++k) out.bezier[k] = pts[k];
+                                out.transition_ease = 2;
+                            }
+                        }
+                    } else {
+                        const auto open = tv.find('(');
+                        const auto close = tv.rfind(')');
+                        if (close > open) {
+                            std::string inner = tv.substr(open + 1, close - open - 1);
+                            std::replace(inner.begin(), inner.end(), ',', ' ');
+                            std::istringstream in(inner);
+                            int n = 0;
+                            std::string jump;
+                            in >> n >> jump;
+                            if (n >= 1) {
+                                out.steps_count = n;
+                                if (jump == "jump-start") out.steps_jump = 1;
+                                else if (jump == "jump-none") out.steps_jump = 2;
+                                else if (jump == "jump-both") out.steps_jump = 3;
+                                else out.steps_jump = 0;
+                                out.transition_ease = 3;
+                            }
+                        }
+                    }
+                }
                 else if (std::isdigit(static_cast<unsigned char>(tok[0])) ||
                          tok[0] == '.') {
                     std::string num = tok;
