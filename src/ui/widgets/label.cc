@@ -66,11 +66,13 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     Theme::Color text_color =
         !IsEnabled() || muted_ ? tokens.muted : tokens.foreground;
     float font_size = tokens.font_body;
+    int text_align = 0;  // 0 left, 1 center, 2 right
     // CSS bridge: explicit color/font-size win over theme+muted state.
     if (const auto computed = GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
         if (css.text) text_color = *css.text;
         if (css.font_size) font_size = *css.font_size;
+        if (css.text_align) text_align = *css.text_align;
     }
     const Rendering::TextStyle style{
         text_color,
@@ -93,9 +95,19 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     // DrawText wraps word-broken text — a label squeezed under its
     // measured width would break mid-word onto a second (clipped)
     // line. Labels are single-line by contract: ellipsize instead.
-    renderer.DrawText(
-        EllipsizeText(renderer, text_, style, rect.width), rect,
-        style);
+    const std::string drawn =
+        EllipsizeText(renderer, text_, style, rect.width);
+    Layout::Rect aligned = rect;
+    if (text_align != 0 && !drawn.empty()) {
+        // Horizontal alignment inside the widget box: shift the draw
+        // origin by the slack between the box and the drawn text.
+        const float slack =
+            rect.width - renderer.MeasureText(drawn, style).width;
+        if (slack > 0.0f) {
+            aligned.x += text_align == 1 ? slack * 0.5f : slack;
+        }
+    }
+    renderer.DrawText(drawn, aligned, style);
 }
 
 void Label::Layout(const Layout::Rect& bounds) {

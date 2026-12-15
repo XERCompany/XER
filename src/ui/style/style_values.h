@@ -47,9 +47,13 @@ struct CssVisualOverrides {
     std::optional<float> stroke_width;    // border-width
     std::optional<float> font_size;       // font-size
     std::optional<float> padding;         // padding (uniform shorthand)
+    // text-align: 0=left (default), 1=center, 2=right. Only the values
+    // meaningful for single-line widget text are mapped; justify/start/
+    // end collapse onto the default so theme behavior survives.
+    std::optional<int> text_align;
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
-               font_size || padding;
+               font_size || padding || text_align;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

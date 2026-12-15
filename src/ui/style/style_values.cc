@@ -214,6 +214,11 @@ CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("padding")) {
         if (const auto l = ParseLength(*v)) out.padding = *l;
     }
+    if (const std::string* v = style.Get("text-align")) {
+        if (*v == "center") out.text_align = 1;
+        else if (*v == "right" || *v == "end") out.text_align = 2;
+        else out.text_align = 0;  // left/start/justify — default flow
+    }
     return out;
 }
 
