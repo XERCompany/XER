@@ -86,6 +86,21 @@ int main() {
     bordered->AddStyleClass("card-ish");
     root->AddChild(bordered);
 
+    auto serif = std::make_shared<Widgets::Label>();
+    serif->SetText("font-family: Georgia via CSS");
+    serif->AddStyleClass("serif-demo");
+    root->AddChild(serif);
+
+    auto centered = std::make_shared<Widgets::Label>();
+    centered->SetText("text-align: center");
+    centered->AddStyleClass("centered");
+    root->AddChild(centered);
+
+    auto responsive = std::make_shared<Widgets::Label>();
+    responsive->SetText("shrink the window under 480px — I turn red (@media)");
+    responsive->AddStyleClass("responsive");
+    root->AddChild(responsive);
+
     window->SetContent(root);
 
     window->SetStyleSheet(R"css(
@@ -135,6 +150,30 @@ int main() {
             background-color: #faf5ff;
             color: #581c87;
             font-size: 13px;
+        }
+        .serif-demo {
+            font-family: Georgia, serif;
+            font-size: 17px;
+            margin: 6px 12px;
+            color: #1e3a5f;
+        }
+        .centered {
+            text-align: center;
+            font-size: 14px;
+            margin: 6px 12px;
+            color: #6d28d9;
+        }
+        .responsive {
+            margin: 6px 12px;
+            font-size: 13px;
+            color: #166534;
+        }
+        @media (max-width: 480px) {
+            .responsive {
+                color: #dc2626;
+                font-size: 16px;
+            }
+            .title { color: #7c3aed; }
         }
     )css");
 
