@@ -75,6 +75,25 @@ int main() {
     spaced->AddStyleClass("space-demo");
     root->AddChild(spaced);
 
+    auto tshadowed = std::make_shared<Widgets::Label>();
+    tshadowed->SetText("text-shadow: offset copies");
+    tshadowed->AddStyleClass("shadow-demo");
+    root->AddChild(tshadowed);
+
+    auto ellipsed = std::make_shared<Widgets::Label>();
+    ellipsed->SetText("text-overflow ellipsis on a long truncated line");
+    ellipsed->AddStyleClass("ellipsis-demo");
+    root->AddChild(ellipsed);
+
+    auto lineheight = std::make_shared<Widgets::Label>();
+    lineheight->SetText("line-height: 32px spreads the line box");
+    lineheight->AddStyleClass("lh-demo");
+    root->AddChild(lineheight);
+
+    auto minmaxed = std::make_shared<Widgets::Button>("min-width 300px clamps me wide");
+    minmaxed->AddStyleClass("minmax-demo");
+    root->AddChild(minmaxed);
+
 
     auto danger = std::make_shared<Widgets::Button>("Danger — class + vars");
     danger->AddStyleClass("danger");
@@ -232,6 +251,10 @@ int main() {
         }
 .dash-demo { border: 2px dashed #7c3aed; margin: 4px; padding: 4px; }
 .space-demo { letter-spacing: 3px; background-color: hsl(210, 80%, 92%); color: hsl(210, 90%, 25%); margin: 4px; }
+.shadow-demo { text-shadow: 2px 2px 0px rgba(124, 58, 237, 0.5); font-size: 16px; margin: 4px; }
+.ellipsis-demo { text-overflow: ellipsis; width: 180px; overflow: hidden; background-color: #f1f5f9; margin: 4px; }
+.lh-demo { line-height: 32px; margin: 4px; }
+.minmax-demo { min-width: 300px; max-width: 320px; margin: 4px; }
         .teal-accent {
             accent-color: #0d9488;
             margin: 6px 12px;
