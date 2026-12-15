@@ -1,4 +1,5 @@
 #include "switch.h"
+#include "style/style_values.h"
 
 #include <utility>
 
@@ -64,6 +65,12 @@ void Switch::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     // Track: off = quiet hover-gray, on = accent (Tailwind bg-indigo-600).
     Theme::Color track_off = tokens.hover;
     Theme::Color track_on = tokens.accent;
+    // CSS bridge: accent-color retints the on-state end of the track
+    // blend, the same role the property plays for native switches.
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.accent) track_on = *css.accent;
+    }
     Theme::Color track_color = lerp(track_off, track_on, t);
     if (!IsEnabled()) {
         // Recessed, not a bright gray pill.
