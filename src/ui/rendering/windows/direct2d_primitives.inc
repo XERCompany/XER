@@ -611,3 +611,81 @@ bool D2D_CLASS::DrawVideoPixels(
     return true;
 }
 
+void D2D_CLASS::DrawShadow(
+    Layout::Rect rect,
+    float radius,
+    float blur,
+    Theme::Color color,
+    float offset_x,
+    float offset_y
+) {
+    RequireFrame();
+    rect = NormalizeRect(rect);
+    if (rect.width <= 0.0f || rect.height <= 0.0f || color.a <= 0.0f) {
+        return;
+    }
+    // Shape-as-alpha trick: paint the element's rounded rect in opaque
+    // black into an offscreen bitmap, then let the CLSID_D2D1Shadow
+    // effect blur+tint that alpha. The intermediate is sized with a
+    // blur margin on every side so the gaussian tail is not clipped.
+    const float margin = blur * 1.5f + 4.0f;
+    const float w = rect.width + 2.0f * margin;
+    const float h = rect.height + 2.0f * margin;
+    if (w <= 0.0f || h <= 0.0f) {
+        return;
+    }
+
+    Microsoft::WRL::ComPtr<ID2D1BitmapRenderTarget> off;
+    if (FAILED(dc_->CreateCompatibleRenderTarget(
+            D2D1::SizeF(w, h), off.GetAddressOf())) || off == nullptr) {
+        return;
+    }
+    off->BeginDraw();
+    off->Clear(D2D1::ColorF(0.0f, 0.0f, 0.0f, 0.0f));
+    Microsoft::WRL::ComPtr<ID2D1SolidColorBrush> black;
+    if (FAILED(off->CreateSolidColorBrush(
+            D2D1::ColorF(0.0f, 0.0f, 0.0f, 1.0f), black.GetAddressOf()))) {
+        off->EndDraw();
+        return;
+    }
+    const float safe_radius = std::clamp(
+        radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
+    const auto shape = D2D1::RoundedRect(
+        D2D1::RectF(margin, margin, margin + rect.width, margin + rect.height),
+        safe_radius, safe_radius);
+    off->FillRoundedRectangle(shape, black.Get());
+    if (FAILED(off->EndDraw())) {
+        return;
+    }
+
+    Microsoft::WRL::ComPtr<ID2D1Bitmap> input;
+    if (FAILED(off->GetBitmap(input.GetAddressOf())) || input == nullptr) {
+        return;
+    }
+    // CLSID_D2D1Shadow as a local constant: the SDK only defines the
+    // symbol in dxguid.lib, which the link lines do not carry - the
+    // GUID value itself is a frozen public constant, so spelling it
+    // out avoids a new import library for one identifier.
+    constexpr GUID kClsidShadow = {
+        0xc67ea361, 0x1863, 0x4e69,
+        {0x89, 0xdb, 0x69, 0x5d, 0x3e, 0x9a, 0x5b, 0x6b}};
+    Microsoft::WRL::ComPtr<ID2D1Effect> shadow;
+    if (FAILED(dc_->CreateEffect(kClsidShadow, shadow.GetAddressOf()))) {
+        return;
+    }
+    shadow->SetInput(0, input.Get());
+    // CSS blur radius is roughly twice the gaussian standard deviation.
+    shadow->SetValue(D2D1_SHADOW_PROP_BLUR_STANDARD_DEVIATION,
+                     std::max(blur, 0.0f) * 0.5f);
+    shadow->SetValue(D2D1_SHADOW_PROP_COLOR,
+                     D2D1::Vector4F(color.r, color.g, color.b, color.a));
+    // Bitmap pixel (margin, margin) is the element's top-left; the
+    // offset shift applies on top, matching the CSS x/y order.
+    dc_->DrawImage(shadow.Get(),
+                   D2D1::Point2F(rect.x - margin + offset_x,
+                                 rect.y - margin + offset_y),
+                   D2D1::RectF(0.0f, 0.0f, w, h),
+                   D2D1_INTERPOLATION_MODE_LINEAR);
+    ++counters_.draw_calls;
+}
+

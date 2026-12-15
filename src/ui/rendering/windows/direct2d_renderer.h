@@ -8,6 +8,7 @@
 #endif
 
 #include <d2d1_1.h>
+#include <d2d1effects.h>
 #include <d3d11.h>
 #include <dxgi1_3.h>
 #include <dwrite.h>
@@ -42,6 +43,9 @@ public:
     FrameCounters TakeFrameCounters() override;
     void SetPerfHud(const PerfHudInfo* info) override;
     void FillRect(Layout::Rect rect, Theme::Color color, float radius) override;
+    void DrawShadow(Layout::Rect rect, float radius, float blur,
+                    Theme::Color color, float offset_x,
+                    float offset_y) override;
     void StrokeRect(Layout::Rect rect, Theme::Color color, float width, float radius) override;
     void DrawLine(
         Layout::Point start,

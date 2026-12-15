@@ -249,6 +249,56 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "capitalize") out.text_transform = 3;
         else out.text_transform = 0;
     }
+    if (const std::string* v = style.Get("box-shadow")) {
+        if (*v != "none") {
+            // Tokenize respecting parens so rgba(...) survives as one
+            // token; first comma-separated shadow only.
+            // Comma at paren depth zero ends the first shadow - rgba()
+            // commas must not cut inside the color.
+            std::size_t cut = v->size();
+            int scan_depth = 0;
+            for (std::size_t si = 0; si < v->size(); ++si) {
+                if ((*v)[si] == '(') ++scan_depth;
+                else if ((*v)[si] == ')') --scan_depth;
+                else if ((*v)[si] == ',' && scan_depth == 0) { cut = si; break; }
+            }
+            const std::string first_shadow = v->substr(0, cut);
+            std::vector<std::string> toks;
+            std::string cur;
+            int depth = 0;
+            for (const char ch : first_shadow) {
+                if (ch == '(') ++depth;
+                if (ch == ')') --depth;
+                if (ch == ' ' && depth == 0) {
+                    if (!cur.empty()) { toks.push_back(cur); cur.clear(); }
+                } else {
+                    cur.push_back(ch);
+                }
+            }
+            if (!cur.empty()) toks.push_back(cur);
+            // Length tokens in order: x, y, blur?, spread?; the color
+            // token is whichever one ParseColor accepts. inset dropped.
+            std::vector<float> lens;
+            for (const auto& tok : toks) {
+                if (tok == "inset") continue;
+                if (const auto c = ParseColor(tok)) {
+                    out.shadow_color = *c;
+                } else if (const auto l = ParseLength(tok)) {
+                    lens.push_back(*l);
+                }
+            }
+            if (out.shadow_color && lens.size() >= 2) {
+                out.shadow_x = lens[0];
+                out.shadow_y = lens[1];
+                // blur + spread combine: spread grows the shape like an
+                // inflated blur for this first-pass consumption.
+                out.shadow_blur = (lens.size() >= 3 ? lens[2] : 0.0f) +
+                                  (lens.size() >= 4 ? lens[3] : 0.0f);
+            } else {
+                out.shadow_color.reset();
+            }
+        }
+    }
     if (const std::string* v = style.Get("font-style")) {
         out.italic = (*v == "italic" || *v == "oblique");
     }

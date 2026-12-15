@@ -93,6 +93,11 @@ int main() {
     serif->AddStyleClass("serif-demo");
     root->AddChild(serif);
 
+    auto shadowed = std::make_shared<Widgets::Label>();
+    shadowed->SetText("box-shadow card");
+    shadowed->AddStyleClass("shadow-card");
+    root->AddChild(shadowed);
+
     auto underline = std::make_shared<Widgets::Label>();
     underline->SetText("text-decoration: underline");
     underline->AddStyleClass("under-demo");
@@ -191,6 +196,14 @@ int main() {
             margin: 6px 12px;
             font-size: 13px;
             color: #166534;
+        }
+        .shadow-card {
+            background-color: #ffffff;
+            border-radius: 10px;
+            box-shadow: 0 6px 14px rgba(30, 20, 60, 0.45);
+            margin: 10px 12px;
+            padding: 6px;
+            color: #312e81;
         }
         .upper-demo {
             text-transform: uppercase;

@@ -65,6 +65,13 @@ struct CssVisualOverrides {
     std::optional<int> text_decoration;
     // font-style: true for italic/oblique (oblique angles not consumed).
     std::optional<bool> italic;
+    // box-shadow: first shadow only (comma lists and inset not consumed;
+    // spread folded into blur). Zero-length offsets still paint - the
+    // ambient shadow case.
+    std::optional<Theme::Color> shadow_color;
+    float shadow_x = 0.0f;
+    float shadow_y = 0.0f;
+    float shadow_blur = 0.0f;
     // accent-color: the CSS form-control tint (checkbox/radio/range/
     // progress). Distinct from the :root token cascade - this one is
     // per-widget like the spec says.
@@ -72,7 +79,7 @@ struct CssVisualOverrides {
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform || text_decoration || italic;
+               font_weight || accent || text_transform || text_decoration || italic || shadow_color;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

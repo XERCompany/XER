@@ -93,6 +93,16 @@ public:
     };
     virtual void SetPerfHud(const PerfHudInfo* info) { (void)info; }
     virtual void FillRect(Layout::Rect rect, Theme::Color color, float radius) = 0;
+    // CSS box-shadow: blurred copy of the element's rounded rect shape,
+    // offset and tinted. Default no-op so non-D2D renderers compile;
+    // the compositing layer skips the call entirely when no shadow is
+    // declared, so the cost only exists where authored.
+    virtual void DrawShadow(Layout::Rect rect, float radius, float blur,
+                            Theme::Color color, float offset_x,
+                            float offset_y) {
+        (void)rect; (void)radius; (void)blur; (void)color;
+        (void)offset_x; (void)offset_y;
+    }
     virtual void StrokeRect(Layout::Rect rect, Theme::Color color, float width, float radius) = 0;
     virtual void DrawLine(
         Layout::Point start,
