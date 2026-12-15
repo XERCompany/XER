@@ -684,6 +684,24 @@ void WidgetTree::RenderSubtree(
             }
         }
         widget->Render(renderer, tokens);
+        // Universal focus outline: outline-color/width paint outside
+        // the widget box for the focused widget only - zero cost for
+        // unfocused widgets and zero per-widget code, mirroring how
+        // browsers treat outline as a non-layout visual layer.
+        if (widget->IsFocused()) {
+            if (const auto computed = widget->GetComputedStyle()) {
+                const auto css = CSS::ReadCssVisuals(*computed);
+                if (css.outline_color && css.outline_color->a > 0.0f) {
+                    const float w = css.outline_width.value_or(2.0f);
+                    const auto& b = widget->bounds_;
+                    renderer.StrokeRect({b.x - w, b.y - w,
+                                         b.width + 2.0f * w,
+                                         b.height + 2.0f * w},
+                                        *css.outline_color, w,
+                                        css.radius.value_or(0.0f) + w);
+                }
+            }
+        }
         ++frame_widget_stats_.painted;
     } catch (const std::exception& error) {
         // Tag the failure with the widget so render errors are

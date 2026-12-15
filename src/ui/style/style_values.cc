@@ -264,6 +264,12 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "capitalize") out.text_transform = 3;
         else out.text_transform = 0;
     }
+    if (const std::string* v = style.Get("outline-color")) {
+        if (const auto c = ParseColor(*v)) out.outline_color = *c;
+    }
+    if (const std::string* v = style.Get("outline-width")) {
+        if (const auto l = ParseLength(*v)) out.outline_width = *l;
+    }
     if (const std::string* v = style.Get("box-shadow")) {
         if (*v != "none") {
             // Tokenize respecting parens so rgba(...) survives as one

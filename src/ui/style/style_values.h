@@ -69,6 +69,11 @@ struct CssVisualOverrides {
     // box-shadow: first shadow only (comma lists and inset not consumed;
     // spread folded into blur). Zero-length offsets still paint - the
     // ambient shadow case.
+    // outline-color/width: painted by the compositor as a focus ring
+    // outside the widget box (universal, mirrors the browser behavior
+    // of outline not affecting layout).
+    std::optional<Theme::Color> outline_color;
+    std::optional<float> outline_width;
     std::optional<Theme::Color> shadow_color;
     float shadow_x = 0.0f;
     float shadow_y = 0.0f;
@@ -80,7 +85,7 @@ struct CssVisualOverrides {
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform || text_decoration || italic || shadow_color;
+               font_weight || accent || text_transform || text_decoration || italic || shadow_color || outline_color;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

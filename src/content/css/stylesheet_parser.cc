@@ -79,6 +79,33 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
                 out.push_back({"border-color", color, d.important});
             continue;
         }
+        if (d.property == "outline") {
+            // Same shape as border: length token is the width, color
+            // token the color, style keywords dropped.
+            std::string width, color;
+            std::size_t pos = 0;
+            while (pos < d.value.size()) {
+                while (pos < d.value.size() && d.value[pos] == ' ') ++pos;
+                std::size_t end = pos;
+                while (end < d.value.size() && d.value[end] != ' ') ++end;
+                const std::string tok = d.value.substr(pos, end - pos);
+                pos = end;
+                if (tok.empty()) continue;
+                const bool lengthy =
+                    std::isdigit(static_cast<unsigned char>(tok[0])) ||
+                    tok[0] == '.';
+                if (lengthy) width = tok;
+                else if (tok[0] == '#' || tok.rfind("rgb", 0) == 0) color = tok;
+                else if (tok != "solid" && tok != "auto" && tok != "none" &&
+                         color.empty())
+                    color = tok;   // named color
+            }
+            if (!width.empty())
+                out.push_back({"outline-width", width, d.important});
+            if (!color.empty())
+                out.push_back({"outline-color", color, d.important});
+            continue;
+        }
         if (d.property == "text-decoration") {
             // Shorthand's line component becomes text-decoration-line;
             // color/style/thickness tokens are dropped (no consumption
