@@ -130,20 +130,11 @@ public:
     int clip_pops = 0;
 };
 
-// Writes a computed-style property directly (StyleValue() reads only
-// computed styles — no CSS cascade needed for these tests). Merges
-// into any style already on the widget: SetComputedStyle replaces the
-// whole set, so repeated calls would clobber earlier properties.
+// Writes an inline-style property (element.style analogue): the
+// cascade merges it with top priority on the next style update, and
+// StyleValue() reflects it through the computed style.
 void SetStyleProp(Widget& w, std::string prop, std::string value) {
-    auto style =
-        std::make_shared<XER::Content::CSS::ComputedStyle>();
-    if (const auto prev = w.GetComputedStyle()) {
-        for (const auto& [k, v] : prev->values()) {
-            style->Set(k, v);
-        }
-    }
-    style->Set(std::move(prop), std::move(value));
-    w.SetComputedStyle(std::move(style));
+    w.SetInlineStyle(std::move(prop), std::move(value));
 }
 
 class ThrowOnRender final : public ProbeWidget {

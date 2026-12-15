@@ -385,6 +385,10 @@ void WidgetTree::AddStyleSheet(std::string_view css_text) {
 }
 
 void WidgetTree::Layout(const Layout::Rect& bounds, const Theme::Tokens& tokens) {
+    // The shadcn user-agent identity is the toolkit default: the host
+    // exists even when the application never writes a line of CSS.
+    if (!style_host_)
+        style_host_ = std::make_shared<CSS::WidgetStyleHost>();
     if (style_host_) {
         // @media environment follows the real viewport every layout:
         // crossing a min-width/max-width boundary recompiles the

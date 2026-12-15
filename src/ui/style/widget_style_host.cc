@@ -275,14 +275,98 @@ void ApplyUniversalStyle(
 
 }  // namespace
 
+
+// The shadcn-style user-agent stylesheet — the toolkit's default
+// visual identity (zinc palette, 8px radius, near-black primary in
+// light, inverted in dark). Cosmetics only: no dimensions or margins,
+// desktop layout owns sizing. Everything here is UA-origin, so any
+// author rule wins over it; users customize by simply writing CSS.
+static const char kUserAgentSheet[] = R"ua(
+/* XER user-agent stylesheet: the default visual identity for every
+   widget, in the spirit of a modern zinc-palette design system. It
+   sits in the user-agent cascade tier, so any author or user CSS
+   overrides it — the stylesheet only supplies defaults, never policy.
+   Cosmetics only: no dimensions or margins, those belong to layout. */
+:root {
+    --xer-primary: #18181b;
+    --xer-primary-fg: #fafafa;
+    --xer-border: #e4e4e7;
+    --xer-muted-fg: #71717a;
+    --xer-ring: #18181b;
+    --xer-destructive: #ef4444;
+    accent-color: #18181b;
+}
+@media (prefers-color-scheme: dark) {
+    :root {
+        --xer-primary: #fafafa;
+        --xer-primary-fg: #18181b;
+        --xer-border: #27272a;
+        --xer-muted-fg: #a1a1aa;
+        --xer-ring: #d4d4d8;
+        accent-color: #fafafa;
+    }
+}
+button {
+    background-color: var(--xer-primary);
+    color: var(--xer-primary-fg);
+    border-radius: 8px;
+    font-size: 14px;
+    transition: opacity 0.15s;
+}
+button:hover { opacity: 0.88; }
+button:active { opacity: 0.76; }
+button:disabled { opacity: 0.5; }
+button:focus {
+    outline-width: 2px;
+    outline-color: var(--xer-ring);
+    outline-offset: 2px;
+}
+textinput {
+    border-width: 1px;
+    border-style: solid;
+    border-color: var(--xer-border);
+    border-radius: 8px;
+    font-size: 14px;
+}
+textinput:focus {
+    outline-width: 2px;
+    outline-color: var(--xer-ring);
+    outline-offset: 1px;
+}
+label {
+    font-size: 14px;
+}
+checkbox, radiobutton, switch, slider, progressbar {
+    accent-color: var(--xer-primary);
+}
+)ua";
+
+WidgetStyleHost::WidgetStyleHost() {
+    // The shadcn UA identity applies from birth: every widget tree
+    // looks like the design system before any author CSS exists.
+    scope_.AppendActiveStyleSheets(Content::CSS::ParseStyleSheet(
+        kUserAgentSheet, Content::CSS::CascadeOrigin::kUserAgent));
+}
+
 void WidgetStyleHost::SetStyleSheet(std::string_view css_text) {
     scope_.StyleSheets().Clear();
+    // The shadcn UA sheet is always first: UA-origin rules sit below
+    // every author rule in the cascade, so the application restyles
+    // anything by simply writing CSS.
+    scope_.AppendActiveStyleSheets(Content::CSS::ParseStyleSheet(
+        kUserAgentSheet, Content::CSS::CascadeOrigin::kUserAgent));
     scope_.AppendActiveStyleSheets(
         Content::CSS::ParseStyleSheet(std::string(css_text)));
     sheets_dirty_ = true;
 }
 
 void WidgetStyleHost::AddStyleSheet(std::string_view css_text) {
+    // First author sheet: make sure the UA sheet is underneath. When
+    // the collection is empty the UA sheet goes in before it.
+    if (scope_.StyleSheets().sheets().empty()) {
+        scope_.AppendActiveStyleSheets(Content::CSS::ParseStyleSheet(
+            kUserAgentSheet, Content::CSS::CascadeOrigin::kUserAgent));
+    }
     scope_.AppendActiveStyleSheets(
         Content::CSS::ParseStyleSheet(std::string(css_text)));
     sheets_dirty_ = true;
@@ -290,6 +374,9 @@ void WidgetStyleHost::AddStyleSheet(std::string_view css_text) {
 
 void WidgetStyleHost::ClearStyleSheets() {
     scope_.StyleSheets().Clear();
+    // Even with no author sheets the default identity remains.
+    scope_.AppendActiveStyleSheets(Content::CSS::ParseStyleSheet(
+        kUserAgentSheet, Content::CSS::CascadeOrigin::kUserAgent));
     sheets_dirty_ = true;
 }
 const std::vector<Content::CSS::KeyframeStop>*
@@ -516,15 +603,14 @@ int WidgetStyleHost::Update(const std::shared_ptr<Widgets::Widget>& root) {
         out;
     doc_.UpdateStyleAndLayoutTree(&out);
     for (auto& [node, style] : out) {
-        last_style_[node] = style;
-        auto cs = std::make_shared<Content::CSS::ComputedStyle>(
-            std::move(style));
+        auto cs = std::make_shared<Content::CSS::ComputedStyle>(style);
         const auto it = widget_of_.find(node);
         if (it != widget_of_.end() && it->second) {
             it->second->SetComputedStyle(cs);
             ApplyUniversalStyle(*it->second, *cs, css_hidden_, css_box_);
             if (apply_) apply_(*it->second, *cs);
         }
+        last_style_[node] = std::move(style);
     }
     return static_cast<int>(out.size());
 }

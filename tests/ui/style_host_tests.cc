@@ -556,9 +556,9 @@ XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {
 
 XER_UI_TEST(StyleHost_NotPseudoAndNthChild) {
     auto root = std::make_shared<CssBox>("panel");
-    auto first = std::make_shared<CssBox>("button");
-    auto second = std::make_shared<CssBox>("button");
-    auto third = std::make_shared<CssBox>("button");
+    auto first = std::make_shared<CssBox>("div");
+    auto second = std::make_shared<CssBox>("div");
+    auto third = std::make_shared<CssBox>("div");
     first->AddStyleClass("special");
     root->AddChild(first);
     root->AddChild(second);
@@ -567,10 +567,10 @@ XER_UI_TEST(StyleHost_NotPseudoAndNthChild) {
     WidgetStyleHost host;
     host.SetStyleSheet(
         // :not - every button except .special gets the color.
-        "button:not(.special) { color: #111111 } "
+        "div:not(.special) { color: #111111 } "
         // nth-child with the plus form - the tokenizer must not split
         // the functional pseudo at the '+'.
-        "button:nth-child(2n+1) { font-size: 30px }");
+        "div:nth-child(2n+1) { font-size: 30px }");
     host.Update(root);
 
     XER::UI::Test::ExpectEqual(std::string(""), ValueOf(*first, "color"),

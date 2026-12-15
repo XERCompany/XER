@@ -47,7 +47,7 @@ struct CssBoxApplied {
 
 class WidgetStyleHost {
 public:
-    WidgetStyleHost() = default;
+    WidgetStyleHost();
 
     // Replaces all active sheets with one parsed from |css_text|.
     void SetStyleSheet(std::string_view css_text);
