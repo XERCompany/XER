@@ -55,7 +55,6 @@ target_link_libraries(XER_ContentAI
         fmt::fmt
         range-v3::range-v3
         Eigen3::Eigen
-        Boost::boost
         cereal::cereal
         OpenSSL::SSL
         OpenSSL::Crypto

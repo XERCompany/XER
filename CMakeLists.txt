@@ -350,7 +350,6 @@ if(TARGET MKL::MKL)
     # backend in FFTEngine and other MKL-accelerated DSP paths).
     add_compile_definitions(ENGINE_HAS_MKL=1)
 endif()
-find_package(Boost CONFIG REQUIRED)
 find_package(cereal CONFIG REQUIRED)
 find_package(FFTW3f CONFIG REQUIRED)
 

@@ -146,7 +146,7 @@ if (Test-Path (Join-Path $llvmRoot "bin\clang-cl.exe")) {
     $stage = Join-Path $env:TEMP "xer-llvm-stage"
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     New-Item -ItemType Directory -Force -Path $stage | Out-Null
-    & tar -xzf $dl -C $stage
+    & "$env:SystemRoot\System32\tar.exe" -xzf $dl -C $stage
     if ($LASTEXITCODE -ne 0) { Write-Error "tar extraction failed for $asset" }
     $inner = Get-ChildItem $stage -Directory | Select-Object -First 1
     if (Test-Path $llvmRoot) { Remove-Item -Recurse -Force $llvmRoot }
@@ -176,12 +176,12 @@ if (Test-Path (Join-Path $winsdk "VC\Tools\MSVC")) {
             Invoke-WebRequest -Uri $xwinUrl -OutFile $xwinTgz -UseBasicParsing
         }
         New-Item -ItemType Directory -Force -Path $xwinDir | Out-Null
-        & tar -xzf $xwinTgz -C $xwinDir
+        & "$env:SystemRoot\System32\tar.exe" -xzf $xwinTgz -C $xwinDir
         if ($LASTEXITCODE -ne 0) { Write-Error "xwin archive extraction failed" }
     }
     if (-not (Test-Path $xwinExe)) { Write-Error "xwin.exe not found after extraction" }
     Write-Host "[xwin] splatting CRT/SDK (downloads ~2GB from Microsoft) - patience"
-    & $xwinExe --accept-license splat --use-winsysroot-style --preserve-ms-arch-notation --output $winsdk
+    & $xwinExe --accept-license --sdk-version 10.0.22621 splat --use-winsysroot-style --preserve-ms-arch-notation --output $winsdk
     if ($LASTEXITCODE -ne 0) { Write-Error "xwin splat failed" }
     if (-not (Test-Path (Join-Path $winsdk "VC\Tools\MSVC"))) {
         Write-Error "winsdk layout missing after splat"
@@ -208,7 +208,7 @@ if (Test-Path (Join-Path $prefixDir "lib")) {
         Write-Host "[import] $PrefixArchive"
         $stageRoot = Join-Path $RepoRoot "third_party\.xersync-build"
         New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
-        & tar -xzf $PrefixArchive -C $stageRoot
+        & "$env:SystemRoot\System32\tar.exe" -xzf $PrefixArchive -C $stageRoot
         if ($LASTEXITCODE -ne 0) { Write-Error "prefix archive extraction failed" }
 
         # The archive was packed on another machine: cmake config and

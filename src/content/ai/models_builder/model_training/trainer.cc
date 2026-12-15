@@ -6,10 +6,7 @@
 #include "../utility/mb_logger.h"
 #include "../utility/mb_thread_pool.h"
 
-#include <boost/accumulators/accumulators.hpp>
-#include <boost/accumulators/statistics/mean.hpp>
-#include <boost/random/mersenne_twister.hpp>
-#include <boost/random/uniform_int_distribution.hpp>
+#include <random>
 
 #include <algorithm>
 #include <cmath>
@@ -33,9 +30,9 @@ namespace XER::ModelsBuilder::Training {
 namespace {
 
 void ShuffleIndices(std::vector<size_t>& indices) {
-    boost::random::mt19937 generator(static_cast<uint32_t>(std::random_device{}()));
+    std::mt19937 generator(std::random_device{}());
     for (size_t index = indices.size(); index > 1U; --index) {
-        boost::random::uniform_int_distribution<size_t> distribution(0U, index - 1U);
+        std::uniform_int_distribution<size_t> distribution(0U, index - 1U);
         std::swap(indices[index - 1U], indices[distribution(generator)]);
     }
 }
@@ -115,15 +112,15 @@ bool Trainer::Train(const std::vector<float>& x_train, const std::vector<float>&
             ShuffleIndices(indices);
         }
 
-        using MeanAccumulator = boost::accumulators::accumulator_set<
-            float,
-            boost::accumulators::features<boost::accumulators::tag::mean>>;
-
-        MeanAccumulator epoch_accumulator;
+        // Running mean: sum/count pairs replace the old boost
+        // accumulator_set - the only statistic ever read is the mean.
+        float epoch_sum = 0.0f;
+        size_t epoch_count = 0;
         const size_t batch_size = std::min<size_t>(config.batch_size, indices.size());
         for (size_t batch_begin = 0; batch_begin < indices.size(); batch_begin += batch_size) {
             const size_t batch_end = std::min(indices.size(), batch_begin + batch_size);
-            MeanAccumulator batch_accumulator;
+            float batch_sum = 0.0f;
+            size_t batch_count = 0;
 
             std::mutex batch_mutex;
             auto process_cursor = [&](size_t cursor) {
@@ -141,8 +138,10 @@ bool Trainer::Train(const std::vector<float>& x_train, const std::vector<float>&
                     prediction.size());
 
                 std::scoped_lock<std::mutex> lock(batch_mutex);
-                batch_accumulator(loss_value);
-                epoch_accumulator(loss_value);
+                batch_sum += loss_value;
+                ++batch_count;
+                epoch_sum += loss_value;
+                ++epoch_count;
             };
 
             const bool can_parallel = config.enable_parallel_batches && libs.has_pthreadpool &&
@@ -160,11 +159,13 @@ bool Trainer::Train(const std::vector<float>& x_train, const std::vector<float>&
             if (config.verbose) {
                 Utility::ModelBuilderLogger::GetInstance().Debug(
                     "Epoch " + std::to_string(epoch) +
-                    " batch loss=" + std::to_string(boost::accumulators::mean(batch_accumulator)));
+                    " batch loss=" + std::to_string(
+                        batch_count > 0 ? batch_sum / static_cast<float>(batch_count) : 0.0f));
             }
         }
 
-        const float epoch_loss = boost::accumulators::mean(epoch_accumulator);
+        const float epoch_loss =
+            epoch_count > 0 ? epoch_sum / static_cast<float>(epoch_count) : 0.0f;
         epoch_losses_.push_back(epoch_loss);
 
         const bool is_first_epoch = std::isinf(best_loss_);

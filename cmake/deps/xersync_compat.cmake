@@ -191,15 +191,7 @@ function(xer_resolve_compat_package package_name)
         endif()
 
     elseif(package_name STREQUAL "Boost")
-        # boost is header-only in the xersync prefix (header_copy
-        # install); Boost::boost is the interface target consumers use.
-        if(EXISTS "${XER_XERSYNC_PREFIX}/include/boost/version.hpp" AND
-           NOT TARGET Boost::boost)
-            add_library(Boost::boost INTERFACE IMPORTED GLOBAL)
-            set_target_properties(Boost::boost PROPERTIES
-                INTERFACE_INCLUDE_DIRECTORIES "${XER_XERSYNC_PREFIX}/include")
-        endif()
-
+        
     elseif(package_name STREQUAL "FFTW3f")
         xer_import_library(FFTW3::fftw3f
             NAMES fftw3f fftw3f-3 libfftw3f libfftw3f-3 XER-fftw3
@@ -244,8 +236,6 @@ function(xer_resolve_compat_package package_name)
             set(_compat_target FFTW3::fftw3f)
         elseif(package_name STREQUAL "ICU")
             set(_compat_target ICU::uc)
-        elseif(package_name STREQUAL "Boost")
-            set(_compat_target Boost::boost)
         endif()
         if(_compat_target AND TARGET ${_compat_target})
             set(XER_COMPAT_PACKAGE_FOUND TRUE PARENT_SCOPE)

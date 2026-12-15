@@ -215,14 +215,6 @@
             "notes": "source amalgamation (sqlite3.c/.h) — cmake-gen static skeleton"
         },
         {
-            "package_name": "boost",
-            "url": "https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz",
-            "mirrors": [
-                "https://downloads.sourceforge.net/project/boost/boost/1.88.0/boost_1_88_0.tar.gz"
-            ],
-            "notes": "headers only (random/accumulators used in ai training)"
-        },
-        {
             "package_name": "lame",
             "url": "https://downloads.sourceforge.net/project/lame/lame/3.100/lame-3.100.tar.gz",
             "notes": "H: autotools — mp3 encoder used by audio export"
