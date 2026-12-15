@@ -3,6 +3,7 @@
 // pseudo-state invalidation, and the render worker pool pre-spawns and
 // checks out xer_engine_ui_render.exe processes (Windows only).
 
+#include "content/css/stylesheet_parser.h"
 #include <memory>
 #include <string>
 #include <string_view>
@@ -444,6 +445,40 @@ XER_UI_TEST(StyleHost_StructuralPseudos) {
     // second button is nth-of-type(2): width 77 wins over the 400 fill.
     XER::UI::Test::ExpectEqual(77.0f, second->GetBounds().width,
                                "nth-of-type width", __FILE__, __LINE__);
+}
+
+XER_UI_TEST(Keyframes_ParseAndSample) {
+    const auto sheet = XER::Content::CSS::ParseStyleSheet(
+        "@keyframes pulse {"
+        "  from { opacity: 0; background-color: #000000; }"
+        "  50% { opacity: 1; }"
+        "  to { opacity: 0.5; background-color: #ffffff; }"
+        "}"
+        "button { animation: pulse 2s infinite; }");
+    const auto it = sheet.keyframes.find("pulse");
+    XER::UI::Test::ExpectEqual(true, it != sheet.keyframes.end(),
+                              "keyframes table parsed", __FILE__, __LINE__);
+    if (it == sheet.keyframes.end()) return;
+    XER::UI::Test::ExpectEqual(3, static_cast<int>(it->second.size()),
+                               "three stops", __FILE__, __LINE__);
+    // Midpoint of from->50%: opacity interpolates to 0.5.
+    float opacity = -1.0f;
+    XER::UI::CSS::SampleKeyframes(it->second, 0.25f, &opacity, nullptr);
+    XER::UI::Test::ExpectEqual(0.5f, opacity,
+                               "opacity lerps between stops",
+                               __FILE__, __LINE__);
+    // Fill channel: black at 0, white at 1 — midpoint gray.
+    XER::UI::Theme::Color fill{};
+    XER::UI::CSS::SampleKeyframes(it->second, 0.5f, nullptr, &fill);
+    XER::UI::Test::ExpectEqual(0.5f, fill.r,
+                               "fill lerps at midpoint", __FILE__, __LINE__);
+    // Animation shorthand on the rule bound name+duration+infinite.
+    const auto& decls = sheet.rules.front().declarations;
+    bool saw_animation = false;
+    for (const auto& d : decls)
+        if (d.property == "animation") saw_animation = true;
+    XER::UI::Test::ExpectEqual(true, saw_animation, "animation declaration kept",
+                              __FILE__, __LINE__);
 }
 
 XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {

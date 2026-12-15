@@ -56,6 +56,12 @@ public:
     // Drops all sheets; the next Update resolves empty styles.
     void ClearStyleSheets();
 
+    // @keyframes lookup across all active sheets, or nullptr. Used by
+    // the widget tree's animation tick; the pointer stays valid until
+    // the sheets change.
+    const std::vector<Content::CSS::KeyframeStop>* FindKeyframes(
+        const std::string& name) const;
+
     // Optional sink invoked for every widget whose style was
     // recalculated during Update (theme mapping, repaints...).
     void SetApplyCallback(

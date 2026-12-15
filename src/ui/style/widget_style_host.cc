@@ -292,6 +292,15 @@ void WidgetStyleHost::ClearStyleSheets() {
     scope_.StyleSheets().Clear();
     sheets_dirty_ = true;
 }
+const std::vector<Content::CSS::KeyframeStop>*
+WidgetStyleHost::FindKeyframes(const std::string& name) const {
+    for (const auto& sheet : scope_.StyleSheets().sheets()) {
+        const auto it = sheet.keyframes.find(name);
+        if (it != sheet.keyframes.end()) return &it->second;
+    }
+    return nullptr;
+}
+
 
 void WidgetStyleHost::SetApplyCallback(
     std::function<void(Widgets::Widget&,

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "content/css/stylesheet_parser.h"
 
 #include <cctype>
@@ -204,6 +205,79 @@ void ParseRulesInto(const std::string& css, const std::string& media,
         if (selector_text.rfind("@media", 0) == 0) {
             ParseMediaBlock(Trim(selector_text.substr(6)), body, media,
                             sheet);
+            continue;
+        }
+        if (selector_text.rfind("@keyframes", 0) == 0) {
+            // @keyframes <name> { <offset> { decls } ... } — offsets
+            // are percentages or from/to; comma lists share the block.
+            const std::string name = Trim(selector_text.substr(10));
+            if (!name.empty()) {
+                auto& stops = sheet->keyframes[name];
+                std::size_t k = 0;
+                while (k < body.size()) {
+                    const std::size_t kopen = body.find('{', k);
+                    if (kopen == std::string::npos) break;
+                    const std::size_t kclose = MatchBrace(body, kopen);
+                    if (kclose == std::string::npos) break;
+                    const std::string offset_text =
+                        Trim(body.substr(k, kopen - k));
+                    const std::string kbody =
+                        body.substr(kopen + 1, kclose - kopen - 1);
+                    k = kclose + 1;
+                    // Parse the declarations of this stop.
+                    std::vector<StyleDeclaration> kdecls;
+                    std::size_t d2 = 0;
+                    while (d2 < kbody.size()) {
+                        const std::size_t semi = kbody.find(';', d2);
+                        const std::string decl = kbody.substr(
+                            d2, semi == std::string::npos
+                                    ? semi : semi - d2);
+                        d2 = semi == std::string::npos
+                            ? kbody.size() : semi + 1;
+                        const std::size_t colon = decl.find(':');
+                        if (colon == std::string::npos) continue;
+                        auto prop = Trim(decl.substr(0, colon));
+                        auto val = Trim(decl.substr(colon + 1));
+                        if (!prop.empty() && !val.empty())
+                            kdecls.push_back(
+                                {std::move(prop), std::move(val), false});
+                    }
+                    if (kdecls.empty()) continue;
+                    ExpandShorthands(&kdecls);
+                    // One stop per comma-separated offset.
+                    std::size_t o = 0;
+                    while (o <= offset_text.size()) {
+                        const std::size_t comma = offset_text.find(',', o);
+                        const std::string tok = Trim(offset_text.substr(
+                            o, comma == std::string::npos
+                                   ? comma : comma - o));
+                        o = comma == std::string::npos
+                            ? offset_text.size() + 1 : comma + 1;
+                        float offset = -1.0f;
+                        if (tok == "from") offset = 0.0f;
+                        else if (tok == "to") offset = 1.0f;
+                        else if (!tok.empty() && tok.back() == '%') {
+                            try {
+                                offset = std::stof(
+                                    tok.substr(0, tok.size() - 1)) /
+                                    100.0f;
+                            } catch (...) {
+                            }
+                        }
+                        if (offset >= 0.0f) {
+                            KeyframeStop stop;
+                            stop.offset = offset;
+                            stop.declarations = kdecls;
+                            stops.push_back(std::move(stop));
+                        }
+                        if (comma == std::string::npos) break;
+                    }
+                }
+                std::sort(stops.begin(), stops.end(),
+                          [](const KeyframeStop& a, const KeyframeStop& b) {
+                              return a.offset < b.offset;
+                          });
+            }
             continue;
         }
         // Unknown at-rules (@font-face, @keyframes, ...) — skipped

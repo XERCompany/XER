@@ -51,6 +51,9 @@ public:
     ScopedStyleResolver& Resolver() { return resolver_; }
     PendingInvalidations& Pending() { return pending_; }
     TreeScopeStyleSheetCollection& StyleSheets() { return sheets_; }
+    const TreeScopeStyleSheetCollection& StyleSheets() const {
+        return sheets_;
+    }
     CSSNode* root() const { return root_; }
     void SetRoot(CSSNode* root) { root_ = root; }
 

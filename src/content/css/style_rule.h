@@ -26,9 +26,16 @@ struct StyleRule {
 
 enum class CascadeOrigin : std::uint8_t { kUserAgent, kUser, kAuthor };
 
+struct KeyframeStop {
+    float offset = 0.0f;  // 0..1 — from=0, to=1, percentages /100
+    std::vector<StyleDeclaration> declarations;
+};
+
 struct StyleSheet {
     CascadeOrigin origin = CascadeOrigin::kAuthor;
     std::vector<StyleRule> rules;
+    // @keyframes tables by animation name; stops sorted by offset.
+    std::map<std::string, std::vector<KeyframeStop>> keyframes;
 };
 
 // RuleData: rule + where it sits in the cascade.

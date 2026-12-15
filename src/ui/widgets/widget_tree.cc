@@ -767,7 +767,53 @@ void WidgetTree::RenderSubtree(
     // value to transition from.
     if (const auto computed = widget->GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
-        if (css.transition_opacity && css.transition_duration &&
+        // @keyframes animation: when bound, the keyframe-sampled
+        // opacity overrides the computed one - animations win over
+        // transitions per spec, so the transition machinery below
+        // simply sees the animated value as its target and converges
+        // instantly (same target every frame within a frame step).
+        bool keyframed_opacity = false;
+        if (!css.animation_name.empty() && css.animation_duration > 0.0f &&
+            style_host_) {
+            if (const auto* stops =
+                    style_host_->FindKeyframes(css.animation_name)) {
+                float& clock = keyframe_clocks_[widget.get()];
+                clock += static_cast<float>(last_tick_dt_);
+                const float t = clock - css.animation_delay;
+                float progress = -1.0f;
+                if (t >= 0.0f) {
+                    const float cycle = t / css.animation_duration;
+                    if (css.animation_iterations < 0.0f ||
+                        cycle < css.animation_iterations) {
+                        progress = cycle - std::floor(cycle);
+                    } else {
+                        // Finite completion: hold the end state
+                        // (forwards fill approximation) and drop the
+                        // clock so the map does not accumulate corpses.
+                        progress = 1.0f;
+                        keyframe_clocks_.erase(widget.get());
+                    }
+                }
+                if (progress >= 0.0f) {
+                    float sampled = opacity;
+                    if (CSS::SampleKeyframes(*stops, progress, &sampled,
+                                             nullptr)) {
+                        opacity = sampled;
+                        keyframed_opacity = true;
+                        // Keep the parent repainting while any
+                        // keyframe animation runs - same translucent
+                        // repaint reasoning as the transition path.
+                        if (const auto parent = widget->GetParent()) {
+                            parent->Invalidate();
+                        } else {
+                            widget->Invalidate();
+                        }
+                    }
+                }
+            }
+        }
+        if (!keyframed_opacity &&
+            css.transition_opacity && css.transition_duration &&
             *css.transition_duration > 0.0f) {
             const float target = opacity;
             auto it = transition_opacity_.find(widget.get());
@@ -892,11 +938,44 @@ void WidgetTree::RenderSubtree(
                                         it->blur, it->color, it->x, it->y);
                 }
             }
-            if (css.fill && css.fill->a > 0.0f) {
-                Theme::Color paint_fill = *css.fill;
+            bool keyframed_fill = false;
+            Theme::Color animated_fill{};
+            if (!css.animation_name.empty() &&
+                css.animation_duration > 0.0f && style_host_) {
+                if (const auto* stops =
+                        style_host_->FindKeyframes(css.animation_name)) {
+                    const auto clock_it = keyframe_clocks_.find(widget.get());
+                    // The opacity path already advanced the clock this
+                    // frame; reuse the same progress computation.
+                    float clock = clock_it != keyframe_clocks_.end()
+                        ? clock_it->second : css.animation_duration;
+                    const float t = clock - css.animation_delay;
+                    float progress = -1.0f;
+                    if (t >= 0.0f) {
+                        const float cycle = t / css.animation_duration;
+                        progress = (css.animation_iterations < 0.0f ||
+                                    cycle < css.animation_iterations)
+                            ? cycle - std::floor(cycle)
+                            : 1.0f;
+                    }
+                    if (progress >= 0.0f) {
+                        Theme::Color sampled{};
+                        if (CSS::SampleKeyframes(*stops, progress, nullptr,
+                                                 &sampled)) {
+                            animated_fill = sampled;
+                            keyframed_fill = true;
+                        }
+                    }
+                }
+            }
+            Theme::Color eff_fill = css.fill.value_or(Theme::Color{});
+            if (keyframed_fill) eff_fill = animated_fill;
+            if (eff_fill.a > 0.0f) {
+                Theme::Color paint_fill = eff_fill;
                 // background-color transition: channels chase the target
                 // with the same tick-dt stepping the opacity path uses.
-                if (css.transition_fill && css.transition_duration &&
+                if (!keyframed_fill &&
+                    css.transition_fill && css.transition_duration &&
                     *css.transition_duration > 0.0f && last_tick_dt_ > 0.0) {
                     auto it = transition_fill_.find(widget.get());
                     if (it == transition_fill_.end()) {

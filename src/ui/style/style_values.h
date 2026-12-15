@@ -1,6 +1,7 @@
 #ifndef XER_UI_STYLE_STYLE_VALUES_H
 #define XER_UI_STYLE_STYLE_VALUES_H
 
+#include "content/css/style_rule.h"
 #include <vector>
 #include <optional>
 #include <string>
@@ -102,6 +103,11 @@ struct CssVisualOverrides {
     std::optional<Theme::Color> outline_color;
     std::optional<float> outline_width;
     std::optional<float> outline_offset;  // gap outside the border edge
+    // @keyframes binding (animation shorthand): empty name = none.
+    std::string animation_name;
+    float animation_duration = 0.0f;   // seconds
+    float animation_delay = 0.0f;      // seconds
+    float animation_iterations = 1.0f; // -1 = infinite
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).
@@ -161,6 +167,15 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
 // string; ASCII-fast, multi-byte UTF-8 passes through unchanged since
 // toupper/tolower only touch single-byte range characters.
 std::string ApplyTextTransform(std::string_view text, int transform);
+
+// Samples a @keyframes table at |progress| (0..1): linearly
+// interpolates opacity and background-color between the surrounding
+// stops. Returns false when the table is empty. Stops missing a
+// property leave that channel untouched.
+bool SampleKeyframes(const std::vector<Content::CSS::KeyframeStop>& stops,
+                     float progress,
+                     float* opacity,
+                     Theme::Color* fill);
 
 }  // namespace XER::UI::CSS
 

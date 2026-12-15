@@ -772,6 +772,84 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
             out.transition_ease = 1;  // ease + unknown keywords
         }
     }
+    // animation shorthand: name, then time values in order
+    // (duration first, delay second), iteration count or infinite.
+    if (const std::string* v = style.Get("animation")) {
+        std::size_t pos = 0;
+        bool duration_taken = false;
+        while (pos < v->size()) {
+            while (pos < v->size() && (*v)[pos] == ' ') ++pos;
+            std::size_t end = pos;
+            while (end < v->size() && (*v)[end] != ' ') ++end;
+            const std::string tok = v->substr(pos, end - pos);
+            pos = end;
+            if (tok.empty()) continue;
+            if (tok == "infinite") {
+                out.animation_iterations = -1.0f;
+            } else if (!tok.empty() && tok.back() == 's') {
+                // time token (s or ms)
+                try {
+                    float secs = std::stof(tok);
+                    if (tok.size() >= 2 && tok[tok.size() - 2] == 'm')
+                        secs /= 1000.0f;
+                    if (!duration_taken) {
+                        out.animation_duration = secs;
+                        duration_taken = true;
+                    } else {
+                        out.animation_delay = secs;
+                    }
+                } catch (...) {
+                }
+            } else if (tok == "linear" || tok == "ease" ||
+                       tok == "ease-in" || tok == "ease-out" ||
+                       tok == "ease-in-out" ||
+                       tok.rfind("cubic-bezier(", 0) == 0 ||
+                       tok.rfind("steps(", 0) == 0) {
+                // timing keywords accepted, v1 keyframe interpolation
+                // is linear between stops - documented limitation.
+            } else if (tok == "none") {
+                out.animation_name.clear();
+                out.animation_duration = 0.0f;
+            } else {
+                // bare number = iteration count; otherwise the name.
+                bool numeric = !tok.empty() &&
+                    (std::isdigit(static_cast<unsigned char>(tok[0])) ||
+                     tok[0] == '.');
+                if (numeric) {
+                    try {
+                        out.animation_iterations = std::stof(tok);
+                    } catch (...) {
+                    }
+                } else if (out.animation_name.empty()) {
+                    out.animation_name = tok;
+                }
+            }
+        }
+    }
+    if (const std::string* v = style.Get("animation-name")) {
+        out.animation_name = (*v == "none") ? "" : *v;
+    }
+    if (const std::string* v = style.Get("animation-duration")) {
+        if (!v->empty() && v->back() == 's') {
+            try {
+                float secs = std::stof(*v);
+                if (v->size() >= 2 && (*v)[v->size() - 2] == 'm')
+                    secs /= 1000.0f;
+                out.animation_duration = secs;
+            } catch (...) {
+            }
+        }
+    }
+    if (const std::string* v = style.Get("animation-iteration-count")) {
+        if (*v == "infinite") out.animation_iterations = -1.0f;
+        else {
+            try {
+                out.animation_iterations = std::stof(*v);
+            } catch (...) {
+            }
+        }
+    }
+
     // transition shorthand: duration is the FIRST time value; the
     // property keyword may precede it.
     if (const std::string* v = style.Get("transition")) {
@@ -1033,6 +1111,74 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         }
     }
     return out;
+}
+
+bool SampleKeyframes(const std::vector<Content::CSS::KeyframeStop>& stops,
+                     float progress,
+                     float* opacity,
+                     Theme::Color* fill) {
+    if (stops.empty()) return false;
+    // Per spec, each property resolves against the surrounding stops
+    // THAT DECLARE IT - a frame pair where one side omits the property
+    // does not freeze the channel at the neighbor's value.
+    auto surrounding = [&](const char* name)
+            -> std::pair<const Content::CSS::KeyframeStop*,
+                         const Content::CSS::KeyframeStop*> {
+        const Content::CSS::KeyframeStop* lo = nullptr;
+        const Content::CSS::KeyframeStop* hi = nullptr;
+        for (const auto& s : stops) {
+            bool declares = false;
+            for (const auto& d : s.declarations)
+                if (d.property == name) { declares = true; break; }
+            if (!declares) continue;
+            if (s.offset <= progress) lo = &s;
+            if (s.offset > progress && hi == nullptr) hi = &s;
+        }
+        if (lo == nullptr && hi != nullptr) lo = hi;
+        if (hi == nullptr && lo != nullptr) hi = lo;
+        return {lo, hi};
+    };
+    auto value_of = [](const Content::CSS::KeyframeStop& s,
+                       const char* name) -> const std::string* {
+        for (const auto& d : s.declarations)
+            if (d.property == name) return &d.value;
+        return nullptr;
+    };
+
+    if (opacity != nullptr) {
+        const auto [lo, hi] = surrounding("opacity");
+        if (lo != nullptr) {
+            const float span = hi->offset - lo->offset;
+            const float local = span > 0.0f
+                ? std::clamp((progress - lo->offset) / span, 0.0f, 1.0f)
+                : 0.0f;
+            try {
+                const float fa = std::stof(*value_of(*lo, "opacity"));
+                const float fb = std::stof(*value_of(*hi, "opacity"));
+                *opacity = fa + (fb - fa) * local;
+            } catch (...) {
+            }
+        }
+    }
+    if (fill != nullptr) {
+        const auto [lo, hi] = surrounding("background-color");
+        if (lo != nullptr) {
+            const float span = hi->offset - lo->offset;
+            const float local = span > 0.0f
+                ? std::clamp((progress - lo->offset) / span, 0.0f, 1.0f)
+                : 0.0f;
+            const auto ca = ParseColor(*value_of(*lo, "background-color"));
+            const auto cb = ParseColor(*value_of(*hi, "background-color"));
+            if (ca && cb) {
+                auto mixc = [&](float x, float y) {
+                    return x + (y - x) * local;
+                };
+                *fill = {mixc(ca->r, cb->r), mixc(ca->g, cb->g),
+                         mixc(ca->b, cb->b), mixc(ca->a, cb->a)};
+            }
+        }
+    }
+    return true;
 }
 
 }  // namespace XER::UI::CSS

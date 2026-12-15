@@ -267,6 +267,11 @@ private:
         transition_opacity_;
     mutable std::unordered_map<const Widget*, FillTransition>
         transition_fill_;
+
+    // @keyframes animation clocks per widget (elapsed seconds since
+    // binding first painted). Entries erase when a finite animation
+    // completes; infinite ones persist while the binding remains.
+    mutable std::unordered_map<const Widget*, float> keyframe_clocks_;
     double last_tick_dt_ = 0.0;
     // mutable: Render() is const but style resolution is internal
     // bookkeeping — it writes ComputedStyle onto widgets.
