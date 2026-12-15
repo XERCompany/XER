@@ -959,6 +959,13 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                         lens.push_back(*l);
                     }
                 }
+                if (!have_color) {
+                    // Spec: an omitted shadow color is currentColor.
+                    if (const auto c = resolve_color("currentColor")) {
+                        layer.color = *c;
+                        have_color = true;
+                    }
+                }
                 if (have_color && lens.size() >= 2) {
                     layer.x = lens[0];
                     layer.y = lens[1];
