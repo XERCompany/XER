@@ -6,6 +6,7 @@
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <chrono>
 #include <format>
@@ -25,6 +26,53 @@
 #include "style/style_values.h"
 
 namespace {
+
+// CSS cubic-bezier timing: solve x(t) = progress for the curve with
+// control points (x1,y1,x2,y2) by Newton iteration with a bisection
+// fallback - the standard web-platform approach, monotonic in x by
+// spec constraint 0 <= x1,x2 <= 1.
+inline float CubicBezierEase(float x1, float y1, float x2, float y2,
+                             float p) {
+    if (p <= 0.0f) return 0.0f;
+    if (p >= 1.0f) return 1.0f;
+    auto sample_x = [&](float t) {
+        const float u = 1.0f - t;
+        return 3.0f * u * u * t * x1 + 3.0f * u * t * t * x2 +
+               t * t * t;
+    };
+    auto sample_y = [&](float t) {
+        const float u = 1.0f - t;
+        return 3.0f * u * u * t * y1 + 3.0f * u * t * t * y2 +
+               t * t * t;
+    };
+    auto sample_dx = [&](float t) {
+        const float u = 1.0f - t;
+        return 3.0f * u * u * x1 + 6.0f * u * t * (x2 - x1) +
+               3.0f * t * t * (1.0f - x2);
+    };
+    float t = p;
+    for (int i = 0; i < 8; ++i) {
+        const float err = sample_x(t) - p;
+        if (std::fabs(err) < 1e-5f) break;
+        const float d = sample_dx(t);
+        if (std::fabs(d) < 1e-5f) break;
+        t -= err / d;
+        if (t < 0.0f) t = 0.0f;
+        if (t > 1.0f) t = 1.0f;
+    }
+    // Bisection fallback when Newton stalls (flat derivatives).
+    if (std::fabs(sample_x(t) - p) > 1e-4f) {
+        float lo = 0.0f, hi = 1.0f;
+        t = p;
+        for (int i = 0; i < 32; ++i) {
+            const float x = sample_x(t);
+            if (std::fabs(x - p) < 1e-5f) break;
+            if (x < p) lo = t; else hi = t;
+            t = (lo + hi) * 0.5f;
+        }
+    }
+    return sample_y(t);
+}
 
 // Accessibility: prefers-reduced-motion derives from the OS setting
 // (Windows: SPI_GETCLIENTAREAANIMATION) with an env-var override for
@@ -724,7 +772,10 @@ void WidgetTree::RenderSubtree(
                     // ease-in-out approximation.
                     const float eased = css.transition_ease == 0
                         ? p
-                        : p * p * (3.0f - 2.0f * p);
+                        : css.transition_ease == 2
+                            ? CubicBezierEase(css.bezier[0], css.bezier[1],
+                                              css.bezier[2], css.bezier[3], p)
+                            : p * p * (3.0f - 2.0f * p);
                     anim.current = anim.start +
                                    (anim.target - anim.start) * eased;
                     opacity = anim.current;
@@ -839,7 +890,10 @@ void WidgetTree::RenderSubtree(
                                 0.0f, 1.0f);
                             const float eased = css.transition_ease == 0
                                 ? p
-                                : p * p * (3.0f - 2.0f * p);
+                                : css.transition_ease == 2
+                                    ? CubicBezierEase(css.bezier[0], css.bezier[1],
+                                                      css.bezier[2], css.bezier[3], p)
+                                    : p * p * (3.0f - 2.0f * p);
                             auto mix = [&](float a, float b) {
                                 return a + (b - a) * eased;
                             };

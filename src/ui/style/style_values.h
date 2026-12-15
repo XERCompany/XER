@@ -108,6 +108,9 @@ struct CssVisualOverrides {
     // chase-interpolates per channel with the same timing as opacity.
     bool transition_fill = false;
     int transition_ease = 1;
+    // transition-timing-function as cubic-bezier control points
+    // (x1,y1,x2,y2); the ease presets resolve to their spec curves.
+    float bezier[4] = {0.25f, 0.1f, 0.25f, 1.0f};
     // transition-delay in seconds (0 = start immediately).
     float transition_delay = 0.0f;
     // box-shadow layers in paint order (first specified = topmost).

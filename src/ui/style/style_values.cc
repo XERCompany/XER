@@ -558,7 +558,44 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         out.transition_fill = true;
     }
     if (const std::string* v = style.Get("transition-timing-function")) {
-        out.transition_ease = (*v == "linear") ? 0 : 1;
+        // Named presets carry their spec control-point curves; the
+        // linear/ease int stays for the fast path in interpolation.
+        if (*v == "linear") {
+            out.transition_ease = 0;
+        } else if (*v == "ease-in") {
+            out.bezier[0] = 0.42f; out.bezier[1] = 0.0f;
+            out.bezier[2] = 1.0f;  out.bezier[3] = 1.0f;
+        } else if (*v == "ease-out") {
+            out.bezier[0] = 0.0f;  out.bezier[1] = 0.0f;
+            out.bezier[2] = 0.58f; out.bezier[3] = 1.0f;
+        } else if (*v == "ease-in-out") {
+            out.bezier[0] = 0.42f; out.bezier[1] = 0.0f;
+            out.bezier[2] = 0.58f; out.bezier[3] = 1.0f;
+        } else if (v->rfind("cubic-bezier(", 0) == 0) {
+            const auto open = v->find('(');
+            const auto close = v->rfind(')');
+            if (close > open) {
+                std::string inner = v->substr(open + 1, close - open - 1);
+                std::replace(inner.begin(), inner.end(), ',', ' ');
+                float pts[4];
+                int n = 0;
+                const char* bp = inner.c_str();
+                char* bend = nullptr;
+                while (n < 4) {
+                    const float f = std::strtof(bp, &bend);
+                    if (bend == bp) break;
+                    pts[n++] = f;
+                    bp = bend;
+                }
+                if (n == 4) {
+                    for (int k = 0; k < 4; ++k) out.bezier[k] = pts[k];
+                    // Custom curves bypass the fast-path presets.
+                    out.transition_ease = 2;
+                }
+            }
+        } else {
+            out.transition_ease = 1;  // ease + unknown keywords
+        }
     }
     // transition shorthand: duration is the FIRST time value; the
     // property keyword may precede it.
