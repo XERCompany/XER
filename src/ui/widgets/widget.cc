@@ -410,6 +410,7 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
     if (margin_.IsEmpty() && indent_ <= 0 &&
         alignment_ == Alignment::Default &&
         fixed_width_ < 0.0f && fixed_height_ < 0.0f &&
+        percent_width_ < 0.0f && percent_height_ < 0.0f &&
         min_width_ < 0.0f && max_width_ < 0.0f &&
         min_height_ < 0.0f && max_height_ < 0.0f) {
         return cell;
@@ -448,7 +449,8 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
     } else {  // Right, or direction-mirrored Leading/Trailing
         hm = Layout::AlignMode::Trailing;
     }
-    if (fixed_width_ >= 0.0f && hm == Layout::AlignMode::Fill) {
+    if ((fixed_width_ >= 0.0f || percent_width_ >= 0.0f) &&
+        hm == Layout::AlignMode::Fill) {
         hm = Layout::AlignMode::Leading;
     }
 
@@ -462,13 +464,26 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
     } else {  // Bottom
         vm = Layout::AlignMode::Trailing;
     }
-    if (fixed_height_ >= 0.0f && vm == Layout::AlignMode::Fill) {
+    if ((fixed_height_ >= 0.0f || percent_height_ >= 0.0f) &&
+        vm == Layout::AlignMode::Fill) {
         vm = Layout::AlignMode::Leading;
     }
 
-    Layout::Size desired{
-        fixed_width_ >= 0.0f ? fixed_width_ : preferred.width,
-        fixed_height_ >= 0.0f ? fixed_height_ : preferred.height};
+    // Percentage extents resolve against the margin-inset box - the
+    // containing block of this layout model. They take precedence over
+    // preferred size like fixed extents do; an explicit fixed extent
+    // (should both somehow be set) wins over the percentage.
+    const float eff_width =
+        fixed_width_ >= 0.0f ? fixed_width_
+        : percent_width_ >= 0.0f
+            ? box.width * percent_width_ / 100.0f
+            : preferred.width;
+    const float eff_height =
+        fixed_height_ >= 0.0f ? fixed_height_
+        : percent_height_ >= 0.0f
+            ? box.height * percent_height_ / 100.0f
+            : preferred.height;
+    Layout::Size desired{eff_width, eff_height};
     // min/max constraints clamp the desired extents; a fill axis still
     // fills, but the aligned result is clamped again below since fill
     // sizes come from the box rather than the desired size.
@@ -562,7 +577,22 @@ void Widget::SetFixedWidth(float w) {
     if (fixed_width_ == next) {
         return;
     }
+
     fixed_width_ = next;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetPercentWidth(float pct) {
+    if (percent_width_ == pct) return;
+    percent_width_ = pct;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetPercentHeight(float pct) {
+    if (percent_height_ == pct) return;
+    percent_height_ = pct;
     RequestLayout();
     Invalidate();
 }

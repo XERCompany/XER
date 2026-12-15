@@ -385,6 +385,36 @@ XER_UI_TEST(WidgetTree_MinMaxSizeClamps) {
                                "released max-height", __FILE__, __LINE__);
 }
 
+XER_UI_TEST(WidgetTree_PercentExtentsResolveAgainstCell) {
+    using XER::UI::Theme::Tokens;
+    auto root = std::make_shared<CssBox>("div");
+    auto child = std::make_shared<CssBox>("button");
+    root->AddChild(child);
+    WidgetTree tree;
+    tree.SetRoot(root);
+    tree.SetStyleSheet("button { width: 50%; height: 25%; }");
+    tree.Layout({0, 0, 200, 100}, Tokens{});
+    child->SetBounds({0, 0, 200, 100});
+    XER::UI::Test::ExpectEqual(100.0f, child->GetBounds().width,
+                               "width 50% of 200 cell", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(25.0f, child->GetBounds().height,
+                               "height 25% of 100 cell", __FILE__, __LINE__);
+    // A length re-declaration replaces the percentage on the same axis.
+    tree.SetStyleSheet("button { width: 80px; height: 25%; }");
+    tree.Layout({0, 0, 200, 100}, Tokens{});
+    child->SetBounds({0, 0, 200, 100});
+    XER::UI::Test::ExpectEqual(80.0f, child->GetBounds().width,
+                               "length replaces percent", __FILE__, __LINE__);
+    // Rule removal releases both axes back to fill.
+    tree.SetStyleSheet("button { margin: 0px; }");
+    tree.Layout({0, 0, 200, 100}, Tokens{});
+    child->SetBounds({0, 0, 200, 100});
+    XER::UI::Test::ExpectEqual(200.0f, child->GetBounds().width,
+                               "released width fills cell", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(100.0f, child->GetBounds().height,
+                               "released height fills cell", __FILE__, __LINE__);
+}
+
 XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {
     using XER::UI::Widgets::Event;
     using XER::UI::Widgets::MouseButton;

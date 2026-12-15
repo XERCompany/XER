@@ -166,17 +166,33 @@ void ApplyUniversalStyle(
         applied.margin = false;
     }
 
-    // width/height lengths become fixed extents; anything else
-    // (auto/percent — the box model cannot resolve percentages without
-    // a containing block here) leaves the axis untouched.
+    // width/height lengths become fixed extents; percentages are
+    // stored unresolved and resolve in the layout funnel.
+    // Percentages resolve in the layout funnel against the containing
+    // cell - the host cannot know the containing block at apply time,
+    // so they are stored unresolved on the widget.
+    auto percent_of = [](const std::string& v) -> float {
+        if (v.empty() || v.back() != '%') return -1.0f;
+        try {
+            return std::stof(v.substr(0, v.size() - 1));
+        } catch (...) {
+            return -1.0f;
+        }
+    };
     if (const std::string* v = style.Get("width")) {
-        if (const auto len = ParseLength(*v)) {
+        if (const float pct = percent_of(*v); pct >= 0.0f) {
+            widget.SetPercentWidth(pct);
+            widget.SetFixedWidth(-1.0f);
+            applied.width = true;
+        } else if (const auto len = ParseLength(*v)) {
             widget.SetFixedWidth(*len);
+            widget.SetPercentWidth(-1.0f);
             applied.width = true;
         }
     } else if (applied.width) {
         // width left the cascade — release the CSS-applied extent.
         widget.SetFixedWidth(-1.0f);
+        widget.SetPercentWidth(-1.0f);
         applied.width = false;
     }
     // min/max constraints follow the same release-when-gone pattern as
@@ -218,12 +234,18 @@ void ApplyUniversalStyle(
         applied.max_height = false;
     }
     if (const std::string* v = style.Get("height")) {
-        if (const auto len = ParseLength(*v)) {
+        if (const float pct = percent_of(*v); pct >= 0.0f) {
+            widget.SetPercentHeight(pct);
+            widget.SetFixedHeight(-1.0f);
+            applied.height = true;
+        } else if (const auto len = ParseLength(*v)) {
             widget.SetFixedHeight(*len);
+            widget.SetPercentHeight(-1.0f);
             applied.height = true;
         }
     } else if (applied.height) {
         widget.SetFixedHeight(-1.0f);
+        widget.SetPercentHeight(-1.0f);
         applied.height = false;
     }
 }

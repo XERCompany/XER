@@ -446,6 +446,10 @@ public:
     void SetFixedSize(const Layout::Size& size);
     void SetFixedSize(float w, float h);
     void SetFixedWidth(float w);
+    // Percentage extents (CSS width/height in %): resolved against the
+    // containing cell inside ResolveBoundsInCell. Negative = unset.
+    void SetPercentWidth(float pct);
+    void SetPercentHeight(float pct);
     void SetFixedHeight(float h);
     // CSS min/max-width/height constraints, applied in the same
     // ResolveBoundsInCell funnel as fixed extents: -1 means unset.
@@ -515,6 +519,8 @@ private:
     int indent_ = 0;
     bool scaled_contents_ = false;
     float fixed_width_ = -1.0f;   // < 0 = unset
+    float percent_width_ = -1.0f;   // < 0 = unset; 0..N percent of cell
+    float percent_height_ = -1.0f;
     float fixed_height_ = -1.0f;
     float min_width_ = -1.0f;
     float max_width_ = -1.0f;
