@@ -1,4 +1,5 @@
 #include "circular_progress.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,14 @@ void CircularProgress::DrawArc(Rendering::Renderer& renderer, Layout::Point cent
 
 void CircularProgress::Render(Rendering::Renderer& renderer,
                               const Theme::Tokens& tokens) {
+    // CSS bridge: accent-color retints the arc, same role as the
+    // property plays for native progress elements.
+    Theme::Color accent_color = tokens.accent;
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.accent) accent_color = *css.accent;
+    }
+
     const auto b = GetBounds();
     if (b.width <= 0.0f || b.height <= 0.0f) return;
 
@@ -78,7 +87,7 @@ void CircularProgress::Render(Rendering::Renderer& renderer,
         const float frac = std::clamp(value_ / max_, 0.0f, 1.0f);
         if (frac > 0.0f) {
             DrawArc(renderer, center, radius, kStart, kStart + frac * kTau,
-                    tokens.accent, thickness_);
+                    accent_color, thickness_);
         }
         if (show_label_ && size >= 40.0f) {
             char buf[16];
@@ -95,7 +104,7 @@ void CircularProgress::Render(Rendering::Renderer& renderer,
     } else {
         // Indeterminate: a 100-degree arc sweeping around.
         const float head = static_cast<float>(std::fmod(spin_clock_ * kTau, kTau)) + kStart;
-        DrawArc(renderer, center, radius, head, head + 1.75f, tokens.accent, thickness_);
+        DrawArc(renderer, center, radius, head, head + 1.75f, accent_color, thickness_);
     }
 }
 

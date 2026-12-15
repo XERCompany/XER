@@ -1,4 +1,5 @@
 #include "progress.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -45,6 +46,14 @@ void Progress::Tick(double dt_seconds) {
 }
 
 void Progress::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
+    // CSS bridge: accent-color retints the indicator, same role as the
+    // property plays for native progress elements.
+    Theme::Color accent_color = tokens.accent;
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.accent) accent_color = *css.accent;
+    }
+
     const auto bounds = GetBounds();
     const float radius = bounds.height / 2.0f;
     const float shown = shown_.Value();
@@ -53,7 +62,7 @@ void Progress::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         // Accent fill reads as "work in progress" in editor dark themes.
         const Layout::Rect fill{bounds.x, bounds.y,
                                 bounds.width * shown, bounds.height};
-        renderer.FillRect(fill, IsEnabled() ? tokens.accent : tokens.muted,
+        renderer.FillRect(fill, IsEnabled() ? accent_color : tokens.muted,
                           radius);
         // Backwards-moving diagonal ribbing inside the fill — Harrison's
         // CHI'10 result: ribs drifting against the progress direction
