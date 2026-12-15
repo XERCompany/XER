@@ -968,12 +968,15 @@ void WidgetTree::RenderSubtree(
                 const auto css = CSS::ReadCssVisuals(*computed);
                 if (css.outline_color && css.outline_color->a > 0.0f) {
                     const float w = css.outline_width.value_or(2.0f);
+                    // outline-offset widens the gap between the border
+                    // edge and the ring (negative pulls it inward).
+                    const float off = w + css.outline_offset.value_or(0.0f);
                     const auto& b = widget->bounds_;
-                    renderer.StrokeRectDashed({b.x - w, b.y - w,
-                                               b.width + 2.0f * w,
-                                               b.height + 2.0f * w},
+                    renderer.StrokeRectDashed({b.x - off, b.y - off,
+                                               b.width + 2.0f * off,
+                                               b.height + 2.0f * off},
                                               *css.outline_color, w,
-                                              css.radius.value_or(0.0f) + w,
+                                              css.radius.value_or(0.0f) + off,
                                               css.outline_dash);
                 }
             }

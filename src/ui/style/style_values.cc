@@ -637,7 +637,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("text-indent")) {
         if (const auto l = ParseLength(*v)) out.text_indent = *l;
     }
-    if (const std::string* v = style.Get("white-space")) {
+        if (const std::string* v = style.Get("white-space")) {
         // nowrap and pre both suppress wrapping for this single-line
         // toolkit text path; pre collapses to nowrap since the widgets
         // do not emit newline-bearing content anyway.
@@ -906,6 +906,9 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     }
     if (const std::string* v = style.Get("outline-width")) {
         if (const auto l = ParseLength(*v)) out.outline_width = *l;
+    }
+    if (const std::string* v = style.Get("outline-offset")) {
+        if (const auto l = ParseLength(*v)) out.outline_offset = *l;
     }
     auto parse_shadow_layers = [&](const std::string& value,
                                    std::vector<CssVisualOverrides::ShadowLayer>* dst) {

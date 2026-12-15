@@ -101,6 +101,7 @@ struct CssVisualOverrides {
     std::optional<int> cursor;
     std::optional<Theme::Color> outline_color;
     std::optional<float> outline_width;
+    std::optional<float> outline_offset;  // gap outside the border edge
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).
