@@ -827,6 +827,9 @@ void WidgetTree::RenderSubtree(
     // remote render workers receive them as stream ops, so every
     // element's effects are evaluated process-side.
     float opacity = StyleFloat(*widget, "opacity", 1.0f);
+    float keyframed_tx = 0.0f, keyframed_ty = 0.0f;
+    float keyframed_sx = 1.0f, keyframed_sy = 1.0f;
+    bool has_keyframed_transform = false;
     // CSS transition (bounded v1: opacity): the painted opacity chases
     // the computed target across frames. First paint initializes the
     // displayed value without animating - per spec there is no prior
@@ -862,8 +865,27 @@ void WidgetTree::RenderSubtree(
                 }
                 if (progress >= 0.0f) {
                     float sampled = opacity;
+                    float ktx = 0.0f, kty = 0.0f, ksx = 1.0f, ksy = 1.0f;
                     if (CSS::SampleKeyframes(*stops, progress, &sampled,
-                                             nullptr)) {
+                                             nullptr, &ktx, &kty,
+                                             &ksx, &ksy)) {
+                        bool declares_tf = false;
+                        for (const auto& s : *stops) {
+                            for (const auto& d : s.declarations) {
+                                if (d.property == "transform") {
+                                    declares_tf = true;
+                                    break;
+                                }
+                            }
+                            if (declares_tf) break;
+                        }
+                        if (declares_tf) {
+                            keyframed_tx = ktx;
+                            keyframed_ty = kty;
+                            keyframed_sx = ksx;
+                            keyframed_sy = ksy;
+                            has_keyframed_transform = true;
+                        }
                         opacity = sampled;
                         keyframed_opacity = true;
                         // Keep the parent repainting while any
@@ -955,6 +977,14 @@ void WidgetTree::RenderSubtree(
     const bool layered = opacity < 1.0f || blur > 0.0f;
     RenderTransform local{};
     bool transformed = ParseStyleTransform(*widget, &local);
+    if (has_keyframed_transform) {
+        // @keyframes win over the computed transform per spec.
+        local.tx = keyframed_tx;
+        local.ty = keyframed_ty;
+        local.a = keyframed_sx;
+        local.d = keyframed_sy;
+        transformed = true;
+    }
 
     // CSS transform transition: the painted affine chases the computed
     // target. Same retarget/delay semantics as the opacity channel —

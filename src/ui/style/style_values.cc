@@ -1369,7 +1369,9 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
 bool SampleKeyframes(const std::vector<Content::CSS::KeyframeStop>& stops,
                      float progress,
                      float* opacity,
-                     Theme::Color* fill) {
+                     Theme::Color* fill,
+                     float* tx, float* ty,
+                     float* scale_x, float* scale_y) {
     if (stops.empty()) return false;
     // Per spec, each property resolves against the surrounding stops
     // THAT DECLARE IT - a frame pair where one side omits the property
@@ -1429,6 +1431,57 @@ bool SampleKeyframes(const std::vector<Content::CSS::KeyframeStop>& stops,
                 *fill = {mixc(ca->r, cb->r), mixc(ca->g, cb->g),
                          mixc(ca->b, cb->b), mixc(ca->a, cb->a)};
             }
+        }
+    }
+    if (tx != nullptr) {
+        // transform: translate/scale fragments parse per stop and
+        // interpolate component-wise — mirrors the transition channel.
+        const auto [lo, hi] = surrounding("transform");
+        if (lo != nullptr) {
+            const float span = hi->offset - lo->offset;
+            const float local = span > 0.0f
+                ? std::clamp((progress - lo->offset) / span, 0.0f, 1.0f)
+                : 0.0f;
+            auto parse_tf = [](const std::string& v, float* out_tx,
+                               float* out_ty, float* out_sx, float* out_sy) {
+                auto nums = [&](const std::string& fn,
+                                std::vector<float>* outv) {
+                    const auto open = v.find(fn + "(");
+                    if (open == std::string::npos) return;
+                    const auto close = v.find(')', open);
+                    const std::string body = v.substr(
+                        open + fn.size() + 1, close - open - fn.size() - 1);
+                    std::string cur;
+                    for (const char ch : body) {
+                        if (ch == ',') {
+                            try { outv->push_back(std::stof(cur)); } catch (...) {}
+                            cur.clear();
+                        } else {
+                            cur.push_back(ch);
+                        }
+                    }
+                    if (!cur.empty()) {
+                        try { outv->push_back(std::stof(cur)); } catch (...) {}
+                    }
+                };
+                std::vector<float> tv, sv;
+                nums("translate", &tv);
+                nums("scale", &sv);
+                if (tv.size() >= 2) { *out_tx = tv[0]; *out_ty = tv[1]; }
+                if (!sv.empty()) {
+                    *out_sx = sv[0];
+                    *out_sy = sv.size() > 1 ? sv[1] : sv[0];
+                }
+            };
+            float ax = 0.0f, ay = 0.0f, asx = 1.0f, asy = 1.0f;
+            float bx = 0.0f, by = 0.0f, bsx = 1.0f, bsy = 1.0f;
+            parse_tf(*value_of(*lo, "transform"), &ax, &ay, &asx, &asy);
+            parse_tf(*value_of(*hi, "transform"), &bx, &by, &bsx, &bsy);
+            auto mixf = [&](float a, float b) { return a + (b - a) * local; };
+            *tx = mixf(ax, bx);
+            if (ty) *ty = mixf(ay, by);
+            if (scale_x) *scale_x = mixf(asx, bsx);
+            if (scale_y) *scale_y = mixf(asy, bsy);
         }
     }
     return true;

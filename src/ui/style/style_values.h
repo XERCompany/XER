@@ -208,7 +208,9 @@ std::string ApplyTextTransform(std::string_view text, int transform);
 bool SampleKeyframes(const std::vector<Content::CSS::KeyframeStop>& stops,
                      float progress,
                      float* opacity,
-                     Theme::Color* fill);
+                     Theme::Color* fill,
+                     float* tx = nullptr, float* ty = nullptr,
+                     float* scale_x = nullptr, float* scale_y = nullptr);
 
 }  // namespace XER::UI::CSS
 

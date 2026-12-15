@@ -537,6 +537,27 @@ XER_UI_TEST(Keyframes_ParseAndSample) {
                               __FILE__, __LINE__);
 }
 
+XER_UI_TEST(Keyframes_TransformSampling) {
+    const auto sheet = XER::Content::CSS::ParseStyleSheet(
+        "@keyframes slide {"
+        "  from { transform: translate(0px,0px); }"
+        "  to { transform: translate(100px,50px) scale(2); }"
+        "}");
+    const auto it = sheet.keyframes.find("slide");
+    XER::UI::Test::ExpectEqual(true, it != sheet.keyframes.end(),
+                              "slide keyframes parsed", __FILE__, __LINE__);
+    if (it == sheet.keyframes.end()) return;
+    float tx = -1.0f, ty = -1.0f, sx = -1.0f, sy = -1.0f;
+    XER::UI::CSS::SampleKeyframes(it->second, 0.5f, nullptr, nullptr,
+                                  &tx, &ty, &sx, &sy);
+    XER::UI::Test::ExpectEqual(50.0f, tx, "tx lerps at midpoint",
+                               __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(25.0f, ty, "ty lerps at midpoint",
+                               __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(1.5f, sx, "scale lerps at midpoint",
+                               __FILE__, __LINE__);
+}
+
 XER_UI_TEST(XerEnvironment_SetGetAndSystem) {
     const auto sheet = XER::Content::CSS::ParseStyleSheet(
         "@environment set(BRAND, #112233);"
