@@ -1,6 +1,12 @@
 #include "widget_tree.h"
 
+#ifdef _WIN32
+// Before renderer.h so its macro hygiene (#undef DrawText) applies.
+#include <windows.h>
+#endif
+
 #include <algorithm>
+#include <cstdlib>
 #include <chrono>
 #include <format>
 #include <iterator>
@@ -17,6 +23,27 @@
 #include "theme/tokens.h"
 #include "widgets/tooltip.h"
 #include "style/style_values.h"
+
+namespace {
+
+// Accessibility: prefers-reduced-motion derives from the OS setting
+// (Windows: SPI_GETCLIENTAREAANIMATION) with an env-var override for
+// testing and remote sessions.
+inline bool SystemPrefersReducedMotion() {
+    if (const char* v = std::getenv("XER_REDUCED_MOTION")) {
+        return v[0] == '1';
+    }
+#ifdef _WIN32
+    BOOL enabled = TRUE;
+    if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0)) {
+        return enabled == FALSE;
+    }
+#endif
+    return false;
+}
+
+}  // namespace
+
 
 namespace XER::UI::Widgets {
 namespace {
@@ -231,7 +258,8 @@ void WidgetTree::Layout(const Layout::Rect& bounds, const Theme::Tokens& tokens)
                           0.7152f * tokens.background.g +
                           0.0722f * tokens.background.b;
         style_host_->SetMediaEnvironment(bounds.width, bounds.height,
-                                         lum < 0.5f);
+                                         lum < 0.5f,
+                                         SystemPrefersReducedMotion());
         style_host_->Update(root_);
     }
     last_bounds_ = bounds;
@@ -580,6 +608,7 @@ void WidgetTree::ClearFocus(const std::shared_ptr<Widget>& widget) {
         ClearFocus(child);
     }
 }
+
 
 namespace {
 

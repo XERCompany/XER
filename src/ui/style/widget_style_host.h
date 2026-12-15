@@ -71,11 +71,13 @@ public:
     // and re-resolves the whole tree (a crossed min-width boundary can
     // flip any rule). Zero dimensions mean "unknown" — min/max-width
     // queries then pass, matching the pre-@media behavior.
-    void SetMediaEnvironment(float width, float height, bool dark) {
+    void SetMediaEnvironment(float width, float height, bool dark,
+                             bool reduced_motion = false) {
         Content::CSS::MediaEnvironment env;
         env.width = width;
         env.height = height;
         env.dark = dark;
+        env.reduced_motion = reduced_motion;
         scope_.SetMediaEnvironment(env);
     }
 

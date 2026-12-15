@@ -19,6 +19,7 @@ struct MediaEnvironment {
     float width = 0.0f;   // viewport px; 0 = unknown (min/max-width true)
     float height = 0.0f;
     bool dark = false;    // prefers-color-scheme
+    bool reduced_motion = false;  // prefers-reduced-motion
 };
 
 namespace media_detail {
@@ -58,6 +59,34 @@ inline bool EvalFeature(const std::string& feature,
     if (name == "height") return env.height > 0.0f && env.height == ParsePx(value);
     if (name == "prefers-color-scheme")
         return value == "dark" ? env.dark : !env.dark;
+    if (name == "orientation") {
+        // Square counts as landscape per spec edge interpretation.
+        return value == "portrait"
+            ? env.height > env.width
+            : env.width >= env.height;
+    }
+    if (name == "prefers-reduced-motion")
+        return value == "reduce" ? env.reduced_motion
+                                 : !env.reduced_motion;
+    if (name == "min-aspect-ratio" || name == "max-aspect-ratio" ||
+        name == "aspect-ratio") {
+        if (env.width <= 0.0f || env.height <= 0.0f) return true;
+        // Value form "4/3" or a bare number.
+        float rv = 0.0f;
+        const auto slash = value.find('/');
+        if (slash != std::string::npos) {
+            const float a = ParsePx(value.substr(0, slash));
+            const float b = ParsePx(value.substr(slash + 1));
+            rv = b != 0.0f ? a / b : 0.0f;
+        } else {
+            rv = ParsePx(value);
+        }
+        if (rv <= 0.0f) return false;
+        const float actual = env.width / env.height;
+        if (name == "aspect-ratio") return actual == rv;
+        if (name == "min-aspect-ratio") return actual >= rv;
+        return actual <= rv;
+    }
     // Unknown features never match (spec: unknown -> false, keeping the
     // whole query conservative).
     return false;
