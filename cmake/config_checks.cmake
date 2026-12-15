@@ -15,6 +15,7 @@
 include(CheckIncludeFile)
 include(CheckIncludeFileCXX)
 include(CheckIncludeFiles)
+include(CheckCXXSourceCompiles)
 
 # xer_probe_header(<header> <C|CXX>)
 #   Maps <header> to XER_HAVE_<NAME> (uppercased, '/' and '.' -> '_'),
@@ -60,15 +61,35 @@ macro(xer_probe_winapi_header header)
     endif()
 endmacro()
 
+# xer_probe_winapi_header_cxx(<header>)
+#   C++ variant of xer_probe_winapi_header() for COM headers that have no
+#   valid C expansion (dwrite.h uses interface inheritance — a C probe
+#   fails even when the header is perfectly usable from C++).
+macro(xer_probe_winapi_header_cxx header)
+    string(TOUPPER "${header}" _xer_have_var)
+    string(REGEX REPLACE "[/.]" "_" _xer_have_var "${_xer_have_var}")
+    set(_xer_have_var "XER_HAVE_${_xer_have_var}")
+    check_cxx_source_compiles("
+#include <windows.h>
+#include <${header}>
+int main() { return 0; }" _XER_PROBE_${_xer_have_var})
+    if(_XER_PROBE_${_xer_have_var})
+        set(${_xer_have_var} 1)
+    else()
+        set(${_xer_have_var} 0)
+    endif()
+endmacro()
+
 # --- WinAPI ----------------------------------------------------------------
 # windows.h itself is probed standalone; every other SDK header is probed
 # in its real usage context (after <windows.h>).
 xer_probe_header("windows.h" C)
 foreach(_xer_h IN ITEMS
         wincodec.h d2d1.h d2d1_1.h d3d11.h d3d12.h dxgi1_2.h
-        dwrite.h mmdeviceapi.h audioclient.h avrt.h shlobj.h dwmapi.h)
+        mmdeviceapi.h audioclient.h avrt.h shlobj.h dwmapi.h)
     xer_probe_winapi_header("${_xer_h}")
 endforeach()
+xer_probe_winapi_header_cxx("dwrite.h")
 
 # --- POSIX / Linux ----------------------------------------------------------
 foreach(_xer_h IN ITEMS
