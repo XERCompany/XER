@@ -713,7 +713,22 @@ void WidgetTree::RenderSubtree(
             Debug::internal::QualifiedName(*widget), b.x, b.y,
             b.width, b.height, widget->GetDebugText(), error.what()));
     }
-    const bool clips = widget->clips_children_;
+    bool clips = widget->clips_children_;
+    if (!clips) {
+        // CSS overflow: hidden/scroll/clip (on either axis - the spec
+        // combination with one visible axis is not representable as a
+        // simple rect clip) forces the same child clip the widget flag
+        // would, universally and without per-widget code.
+        if (const auto computed = widget->GetComputedStyle()) {
+            const auto hidden_axis = [](const std::string* v) {
+                return v != nullptr &&
+                       (*v == "hidden" || *v == "clip" || *v == "scroll");
+            };
+            clips = hidden_axis(computed->Get("overflow")) ||
+                    hidden_axis(computed->Get("overflow-x")) ||
+                    hidden_axis(computed->Get("overflow-y"));
+        }
+    }
     if (clips) {
         renderer.PushClip(widget->bounds_);
         scope.clipped = true;
