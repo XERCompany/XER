@@ -398,12 +398,34 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     auto* brush = Brush();
     // text-shadow: paint the offset copies beneath the glyphs, back
     // layer first. The layout is shared - shadows differ only in
-    // origin and ink color, so no extra layout cost. Blur is not yet
-    // rendered (v1 sharp shadows).
+    // origin and ink color, so no extra layout cost. Blur is
+    // approximated the same way the glow/shimmer signatures diffuse
+    // light: four alpha-graded satellite copies at half-radius
+    // diagonals beneath the core copy — the eye reads the sum as a
+    // gaussian falloff, no offscreen target required.
     for (auto it = style.shadows.rbegin(); it != style.shadows.rend(); ++it) {
-        brush->SetColor(ToColor(it->color));
+        const float ox = rect.x + style.text_indent + it->x;
+        const float oy = rect.y + it->y;
+        if (it->blur > 0.0f) {
+            const float r = it->blur * 0.5f;
+            XER::UI::Theme::Color soft = it->color;
+            soft.a *= 0.22f;
+            brush->SetColor(ToColor(soft));
+            const float dx[4] = {r, -r, r, -r};
+            const float dy[4] = {r, r, -r, -r};
+            for (int k = 0; k < 4; ++k) {
+                dc_->DrawTextLayout(
+                    D2D1::Point2F(ox + dx[k], oy + dy[k]),
+                    layout.Get(), brush, D2D1_DRAW_TEXT_OPTIONS_NONE);
+            }
+            XER::UI::Theme::Color core = it->color;
+            core.a *= 0.55f;
+            brush->SetColor(ToColor(core));
+        } else {
+            brush->SetColor(ToColor(it->color));
+        }
         dc_->DrawTextLayout(
-            D2D1::Point2F(rect.x + style.text_indent + it->x, rect.y + it->y),
+            D2D1::Point2F(ox, oy),
             layout.Get(),
             brush,
             D2D1_DRAW_TEXT_OPTIONS_NONE
