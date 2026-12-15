@@ -372,6 +372,7 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
     if (css.italic) text_style->italic = *css.italic;
     if (css.letter_spacing) text_style->letter_spacing = *css.letter_spacing;
     if (css.ellipsis) text_style->ellipsis = true;
+    if (css.line_height) text_style->line_height = *css.line_height;
 }
 
 std::string ApplyTextTransform(std::string_view text, int transform) {
@@ -459,6 +460,21 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         // "normal" is zero spacing; lengths parse through the usual path.
         if (*v == "normal") out.letter_spacing = 0.0f;
         else if (const auto l = ParseLength(*v)) out.letter_spacing = *l;
+    }
+    if (const std::string* v = style.Get("line-height")) {
+        if (*v != "normal") {
+            if (const auto l = ParseLength(*v)) {
+                out.line_height = *l;
+            } else {
+                // Bare number: the spec multiplier of the computed font size.
+                try {
+                    const float mult = std::stof(*v);
+                    if (mult > 0.0f && out.font_size) {
+                        out.line_height = mult * *out.font_size;
+                    }
+                } catch (...) {}
+            }
+        }
     }
     if (const std::string* v = style.Get("text-overflow")) {
         out.ellipsis = (*v == "ellipsis");

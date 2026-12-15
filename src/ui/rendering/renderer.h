@@ -36,6 +36,8 @@ struct TextStyle {
     float letter_spacing = 0.0f;
     // text-overflow: ellipsis - truncate overflowing lines with "...".
     bool ellipsis = false;
+    // line-height in px (0 = font metrics default). CSS line-height.
+    float line_height = 0.0f;
     bool underline = false;
     bool strikethrough = false;
     // CSS font-style: italic/oblique both map onto the DirectWrite
