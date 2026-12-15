@@ -78,13 +78,13 @@
 #define XER_HAVE_DWMAPI_H 1
 
 // --- POSIX / Linux --------------------------------------------------------
-#define XER_HAVE_UNISTD_H 1
+#define XER_HAVE_UNISTD_H 0
 #define XER_HAVE_SYS_MMAN_H 0
 #define XER_HAVE_SYS_SHM_H 0
 #define XER_HAVE_FCNTL_H 1
 #define XER_HAVE_DLFCN_H 0
-#define XER_HAVE_PTHREAD_H 1
-#define XER_HAVE_SCHED_H 1
+#define XER_HAVE_PTHREAD_H 0
+#define XER_HAVE_SCHED_H 0
 #define XER_HAVE_SYS_EPOLL_H 0
 #define XER_HAVE_SYS_INOTIFY_H 0
 #define XER_HAVE_X11_XLIB_H 0
