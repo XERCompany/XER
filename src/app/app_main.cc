@@ -69,16 +69,20 @@ bool Application::InitializeSystems() {
     logger_->Info("main", "FluxCore initialized successfully.");
     logger_->Info("Cache", "Cache root directory: " + cache_manager.RootDirectory().string());
     
-    // Audio controller
+    // Audio controller: degradation, not death - a machine without an
+    // audio endpoint (VMs, remote sessions, server boxes) must still
+    // run the editor with silent playback instead of refusing to
+    // start. Consumers guard on IsInitialized().
     if (!audio_controller_.Initialize()) {
-        logger_->Error("AudioController", "Failed to initialize audio controller");
-        return false;
+        logger_->Error("AudioController",
+                       "Audio unavailable - continuing without sound output");
     }
-    
-    // Audio processor
+
+    // Audio processor: same degradation rule - decode and offline
+    // render paths do not depend on a live endpoint.
     if (!audio_processor_.Initialize()) {
-        logger_->Error("AudioProcessor", "Failed to initialize audio processor");
-        return false;
+        logger_->Error("AudioProcessor",
+                       "Audio processing unavailable - continuing degraded");
     }
     
     // Node graph manager
