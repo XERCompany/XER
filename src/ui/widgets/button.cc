@@ -356,6 +356,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     float css_font_size = tokens.font_body;
     int css_font_weight = 500;
     int css_text_transform = 0;
+    int css_text_decoration = 0;
     std::string css_font_family;
     if (const auto computed = GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
@@ -374,6 +375,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
         if (css.stroke_width) css_stroke_width = *css.stroke_width;
         if (css.font_size) css_font_size = *css.font_size;
         if (css.text_transform) css_text_transform = *css.text_transform;
+        if (css.text_decoration) css_text_decoration = *css.text_decoration;
     }
 
     if (has_fill) {
@@ -412,6 +414,8 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
 
     Rendering::TextStyle style{text_color, css_font_size, css_font_weight};
     style.family = css_font_family;
+    style.underline = (css_text_decoration & 1) != 0;
+    style.strikethrough = (css_text_decoration & 2) != 0;
     // text-transform applies before measuring so the centered block
     // widths reflect the glyphs actually drawn.
     const std::string display_text =

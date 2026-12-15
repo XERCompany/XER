@@ -79,6 +79,29 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
                 out.push_back({"border-color", color, d.important});
             continue;
         }
+        if (d.property == "text-decoration") {
+            // Shorthand's line component becomes text-decoration-line;
+            // color/style/thickness tokens are dropped (no consumption
+            // path yet). Parse-time expansion gives correct cascade
+            // ordering against the longhand for free.
+            std::string line;
+            std::size_t pos = 0;
+            while (pos < d.value.size()) {
+                while (pos < d.value.size() && d.value[pos] == ' ') ++pos;
+                std::size_t end = pos;
+                while (end < d.value.size() && d.value[end] != ' ') ++end;
+                const std::string tok = d.value.substr(pos, end - pos);
+                pos = end;
+                if (tok == "underline" || tok == "line-through" ||
+                    tok == "overline" || tok == "none") {
+                    if (!line.empty() && !tok.empty()) line.push_back(' ');
+                    line += tok;
+                }
+            }
+            if (!line.empty())
+                out.push_back({"text-decoration-line", line, d.important});
+            continue;
+        }
         if (d.property == "background") {
             // First color-ish token becomes background-color; images/
             // positions are dropped (no consumption path yet).

@@ -31,6 +31,10 @@ struct TextStyle {
     // renderer default. Trailing member so positional aggregate init
     // in existing callers still compiles unchanged.
     std::string family;
+    // CSS text-decoration. Trailing members for the same aggregate-
+    // init reason as family.
+    bool underline = false;
+    bool strikethrough = false;
 };
 
 class Renderer {

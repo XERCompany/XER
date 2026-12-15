@@ -249,6 +249,12 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "capitalize") out.text_transform = 3;
         else out.text_transform = 0;
     }
+    if (const std::string* v = style.Get("text-decoration-line")) {
+        int bits = 0;
+        if (v->find("underline") != std::string::npos) bits |= 1;
+        if (v->find("line-through") != std::string::npos) bits |= 2;
+        out.text_decoration = bits;
+    }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
             if (const auto c = ParseColor(*v)) out.accent = *c;

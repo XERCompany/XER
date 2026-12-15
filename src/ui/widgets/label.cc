@@ -69,6 +69,7 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     int text_align = 0;  // 0 left, 1 center, 2 right
     int font_weight = 400;
     int text_transform = 0;
+    int text_decoration = 0;
     std::string font_family;
     // CSS bridge: explicit color/font-size win over theme+muted state.
     if (const auto computed = GetComputedStyle()) {
@@ -79,6 +80,7 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
         if (css.font_family) font_family = *css.font_family;
         if (css.font_weight) font_weight = *css.font_weight;
         if (css.text_transform) text_transform = *css.text_transform;
+        if (css.text_decoration) text_decoration = *css.text_decoration;
     }
     // text-transform applies before measuring so layout sees the true
     // ink extents of the glyphs actually drawn.
@@ -90,6 +92,8 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
         font_weight
     };
     style.family = font_family;
+    style.underline = (text_decoration & 1) != 0;
+    style.strikethrough = (text_decoration & 2) != 0;
     // Populate the measure cache so GetMinSize/GetPreferredSize report
     // real metrics even when no text-measure target is installed. A
     // changed measurement means the preferred size just moved — flag a

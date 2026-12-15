@@ -116,6 +116,9 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     AppendNumber(cache_key, rect.height);
     cache_key.push_back('\x1f');
     cache_key.append(text);
+    cache_key.push_back('');
+    cache_key.push_back(style.underline ? 'U' : '-');
+    cache_key.push_back(style.strikethrough ? 'S' : '-');
 
     // Layout reuse across DrawTextLayout calls provokes an access
     // violation inside d2d1.dll on this driver/OS build (verified
@@ -146,6 +149,17 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
             ),
             "IDWriteFactory::CreateTextLayout"
         );
+        if (style.underline || style.strikethrough) {
+            // Ranges count UTF-16 code units, so they must come from
+            // the wide text - byte length of the UTF-8 input would
+            // undershoot on multibyte text. Cached layouts carry their
+            // decoration with them: the flags are cache-key material.
+            const DWRITE_TEXT_RANGE full_range{
+                0, static_cast<UINT32>(wide_text.size())};
+            if (style.underline) layout->SetUnderline(TRUE, full_range);
+            if (style.strikethrough)
+                layout->SetStrikethrough(TRUE, full_range);
+        }
         if (text_cache_on) {
             LruPut(text_layouts_, text_layout_lru_, cache_key, layout, 256);
         }

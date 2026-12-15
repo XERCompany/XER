@@ -58,6 +58,11 @@ struct CssVisualOverrides {
     // full-width/full-size-kana have no meaning in the widget set's
     // single-line Latin-focused text and collapse onto none.
     std::optional<int> text_transform;
+    // text-decoration-line bits: 1=underline, 2=line-through. The
+    // shorthand's color/style/thickness components are not consumed
+    // by the widget set yet; overline has no meaning in single-line
+    // widget text and is dropped.
+    std::optional<int> text_decoration;
     // accent-color: the CSS form-control tint (checkbox/radio/range/
     // progress). Distinct from the :root token cascade - this one is
     // per-widget like the spec says.
@@ -65,7 +70,7 @@ struct CssVisualOverrides {
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform;
+               font_weight || accent || text_transform || text_decoration;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable
