@@ -484,6 +484,11 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("text-overflow")) {
         out.ellipsis = (*v == "ellipsis");
     }
+    if (const std::string* v = style.Get("caret-color")) {
+        if (*v != "auto") {
+            if (const auto c = resolve_color(*v)) out.caret_color = *c;
+        }
+    }
     if (const std::string* v = style.Get("pointer-events")) {
         out.pointer_events_none = (*v == "none");
     }

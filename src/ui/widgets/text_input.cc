@@ -102,6 +102,7 @@ void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
     // CSS bridge: explicit author text properties win over theme —
     // same consumption contract as Button/Label.
     Theme::Color input_text = enabled ? tokens.foreground : tokens.disabled;
+    Theme::Color caret_color = tokens.foreground;
     float input_size = tokens.font_body;
     std::string input_family;
     if (const auto computed = GetComputedStyle()) {
@@ -109,6 +110,7 @@ void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
         if (css.text) input_text = *css.text;
         if (css.font_size) input_size = *css.font_size;
         if (css.font_family) input_family = *css.font_family;
+        if (css.caret_color) caret_color = *css.caret_color;
     }
     Rendering::TextStyle style{
         input_text,
@@ -190,7 +192,7 @@ void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
         renderer.DrawLine(
             {caret_x, text_bounds.y},
             {caret_x, text_bounds.y + text_bounds.height},
-            tokens.foreground,
+            caret_color,
             1.0f
         );
     }
