@@ -54,10 +54,14 @@ struct CssVisualOverrides {
     std::optional<int> text_align;
     std::optional<std::string> font_family;  // font-family (first face)
     std::optional<int> font_weight;          // font-weight 100..900
+    // accent-color: the CSS form-control tint (checkbox/radio/range/
+    // progress). Distinct from the :root token cascade - this one is
+    // per-widget like the spec says.
+    std::optional<Theme::Color> accent;
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight;
+               font_weight || accent;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

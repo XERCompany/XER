@@ -1,4 +1,5 @@
 #include "slider.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -59,6 +60,14 @@ void Slider::SetOnValueChanged(std::function<void(float)> callback) {
 }
 
 void Slider::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
+    // CSS bridge: accent-color retints the value fill and thumb ring,
+    // the same role the property plays for native range inputs.
+    Theme::Color accent_color = tokens.accent;
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.accent) accent_color = *css.accent;
+    }
+
     const auto bounds = GetBounds();
     const float center_y = bounds.y + bounds.height / 2.0f;
     const float thumb_radius = kThumbDiameter / 2.0f;
@@ -78,7 +87,7 @@ void Slider::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
         // Value fill reads as the editor accent, not plain foreground.
         renderer.FillRect(
             {track_left, track_y, track_width * ratio, kTrackHeight},
-            IsEnabled() ? tokens.accent : tokens.muted,
+            IsEnabled() ? accent_color : tokens.muted,
             kTrackHeight / 2.0f
         );
     }
@@ -99,7 +108,7 @@ void Slider::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     );
     renderer.StrokeRect(
         thumb,
-        IsEnabled() ? tokens.accent : tokens.border,
+        IsEnabled() ? accent_color : tokens.border,
         2.0f,
         thumb_d / 2.0f
     );

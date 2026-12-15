@@ -219,6 +219,11 @@ CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "right" || *v == "end") out.text_align = 2;
         else out.text_align = 0;  // left/start/justify — default flow
     }
+    if (const std::string* v = style.Get("accent-color")) {
+        if (*v != "auto") {
+            if (const auto c = ParseColor(*v)) out.accent = *c;
+        }
+    }
     if (const std::string* v = style.Get("font-family")) {
         // First face in the comma list, quotes stripped. Generic CSS
         // families map onto guaranteed-installed Windows faces; the

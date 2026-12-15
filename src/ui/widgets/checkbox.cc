@@ -6,6 +6,7 @@
 #include "motion/motion.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -72,6 +73,20 @@ void Checkbox::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         // Mid-draw: blend toward the checked fill so the box doesn't pop.
         fill_color = Motion::LerpColor(tokens.input, tokens.accent, check);
         check_color = Motion::LerpColor(tokens.foreground, tokens.accent_foreground, check);
+    }
+    // CSS bridge: accent-color retints the checked fill (and the
+    // mid-draw blend target), matching what the property does to
+    // native form controls in browsers.
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.accent) {
+            const Theme::Color a = *css.accent;
+            if (IsEnabled() && check > 0.5f) {
+                fill_color = a;
+            } else if (IsEnabled() && check > 0.01f) {
+                fill_color = Motion::LerpColor(tokens.input, a, check);
+            }
+        }
     }
     if (IsHovered() && IsEnabled()) {
         if (check < 0.5f) {
