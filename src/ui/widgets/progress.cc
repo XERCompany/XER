@@ -1,5 +1,4 @@
 #include "progress.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,6 +6,7 @@
 #include "motion/motion.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

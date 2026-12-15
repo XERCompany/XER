@@ -1,5 +1,4 @@
 #include "combobox.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -8,6 +7,7 @@
 
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

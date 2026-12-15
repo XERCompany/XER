@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -102,6 +103,8 @@ void ShortcutsOverlay::Render(Rendering::Renderer& renderer,
     title_style.size = 14.0f;
     title_style.weight = 600;
     title_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
     renderer.DrawText("Keyboard shortcuts",
                       {panel.x + 16.0f, panel.y + 12.0f, panel.width - 32.0f, 20.0f},
                       title_style);
@@ -116,6 +119,8 @@ void ShortcutsOverlay::Render(Rendering::Renderer& renderer,
         gh_style.size = 10.0f;
         gh_style.weight = 600;
         gh_style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &gh_style);
         if (y + kGroupHeaderHeight > list.y && y < list.y + list.height) {
             renderer.DrawText(group.area, {list.x + 8.0f, y + 8.0f, 200.0f, 16.0f},
                               gh_style);
@@ -126,6 +131,8 @@ void ShortcutsOverlay::Render(Rendering::Renderer& renderer,
                 Rendering::TextStyle action_style;
                 action_style.size = 12.0f;
                 action_style.color = tokens.foreground;
+                if (const auto xer_css_computed = GetComputedStyle())
+                    CSS::ApplyCssTextOverrides(*xer_css_computed, &action_style);
                 renderer.DrawText(entry.action,
                                   {list.x + 8.0f, y + 4.0f, list.width - 160.0f, 18.0f},
                                   action_style);
@@ -147,6 +154,8 @@ void ShortcutsOverlay::Render(Rendering::Renderer& renderer,
                 key_style.size = 10.0f;
                 key_style.weight = 500;
                 key_style.color = tokens.foreground;
+                if (const auto xer_css_computed = GetComputedStyle())
+                    CSS::ApplyCssTextOverrides(*xer_css_computed, &key_style);
                 for (auto it = keys.rbegin(); it != keys.rend(); ++it) {
                     const auto measured = renderer.MeasureText(*it, key_style);
                     const float chip_w = measured.width + kChipPadding * 2.0f;

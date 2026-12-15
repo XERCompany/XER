@@ -29,6 +29,7 @@
 #include "widgets/label.h"
 #include "widgets/select.h"
 #include "widgets/switch.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -392,12 +393,16 @@ void SettingsWidget::Render(Rendering::Renderer& renderer, const Theme::Tokens& 
         renderer.StrokeRect(card, tokens.border, 1.0f, tokens.radius_large);
 
         // Section title + description.
-        const Rendering::TextStyle title{tokens.foreground,
+        Rendering::TextStyle title{tokens.foreground,
                                          tokens.font_body, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &title);
         renderer.DrawText(s.title, s.title_rect, title);
         if (s.desc_rect.width > 0.0f) {
-            const Rendering::TextStyle desc{tokens.muted,
+            Rendering::TextStyle desc{tokens.muted,
                                             tokens.font_small, 400};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &desc);
             renderer.DrawText(s.desc, s.desc_rect, desc);
         }
 

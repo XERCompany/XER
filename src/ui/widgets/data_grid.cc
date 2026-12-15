@@ -5,6 +5,7 @@
 
 #include "rendering/renderer.h"
 #include "widgets/text_truncation.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -82,6 +83,8 @@ void DataGrid::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
     header_style.color = tokens.muted;
     header_style.size = 12.0f;
     header_style.weight = 600;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &header_style);
     for (size_t c = 0; c < columns_.size(); ++c) {
         std::string title = columns_[c].title;
         if (static_cast<int>(c) == sort_column_) {
@@ -122,6 +125,8 @@ void DataGrid::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         Rendering::TextStyle cell_style;
         cell_style.color = tokens.foreground;
         cell_style.size = 13.0f;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &cell_style);
         float cx = b.x;
         const auto& row = rows_[row_index];
         for (size_t c = 0; c < columns_.size(); ++c) {
@@ -139,6 +144,8 @@ void DataGrid::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         Rendering::TextStyle empty;
         empty.color = tokens.muted;
         empty.size = 13.0f;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &empty);
         const auto m = renderer.MeasureText("No rows", empty);
         renderer.DrawText("No rows",
                           {b.x + (b.width - m.width) * 0.5f,

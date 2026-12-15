@@ -5,6 +5,7 @@
 
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -71,7 +72,9 @@ void Toggle::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     renderer.FillRect(bounds, fill, tokens.radius_medium);
     renderer.StrokeRect(bounds, stroke, 1.0f, tokens.radius_medium);
 
-    const Rendering::TextStyle style{text_color, tokens.font_body, pressed_ ? 500 : 400};
+    Rendering::TextStyle style{text_color, tokens.font_body, pressed_ ? 500 : 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     renderer.DrawText(text_, CenteredTextRect(renderer, text_, style, tokens.spacing_medium), style);
     RenderFocusRing(renderer, tokens, tokens.radius_medium);
 }
@@ -158,9 +161,11 @@ void ToggleGroup::Render(Rendering::Renderer& renderer, const Theme::Tokens& tok
         }
         (void)last;
 
-        const Rendering::TextStyle style{
+        Rendering::TextStyle style{
             IsEnabled() ? tokens.foreground : tokens.disabled,
             tokens.font_body, active ? 500 : 400};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const float text_height = renderer.MeasureText(options_[i], style).height;
         const Layout::Rect text_rect{
             rect.x,

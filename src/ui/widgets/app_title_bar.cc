@@ -9,6 +9,7 @@
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
 #include "widgets/context_menu.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -488,10 +489,16 @@ void AppTitleBar::Render(Rendering::Renderer& r,
     // only refresh the cached text metrics; when they move, rebuild the
     // zones so this frame's paint and hit-testing agree.
     {
-        const Rendering::TextStyle label_style{tokens.foreground, 12.5f, 600};
-        const Rendering::TextStyle menu_style{tokens.foreground, 12.0f, 450};
-        const Rendering::TextStyle pill_style{tokens.accent_foreground,
+        Rendering::TextStyle label_style{tokens.foreground, 12.5f, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
+        Rendering::TextStyle menu_style{tokens.foreground, 12.0f, 450};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &menu_style);
+        Rendering::TextStyle pill_style{tokens.accent_foreground,
                                               12.0f, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &pill_style);
         bool zones_dirty = false;
         const float label_w =
             r.MeasureText(workspace_label_, label_style).width;
@@ -607,7 +614,9 @@ void AppTitleBar::Render(Rendering::Renderer& r,
             r, glyph_letter, glyph_style, glyph_box, 0.0f, true);
         r.DrawText(glyph_letter, glyph_tr, glyph_style);
 
-        const Rendering::TextStyle label_style{tokens.foreground, 12.5f, 600};
+        Rendering::TextStyle label_style{tokens.foreground, 12.5f, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
         const float label_w =
             r.MeasureText(workspace_label_, label_style).width;
         const auto label_rect = Layout::CenteredTextRect(
@@ -643,7 +652,9 @@ void AppTitleBar::Render(Rendering::Renderer& r,
     // Menu labels
     for (const auto& m : menus_) {
         if (m.rect.width <= 0.0f) continue;
-        const Rendering::TextStyle m_style{tokens.foreground, 12.0f, 450};
+        Rendering::TextStyle m_style{tokens.foreground, 12.0f, 450};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &m_style);
         const auto tr = Layout::CenteredTextRect(
             r, m.label, m_style, m.rect, 10.0f, false);
         r.DrawText(m.label, tr, m_style);
@@ -656,9 +667,11 @@ void AppTitleBar::Render(Rendering::Renderer& r,
                     18.0f, 18.0f},
                    tokens.muted, cc_hot);
     {
-        const Rendering::TextStyle center_style{
+        Rendering::TextStyle center_style{
             center_value_.empty() ? tokens.muted : tokens.foreground,
             12.5f, 450};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &center_style);
         const std::string& shown_text =
             center_value_.empty() ? center_placeholder_ : center_value_;
         const float text_pad_l = 36.0f;
@@ -674,7 +687,9 @@ void AppTitleBar::Render(Rendering::Renderer& r,
         r.DrawText(shown_text, tr, center_style);
     }
     if (show_center_shortcuts_ && center_bar_rect_.width >= 240.0f) {
-        const Rendering::TextStyle key_style{tokens.muted, 10.0f, 600};
+        Rendering::TextStyle key_style{tokens.muted, 10.0f, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &key_style);
         const char* k1 = "Ctrl";
         const char* k2 = "K";
         const float k1_w = r.MeasureText(k1, key_style).width + 10.0f;
@@ -714,8 +729,10 @@ void AppTitleBar::Render(Rendering::Renderer& r,
         const float av_x = avatar_rect_.x + 3.0f;
         const float av_y = avatar_rect_.y + (kControlH - av_d) * 0.5f;
         r.FillRect({av_x, av_y, av_d, av_d}, tokens.accent, av_d * 0.5f);
-        const Rendering::TextStyle init_style{tokens.accent_foreground,
+        Rendering::TextStyle init_style{tokens.accent_foreground,
                                               10.5f, 700};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &init_style);
         const auto init_rect = Layout::CenteredTextRect(
             r, avatar_initials_, init_style,
             Layout::Rect{av_x, av_y, av_d, av_d}, 0.0f, true);
@@ -736,8 +753,10 @@ void AppTitleBar::Render(Rendering::Renderer& r,
             ? Motion::LerpColor(pill_bg, tokens.foreground, 0.10f)
             : pill_bg;
         r.FillRect(action_pill_rect_, pill_bg_hover, kControlH * 0.5f);
-        const Rendering::TextStyle pill_style{tokens.accent_foreground,
+        Rendering::TextStyle pill_style{tokens.accent_foreground,
                                               12.0f, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &pill_style);
         const float tw =
             r.MeasureText(action_pill_text_, pill_style).width;
         const auto tr = Layout::CenteredTextRect(

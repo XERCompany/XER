@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -123,6 +124,8 @@ void HoldToConfirm::Render(Rendering::Renderer& renderer,
     style.size = 12.0f;
     style.weight = 500;
     style.color = {1.0f, 1.0f, 1.0f, 1.0f};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const auto measured = renderer.MeasureText(label_, style);
     const float tx = b.x + std::max(4.0f, (b.width - measured.width) * 0.5f);
     const float ty = b.y + (b.height - measured.height) * 0.5f;

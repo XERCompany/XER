@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -106,9 +107,13 @@ void SegmentedMeter::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle label_style;
     label_style.size = 11.0f;
     label_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
     Rendering::TextStyle value_style;
     value_style.size = 11.0f;
     value_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &value_style);
 
     auto_index = 0;
     for (const auto& s : segments_) {

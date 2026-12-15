@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -137,6 +138,8 @@ void RockerSwitch::Render(Rendering::Renderer& renderer,
         style.size = 9.0f;
         style.weight = 600;
         style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto measured = renderer.MeasureText(caption_, style);
         const float tx = b.x + std::max(0.0f, (b.width - measured.width) * 0.5f);
         renderer.DrawText(caption_,

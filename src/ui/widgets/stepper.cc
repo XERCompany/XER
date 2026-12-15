@@ -1,10 +1,10 @@
 #include "stepper.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

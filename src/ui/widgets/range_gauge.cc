@@ -1,11 +1,11 @@
 #include "range_gauge.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <vector>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

@@ -11,6 +11,7 @@
 #include "content/clipboard/clipboard.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -509,9 +510,11 @@ void ScrubNumberField::Render(Rendering::Renderer& renderer,
                         (focused || editing_ || scrubbing_) ? 1.5f : 1.0f,
                         tokens.radius_small);
 
-    const Rendering::TextStyle style{
+    Rendering::TextStyle style{
         enabled ? tokens.foreground : tokens.disabled,
         tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const auto text_bounds = CenteredTextRect(
         renderer, FormatValue(value_), style, kHorizontalPadding);
 
@@ -581,9 +584,11 @@ void ScrubNumberField::Render(Rendering::Renderer& renderer,
         if (!unit_.empty() && !value_formatter_) {
             const float value_w =
                 renderer.MeasureText(numeric, style).width;
-            const Rendering::TextStyle unit_style{
+            Rendering::TextStyle unit_style{
                 enabled ? tokens.muted : tokens.disabled,
                 tokens.font_small, 400};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &unit_style);
             renderer.DrawText(
                 unit_,
                 {text_bounds.x + value_w + 3.0f, text_bounds.y,

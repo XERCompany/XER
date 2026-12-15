@@ -1,10 +1,10 @@
 #include "chat_message.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <sstream>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

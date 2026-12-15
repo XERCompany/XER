@@ -1,5 +1,4 @@
 #include "widget_tree.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <chrono>
@@ -17,6 +16,7 @@
 #include "style/widget_style_host.h"
 #include "theme/tokens.h"
 #include "widgets/tooltip.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {

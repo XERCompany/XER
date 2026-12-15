@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -153,6 +154,8 @@ void TransportBar::Render(Rendering::Renderer& renderer,
     pos_style.size = 13.0f;
     pos_style.color = fg;
     pos_style.weight = 500;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &pos_style);
     const float px = bounds_.x + 6.0f + kButtonSize * 5 + kButtonGap * 4 + 8.0f;
     const Layout::Rect pos_rect{px, bounds_.y, kPositionWidth, bounds_.height};
     renderer.FillRect(pos_rect, tokens.input, 4.0f);

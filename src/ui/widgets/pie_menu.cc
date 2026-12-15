@@ -9,6 +9,7 @@
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
 #include "widget_tree.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -351,8 +352,10 @@ void PieMenu::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens)
         if (!item.enabled) {
             text_color = tokens.disabled;
         }
-        const Rendering::TextStyle style{FA(text_color), tokens.font_small,
+        Rendering::TextStyle style{FA(text_color), tokens.font_small,
                                          500};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto sample = item.label.empty()
             ? std::string_view("Ag")
             : std::string_view(item.label);

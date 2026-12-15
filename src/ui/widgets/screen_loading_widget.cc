@@ -12,6 +12,7 @@
 #include "node_graph/node_graph_project_store.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -328,12 +329,18 @@ void ScreenLoadingWidget::Render(Rendering::Renderer& renderer,
     title_style.color = t.foreground;
     title_style.size = t.font_title;
     title_style.weight = 600;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
     Rendering::TextStyle body_style;
     body_style.color = t.foreground;
     body_style.size = t.font_body;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &body_style);
     Rendering::TextStyle small_style;
     small_style.color = t.muted;
     small_style.size = t.font_small;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &small_style);
 
     // Header.
     {

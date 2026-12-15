@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -149,6 +150,8 @@ void ShortcutRecorder::Render(Rendering::Renderer& renderer,
 
     Rendering::TextStyle style;
     style.size = 12.0f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const Layout::Rect text_rect{b.x + kPadX, b.y, b.width - 2.0f * kPadX,
                                  b.height};
 
@@ -166,6 +169,8 @@ void ShortcutRecorder::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle warn;
             warn.size = 10.0f;
             warn.color = tokens.danger;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &warn);
             const float ww = renderer.MeasureText("in use", warn).width;
             renderer.DrawText("in use",
                               {b.Right() - ww - kPadX, b.y + 8.0f, ww + 1.0f,

@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -134,6 +135,8 @@ void RichText::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
         Rendering::TextStyle style;
         style.color = tokens.foreground;
         style.size = 13.5f;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         float line_height = kLineHeight;
         if (block.heading_level > 0) {
             style.weight = 600;

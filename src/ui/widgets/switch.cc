@@ -1,11 +1,11 @@
 #include "switch.h"
-#include "style/style_values.h"
 
 #include <utility>
 
 #include "motion/motion.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -79,6 +80,8 @@ void ValueDisplay::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle cap_style;
         cap_style.size = 8.5f;
         cap_style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &cap_style);
         renderer.DrawText(caption_, {inner.x, inner.y, inner.width, 10.0f},
                           cap_style);
         value_y += 11.0f;
@@ -89,6 +92,8 @@ void ValueDisplay::Render(Rendering::Renderer& renderer,
     value_style.size = std::min(16.0f, value_h * 0.8f);
     value_style.color = enabled ? tokens.foreground : tokens.disabled;
     value_style.weight = 500;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &value_style);
 
     std::string full = text_;
     if (!unit_.empty()) {

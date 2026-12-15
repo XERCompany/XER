@@ -1,5 +1,4 @@
 #include "text_input.h"
-#include "style/style_values.h"
 #include "ui/widgets/text_utf8.h"
 
 #include <chrono>
@@ -12,6 +11,7 @@
 #include "content/clipboard/clipboard.h"
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {

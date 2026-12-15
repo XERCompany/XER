@@ -1,11 +1,11 @@
 #include "widgets/diff_viewer.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
 #include <sstream>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

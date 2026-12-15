@@ -1,9 +1,9 @@
 #include "file_dropzone.h"
-#include "style/style_values.h"
 
 #include <sstream>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

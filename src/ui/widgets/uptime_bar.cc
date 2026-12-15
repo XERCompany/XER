@@ -4,6 +4,7 @@
 #include <cstdio>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -112,6 +113,8 @@ void UptimeBar::Render(Rendering::Renderer& renderer,
     pct_style.size = 11.0f;
     pct_style.weight = 600;
     pct_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &pct_style);
     char buf[24];
     std::snprintf(buf, sizeof(buf), "%.2f%% overall",
                   static_cast<double>(overall_));
@@ -121,6 +124,8 @@ void UptimeBar::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle cap_style;
     cap_style.size = 11.0f;
     cap_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &cap_style);
     // Captions hug the right end, "90 days ago" left of "Today".
     const float today_w =
         renderer.MeasureText(caption_right_, cap_style).width;
@@ -142,6 +147,8 @@ void UptimeBar::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle tip_style;
         tip_style.size = 11.0f;
         tip_style.color = tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &tip_style);
         const std::string& label = days_[hovered_day_].label;
         const float lw = renderer.MeasureText(label, tip_style).width;
         const float seg_cx = b.x +

@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -100,6 +101,8 @@ void SyncedTranscript::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle style;
     style.size = kFontSize;
     style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
 
     // Wrap words into lines, caching placements for hit-testing.
     if (last_layout_width_ != b.width || placed_.size() != words_.size()) {

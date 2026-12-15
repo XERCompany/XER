@@ -1,11 +1,11 @@
 #include "widgets/playback_speed.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

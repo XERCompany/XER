@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -119,6 +120,8 @@ void LedIndicator::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle style;
         style.size = 10.0f;
         style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(caption_,
                           {bounds_.x + size + 4.0f, bounds_.y,
                            bounds_.width - size - 4.0f, bounds_.height},

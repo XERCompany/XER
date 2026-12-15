@@ -4,6 +4,7 @@
 #include <chrono>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -269,6 +270,8 @@ void TransferList::Render(Rendering::Renderer& renderer,
     title_style.size = 11.0f;
     title_style.weight = 600;
     title_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
 
     for (int side = 0; side < 2; ++side) {
         const auto lr = ListRect(side);
@@ -313,6 +316,8 @@ void TransferList::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle row_style;
             row_style.size = 12.0f;
             row_style.color = tokens.foreground;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &row_style);
             renderer.DrawText(items[i],
                               {row.x + 8.0f, iy + 4.0f, row.width - 16.0f,
                                kRowHeight - 6.0f},
@@ -322,6 +327,8 @@ void TransferList::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle empty_style;
             empty_style.size = 11.0f;
             empty_style.color = tokens.muted;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &empty_style);
             renderer.DrawText("No items",
                               {lr.x + 10.0f, lr.y + 8.0f, lr.width - 20.0f,
                                kRowHeight},

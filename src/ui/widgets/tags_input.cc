@@ -11,6 +11,7 @@
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
 #include "widget_tree.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -116,8 +117,10 @@ public:
                 renderer.FillRect(row, FA(tokens.hover),
                                   tokens.radius_small);
             }
-            const Rendering::TextStyle style{
+            Rendering::TextStyle style{
                 FA(tokens.foreground), tokens.font_body, 400};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
             const auto sample = items_[i].empty()
                 ? std::string_view("Ag")
                 : std::string_view(items_[i]);
@@ -570,12 +573,16 @@ void TagsInput::Render(Rendering::Renderer& renderer,
     renderer.StrokeRect(bounds, border, focused ? 1.5f : 1.0f,
                         tokens.radius_small);
 
-    const Rendering::TextStyle chip_style{
+    Rendering::TextStyle chip_style{
         enabled ? tokens.foreground : tokens.disabled,
         tokens.font_small, 500};
-    const Rendering::TextStyle draft_style{
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &chip_style);
+    Rendering::TextStyle draft_style{
         enabled ? tokens.foreground : tokens.disabled,
         tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &draft_style);
     const float chip_h = std::max(18.0f, bounds.height - 2.0f * kChipInsetY);
     const float chip_radius = std::min(chip_h * 0.4f, tokens.radius_medium);
 
@@ -663,9 +670,11 @@ void TagsInput::Render(Rendering::Renderer& renderer,
             Layout::Rect{rect.x + kChipPadX, text_y,
                          text_w + 2.0f, text_h + 1.0f},
             chip_style);
-        const Rendering::TextStyle close_style{
+        Rendering::TextStyle close_style{
             enabled ? tokens.muted : tokens.disabled,
             tokens.font_small, 400};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &close_style);
         renderer.DrawText(
             "\xC3\x97", // ×
             Layout::Rect{rect.x + rect.width - kChipCloseW - 2.0f,
@@ -699,7 +708,9 @@ void TagsInput::Render(Rendering::Renderer& renderer,
     const float draft_y = bounds.y +
         std::max(0.0f, (bounds.height - draft_h) * 0.5f);
     if (draft_.empty() && tags_.empty() && !placeholder_.empty()) {
-        const Rendering::TextStyle ph{tokens.muted, tokens.font_body, 400};
+        Rendering::TextStyle ph{tokens.muted, tokens.font_body, 400};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &ph);
         renderer.DrawText(placeholder_,
                           Layout::Rect{x, draft_y,
                                        bounds.x + bounds.width - x - 4.0f,

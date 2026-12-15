@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "rendering/renderer.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -284,6 +285,8 @@ void WheelPicker::Render(Rendering::Renderer& renderer,
 
         Rendering::TextStyle style;
         style.size = 14.0f * (0.85f + 0.15f * cos_falloff);
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const bool is_center = std::fabs(virtual_row - position_) < 0.5f &&
                                std::fabs(position_ - std::round(position_)) < 0.5f &&
                                index == static_cast<int>(std::round(position_)) % n;

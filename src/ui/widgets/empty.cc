@@ -1,11 +1,11 @@
 #include "empty.h"
-#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
 
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 

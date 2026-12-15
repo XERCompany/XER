@@ -25,6 +25,7 @@
 #include "widgets/dialog.h"
 #include "widgets/label.h"
 #include "widgets/text_input.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 
@@ -138,8 +139,10 @@ public:
             Theme::Color fill = tokens.secondary;
             fill.a *= 0.45f;
             renderer.FillRect(pv, fill, 15.0f);
-            const Rendering::TextStyle plus{tokens.muted,
+            Rendering::TextStyle plus{tokens.muted,
                                             tokens.font_body, 400};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &plus);
             renderer.DrawText(
                 "+",
                 Layout::Rect{pv.x + pv.width * 0.5f - 4.0f,
@@ -155,8 +158,10 @@ public:
         renderer.FillRect(choose, cbg, tokens.radius_small);
         renderer.StrokeRect(choose, tokens.border, 1.0f,
                             tokens.radius_small);
-        const Rendering::TextStyle cs{tokens.foreground,
+        Rendering::TextStyle cs{tokens.foreground,
                                       tokens.font_small, 500};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &cs);
         const auto m = renderer.MeasureText("Choose image…", cs);
         renderer.DrawText(
             "Choose image…",
@@ -170,8 +175,10 @@ public:
         if (has_icon_) {
             const Layout::Rect rem{choose.x + choose.width + 10.0f,
                                    choose.y, 52.0f, 26.0f};
-            const Rendering::TextStyle rs{tokens.muted,
+            Rendering::TextStyle rs{tokens.muted,
                                           tokens.font_small, 500};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &rs);
             const auto rm = renderer.MeasureText("Remove", rs);
             renderer.DrawText(
                 "Remove",
@@ -298,6 +305,8 @@ public:
                 const Theme::Tokens& tokens) override {
         // Field captions above each config input (positions mirror Layout).
         Rendering::TextStyle cap{tokens.muted, tokens.font_small, 400};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &cap);
         renderer.DrawText("Name", Layout::Rect{bounds_.x, bounds_.y - 15.0f, 200.0f, 12.0f}, cap);
         if (!project_id_text_.empty()) {
             renderer.DrawText(project_id_text_,
@@ -310,6 +319,8 @@ public:
         renderer.DrawText("Icon", Layout::Rect{bounds_.x, bounds_.y + 113.0f, 200.0f, 12.0f}, cap);
         // "Graphs" section label above the list.
         Rendering::TextStyle style{tokens.muted, tokens.font_small, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText("Graphs in this project",
                           Layout::Rect{bounds_.x, graphs_label_y_,
                                        bounds_.width, 14.0f},
@@ -600,7 +611,9 @@ public:
 
     void Render(Rendering::Renderer& renderer,
                 const Theme::Tokens& tokens) override {
-        const Rendering::TextStyle cap{tokens.muted, tokens.font_small, 400};
+        Rendering::TextStyle cap{tokens.muted, tokens.font_small, 400};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &cap);
         renderer.DrawText("Name", Layout::Rect{bounds_.x, bounds_.y - 15.0f, 200.0f, 12.0f}, cap);
         renderer.DrawText("Version", Layout::Rect{bounds_.x, bounds_.y + 19.0f, 200.0f, 12.0f}, cap);
         renderer.DrawText("Cache path", Layout::Rect{bounds_.x + 136.0f, bounds_.y + 19.0f, 200.0f, 12.0f}, cap);
@@ -766,7 +779,9 @@ public:
             Theme::Color abg = accent;
             abg.a *= 0.18f;
             renderer.FillRect(avatar, abg, kAvatar * 0.5f);
-            const Rendering::TextStyle ls{accent, tokens.font_body, 700};
+            Rendering::TextStyle ls{accent, tokens.font_body, 700};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &ls);
             renderer.DrawText(AvatarLetter(name_), avatar, ls);
         }
         Theme::Color aring = accent;
@@ -777,13 +792,17 @@ public:
         // before the button cluster.
         const float tx = avatar.x + avatar.width + 12.0f;
         const float tw = std::max(40.0f, buttons_x_ - tx - 8.0f);
-        const Rendering::TextStyle name_style{tokens.foreground,
+        Rendering::TextStyle name_style{tokens.foreground,
                                               tokens.font_body, 500};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &name_style);
         renderer.DrawText(name_,
                           Layout::Rect{tx, b.y + 11.0f, tw, 18.0f},
                           name_style);
-        const Rendering::TextStyle meta_style{tokens.muted,
+        Rendering::TextStyle meta_style{tokens.muted,
                                               tokens.font_small, 400};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &meta_style);
         renderer.DrawText(meta_,
                           Layout::Rect{tx, b.y + 31.0f, tw, 14.0f},
                           meta_style);
@@ -1459,8 +1478,10 @@ void ProjectsWidget::Render(Rendering::Renderer& renderer,
 
         // Card title + count badge (shadcn-style chip).
         const float title_y = projects_card_.y + kCardPad;
-        const Rendering::TextStyle title{tokens.foreground,
+        Rendering::TextStyle title{tokens.foreground,
                                          tokens.font_body, 600};
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &title);
         renderer.DrawText("Projects",
                           Layout::Rect{projects_card_.x + kCardPad, title_y,
                                        projects_card_.width - 2.0f * kCardPad,
@@ -1475,7 +1496,9 @@ void ProjectsWidget::Render(Rendering::Renderer& renderer,
             Theme::Color bbg = tokens.accent;
             bbg.a *= 0.14f;
             renderer.FillRect(badge, bbg, 9.0f);
-            const Rendering::TextStyle bs{tokens.accent, tokens.font_small, 600};
+            Rendering::TextStyle bs{tokens.accent, tokens.font_small, 600};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &bs);
             renderer.DrawText(count, badge, bs);
         }
 
@@ -1488,8 +1511,10 @@ void ProjectsWidget::Render(Rendering::Renderer& renderer,
             const bool filtered =
                 mode_ == Mode::kBrowser && search_input_ != nullptr &&
                 !search_input_->GetValue().empty();
-            const Rendering::TextStyle empty{tokens.muted,
+            Rendering::TextStyle empty{tokens.muted,
                                              tokens.font_small, 400};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &empty);
             renderer.DrawText(
                 filtered ? "No projects match the filter."
                          : "No projects yet — create one above.",

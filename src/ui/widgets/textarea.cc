@@ -1,5 +1,4 @@
 #include "textarea.h"
-#include "style/style_values.h"
 #include "ui/widgets/text_utf8.h"
 
 #include <algorithm>
@@ -7,6 +6,7 @@
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
 #include "helper/string_utils.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {

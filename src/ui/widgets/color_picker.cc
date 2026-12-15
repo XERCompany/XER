@@ -13,6 +13,7 @@
 #include "rendering/renderer.h"
 #include "theme/tokens.h"
 #include "widgets/text_input.h"
+#include "style/style_values.h"
 
 namespace XER::UI::Widgets {
 namespace {
@@ -631,10 +632,16 @@ void ColorPicker::Render(Rendering::Renderer& renderer,
                          const Theme::Tokens& tokens) {
     const Chrome c = GetChrome();
     const Theme::Color srgb = GetColor();
-    const Rendering::TextStyle label_style{tokens.muted, tokens.font_small, 500};
-    const Rendering::TextStyle tab_active{tokens.foreground, tokens.font_small,
+    Rendering::TextStyle label_style{tokens.muted, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
+    Rendering::TextStyle tab_active{tokens.foreground, tokens.font_small,
                                           600};
-    const Rendering::TextStyle tab_idle{tokens.muted, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &tab_active);
+    Rendering::TextStyle tab_idle{tokens.muted, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &tab_idle);
 
     // ── Mode tabs ──
     {
