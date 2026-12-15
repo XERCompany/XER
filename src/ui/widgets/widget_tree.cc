@@ -221,7 +221,19 @@ void WidgetTree::AddStyleSheet(std::string_view css_text) {
 }
 
 void WidgetTree::Layout(const Layout::Rect& bounds, const Theme::Tokens& tokens) {
-    if (style_host_) style_host_->Update(root_);
+    if (style_host_) {
+        // @media environment follows the real viewport every layout:
+        // crossing a min-width/max-width boundary recompiles the
+        // RuleSet inside the host. Dark derives from the theme
+        // background luminance so prefers-color-scheme tracks the
+        // active palette without app wiring.
+        const float lum = 0.2126f * tokens.background.r +
+                          0.7152f * tokens.background.g +
+                          0.0722f * tokens.background.b;
+        style_host_->SetMediaEnvironment(bounds.width, bounds.height,
+                                         lum < 0.5f);
+        style_host_->Update(root_);
+    }
     last_bounds_ = bounds;
     last_tokens_ = tokens;
     layout_in_progress_ = true;
