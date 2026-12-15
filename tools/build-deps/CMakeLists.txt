@@ -44,7 +44,7 @@ endif()
 # One-liner for cmake-native deps: static, release, no tests, install to the
 # shared prefix, clang-cl+xwin toolchain.
 function(ep_cmake name)
-    cmake_parse_arguments(E "" "TAG;SOURCE_SUBDIR" "GIT;DEFINES;PATCH" ${ARGN})
+    cmake_parse_arguments(E "" "TAG;SOURCE_SUBDIR" "GIT;DEFINES;PATCH;GIT_SUBMODULES" ${ARGN})
     set(_subdir_args "")
     if(E_SOURCE_SUBDIR)
         set(_subdir_args SOURCE_SUBDIR "${E_SOURCE_SUBDIR}")
@@ -53,17 +53,24 @@ function(ep_cmake name)
     foreach(d IN LISTS E_DEFINES)
         list(APPEND _defines "-D${d}")
     endforeach()
+    set(_submodules_args "")
+    if(E_GIT_SUBMODULES)
+        list(JOIN E_GIT_SUBMODULES " " _subs)
+        set(_submodules_args GIT_SUBMODULES ${E_GIT_SUBMODULES})
+    endif()
     ExternalProject_Add(${name}
         GIT_REPOSITORY "${E_GIT}"
         GIT_TAG "${E_TAG}"
         GIT_SHALLOW TRUE
         GIT_PROGRESS TRUE
         ${_subdir_args}
+        ${_submodules_args}
         PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
         INSTALL_DIR "${XER_PREFIX}"
         CMAKE_GENERATOR Ninja
         CMAKE_GENERATOR_PLATFORM ""
         CMAKE_ARGS
+            -DCMAKE_SYSTEM_VERSION=10.0
             "-DCMAKE_TOOLCHAIN_FILE=${XER_TOOLCHAIN_FILE}"
             -DCMAKE_BUILD_TYPE=Release
             -DBUILD_SHARED_LIBS=OFF
@@ -76,6 +83,77 @@ function(ep_cmake name)
         ${E_PATCH}
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
         USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
+    )
+endfunction()
+
+# ep_automake(<name> GIT <url> TAG <ref> CONF <flags...>)
+# configure/make dependency driven through the busybox posix shim —
+# no MSYS2 anywhere. CC is clang-cl (msvc output) or clang (gnu output)
+# per library; flags arrive verbatim.
+set(XER_SH "${XER_TOOLCHAINS}/posix/sh.exe")
+set(XER_MAKE "${XER_TOOLCHAINS}/posix/make.exe")
+
+function(ep_automake name)
+    file(MAKE_DIRECTORY "C:/tmp")
+    cmake_parse_arguments(E "" "TAG" "GIT;CONF" ${ARGN})
+    file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/posix" _posix)
+    file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvmbin)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _xwin_fw)
+    # configure scripts probe toolchains by executing them; clang-cl needs
+    # llvm/bin on PATH for lld-link, busybox applets cover sed/awk/grep/...
+    set(_env
+        "PATH=${_posix};${_llvmbin};$ENV{PATH}"
+        "CC=clang-cl"
+        "AR=llvm-lib"
+        "LD=lld-link"
+        "CFLAGS=/winsysroot ${_xwin_fw}"
+        "CXXFLAGS=/winsysroot ${_xwin_fw}"
+    )
+    string(REPLACE ";" "
+" _env_lines "${_env}")
+    # write per-dep env as a posix-shell export script the configure/make
+    # steps source — quoting Windows paths inline is a losing game.
+    set(_envsh "${CMAKE_BINARY_DIR}/ep/${name}-env.sh")
+    file(WRITE "${_envsh}"
+        "export PATH='${_posix}':'${_llvmbin}':\"$PATH\"
+"
+        "export CC=clang-cl
+"
+        "export AR=llvm-lib
+"
+        "export LD=lld-link
+"
+        "export CFLAGS='/winsysroot ${_xwin_fw}'
+"
+        "export CXXFLAGS='/winsysroot ${_xwin_fw}'
+"
+    )
+    file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
+    string(REPLACE ";" " " _conf "${E_CONF}")
+    set(_cfg "${CMAKE_BINARY_DIR}/ep/${name}-configure.sh")
+    file(WRITE "${_cfg}"
+        "#!/bin/sh
+"
+        ". '${_envsh}'
+"
+        "cd \"$1\" || exit 1
+"
+        "exec ./configure --prefix=${_prefix_fw} ${_conf}
+"
+    )
+    ExternalProject_Add(${name}
+        GIT_REPOSITORY "${E_GIT}"
+        GIT_TAG "${E_TAG}"
+        GIT_SHALLOW TRUE
+        GIT_PROGRESS TRUE
+        PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
+        INSTALL_DIR "${XER_PREFIX}"
+        CONFIGURE_COMMAND "${XER_SH}" "${_cfg}" <SOURCE_DIR>
+        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR> && exec '${XER_MAKE}' -j8"
+        INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR> && exec '${XER_MAKE}' install"
+        LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+        USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
+        BUILD_IN_SOURCE TRUE
     )
 endfunction()
 
@@ -186,7 +264,7 @@ ExternalProject_Add_StepDependencies(libwebp configure libpng libjpeg-turbo)
 ep_cmake(libtiff
     GIT https://gitlab.com/libtiff/libtiff.git
     TAG v4.7.0
-    DEFINES tiff-tests=OFF tiff-tools=OFF BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+    DEFINES tiff-tests=OFF tiff-tools=OFF BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 lzma-static=ON "CMAKE_C_FLAGS=-DLZMA_API_STATIC" "CMAKE_CXX_FLAGS=-DLZMA_API_STATIC"
             "ZLIB_ROOT=${XER_PREFIX}"
 )
 ExternalProject_Add_StepDependencies(libtiff configure zlib libjpeg-turbo zstd xz)
@@ -215,6 +293,100 @@ ep_cmake(x265
     PATCH PATCH_COMMAND "${XER_TOOLCHAINS}/posix/sed.exe" -i -e "/cmake_policy(SET CMP0025 OLD)/d" -e "/cmake_policy(SET CMP0054 OLD)/d" "<SOURCE_DIR>/source/CMakeLists.txt"
 )
 
+
+# --- codec/system libraries consumed by ffmpeg, skia and the project ---
+
+ep_cmake(libzmq
+    GIT https://github.com/zeromq/libzmq.git
+    TAG v4.3.5
+    DEFINES BUILD_TESTS=OFF WITH_PERF_TOOL=OFF ENABLE_CPACK=OFF
+            BUILD_SHARED=OFF BUILD_STATIC=ON ZMQ_BUILD_TESTS=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(opus
+    GIT https://github.com/xiph/opus.git
+    TAG v1.5.2
+    DEFINES OPUS_BUILD_PROGRAMS=OFF OPUS_BUILD_TESTING=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 "CMAKE_C_FLAGS=/arch:AVX2"
+)
+
+ep_cmake(libogg
+    GIT https://github.com/xiph/ogg.git
+    TAG v1.3.6
+    DEFINES BUILD_TESTING=OFF INSTALL_DOCS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(libvorbis
+    GIT https://github.com/xiph/vorbis.git
+    TAG v1.3.7
+    DEFINES BUILD_TESTING=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+ExternalProject_Add_StepDependencies(libvorbis configure libogg)
+
+# x264 — first automake validation (msvc-capable configure since 2022:
+# clang-cl + llvm-lib produce a real x264.lib, nasm assembly enabled).
+ep_automake(x264
+    GIT https://code.videolan.org/videolan/x264.git
+    TAG master
+    CONF --enable-static --disable-cli --disable-opencl
+         --enable-strip --disable-avs --disable-swscale --disable-lavf
+         --disable-ffms --disable-gpac --disable-lsmash
+)
+
+# lame — mp3 encoder for ffmpeg's libmp3lame
+ep_automake(lame
+    GIT https://github.com/lameproject/lame.git
+    TAG master
+    CONF --enable-static --disable-shared --disable-frontend
+         --disable-decoder --disable-gtktest
+)
+
+# --- wave 4: imaging/media/infrastructure libraries ---
+
+ep_cmake(libdeflate
+    GIT https://github.com/ebiggers/libdeflate.git
+    TAG v1.24
+    DEFINES LIBDEFLATE_BUILD_SHARED_LIB=OFF LIBDEFLATE_BUILD_GZIP=OFF
+            LIBDEFLATE_BUILD_TESTS=OFF
+)
+
+ep_cmake(openjpeg
+    GIT https://github.com/uclouvain/openjpeg.git
+    TAG v2.5.3
+    DEFINES BUILD_CODEC=OFF BUILD_TESTING=OFF BUILD_SHARED_LIBS=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+ExternalProject_Add_StepDependencies(openjpeg configure zlib libpng libtiff)
+
+ep_cmake(openjph
+    GIT https://github.com/aous72/OpenJPH.git
+    TAG 0.21.4
+    DEFINES OJPH_ENABLE_INTEL_SIMD=ON BUILD_TESTING=OFF OJPH_ENABLE_TIFF_SUPPORT=OFF OJPH_BUILD_EXECUTABLES=OFF
+)
+
+ep_cmake(fftw3
+    GIT https://github.com/FFTW/fftw3.git
+    TAG fftw-3.3.10
+    DEFINES BUILD_TESTS=OFF DISABLE_FORTRAN=ON ENABLE_AVX2=ON CMAKE_POLICY_VERSION_MINIMUM=3.5
+    PATCH PATCH_COMMAND "${XER_TOOLCHAINS}/posix/sed.exe" -i -e "s/target_compile_definitions (\${fftw3_lib} PRIVATE .bigobj)/target_compile_options(\${fftw3_lib} PRIVATE -bigobj)/" "<SOURCE_DIR>/CMakeLists.txt"
+)
+
+
+# vst3sdk — Steinberg VST3 host/plugin SDK (cmake-native)
+ep_cmake(vst3sdk
+    GIT https://github.com/steinbergmedia/vst3sdk.git
+    TAG v3.8.0_build_66
+    GIT_SUBMODULES base cmake pluginterfaces public.sdk
+    DEFINES SMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF SMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
+            SMTG_BUILD_SHARED_LIBS=OFF SMTG_ENABLE_VSTGUI_SUPPORT=OFF
+)
+
+# libvpl — Intel oneVPL video processing API dispatcher
+ep_cmake(libvpl
+    GIT https://github.com/intel/libvpl.git
+    TAG v2.15.0
+    DEFINES BUILD_SHARED_LIBS=OFF VPL_BUILD_EXAMPLES=OFF
+)
 
 # ---------------------------------------------------------------------------
 # gn/automake libraries — wired through the toolchain helper modules.

@@ -12,6 +12,9 @@ cmake_minimum_required(VERSION 3.21)
 
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR AMD64)
+# without a version, cross-mode probes (libzmq winver detection et al)
+# expand empty and poison compile flags
+set(CMAKE_SYSTEM_VERSION 10.0)
 
 get_filename_component(_xer_repo "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 
