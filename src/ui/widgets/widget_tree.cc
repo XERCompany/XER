@@ -981,6 +981,13 @@ void WidgetTree::RenderSubtree(
         // get their background for free.
         if (const auto computed = widget->GetComputedStyle()) {
             const auto css = CSS::ReadCssVisuals(*computed);
+            // backdrop-filter / -xer-vibrancy: frosted glass — capture
+            // and blur what is already painted beneath before any of
+            // the widget's own pixels land.
+            if (css.backdrop_blur > 0.0f) {
+                renderer.DrawBackdropBlur(widget->bounds_,
+                                          css.backdrop_blur);
+            }
             // XER signature glow: a saturated halo beneath the widget,
             // painted as a zero-offset shadow pair — the second pass at
             // half radius intensifies the core the way a single blur

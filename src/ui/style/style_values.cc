@@ -1279,6 +1279,18 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("-xer-shimmer-color")) {
         if (const auto c = resolve_color(*v)) out.shimmer_color = *c;
     }
+    if (const std::string* v = style.Get("backdrop-filter")) {
+        const auto open = v->find("blur(");
+        if (open != std::string::npos) {
+            if (const auto l = ParseLength(v->substr(open + 5)))
+                out.backdrop_blur = *l;
+        }
+    }
+    // XER alias: -xer-vibrancy <radius> — the same frosted material,
+    // named for the platform-native acrylic/vibrancy concept.
+    if (const std::string* v = style.Get("-xer-vibrancy")) {
+        if (const auto l = ParseLength(*v)) out.backdrop_blur = *l;
+    }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
             if (const auto c = resolve_color(*v)) out.accent = *c;
