@@ -116,6 +116,58 @@ void D2D_CLASS::FillRectLinearGradient(
     ++counters_.draw_calls;
 }
 
+void D2D_CLASS::FillRectRadialGradient(
+    Layout::Rect rect, float radius,
+    const std::vector<std::pair<float, Theme::Color>>& stops) {
+    RequireFrame();
+    rect = NormalizeRect(rect);
+    if (rect.width <= 0.0f || rect.height <= 0.0f || stops.empty()) {
+        return;
+    }
+    if (stops.size() == 1) {
+        FillRect(rect, stops.front().second, radius);
+        return;
+    }
+    std::vector<D2D1_GRADIENT_STOP> dstops;
+    dstops.reserve(stops.size());
+    for (const auto& s : stops) {
+        D2D1_GRADIENT_STOP gs{};
+        gs.position = std::clamp(s.first, 0.0f, 1.0f);
+        gs.color = ToColor(s.second);
+        dstops.push_back(gs);
+    }
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
+    if (FAILED(dc_->CreateGradientStopCollection(
+            dstops.data(), static_cast<UINT32>(dstops.size()),
+            D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP,
+            collection.GetAddressOf()))) {
+        FillRect(rect, stops.back().second, radius);
+        return;
+    }
+    const D2D1_POINT_2F center{rect.x + rect.width * 0.5f,
+                               rect.y + rect.height * 0.5f};
+    Microsoft::WRL::ComPtr<ID2D1RadialGradientBrush> brush;
+    if (FAILED(dc_->CreateRadialGradientBrush(
+            D2D1::RadialGradientBrushProperties(
+                center, D2D1::Point2F(0.0f, 0.0f),
+                rect.width * 0.5f, rect.height * 0.5f),
+            collection.Get(), brush.GetAddressOf()))) {
+        FillRect(rect, stops.back().second, radius);
+        return;
+    }
+    const auto bounds = ToRect(rect);
+    const float safe_radius = std::clamp(
+        radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
+    if (safe_radius == 0.0f) {
+        dc_->FillRectangle(bounds, brush.Get());
+    } else {
+        const auto rounded =
+            D2D1::RoundedRect(bounds, safe_radius, safe_radius);
+        dc_->FillRoundedRectangle(rounded, brush.Get());
+    }
+    ++counters_.draw_calls;
+}
+
 void D2D_CLASS::StrokeRect(
     Layout::Rect rect,
     Theme::Color color,

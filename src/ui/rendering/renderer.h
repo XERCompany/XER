@@ -124,6 +124,14 @@ public:
             FillRect(rect, stops.front().second, radius);
         }
     }
+    // Radial gradient fill, centered in the rect. Same fallback rule.
+    virtual void FillRectRadialGradient(
+        Layout::Rect rect, float radius,
+        const std::vector<std::pair<float, Theme::Color>>& stops) {
+        if (!stops.empty()) {
+            FillRect(rect, stops.back().second, radius);
+        }
+    }
     // CSS box-shadow: blurred copy of the element's rounded rect shape,
     // offset and tinted. Default no-op so non-D2D renderers compile;
     // the compositing layer skips the call entirely when no shadow is

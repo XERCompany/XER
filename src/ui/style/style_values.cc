@@ -600,7 +600,12 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     for (const char* key : bg_keys) {
         const std::string* v = style.Get(key);
         if (v == nullptr) continue;
-        const auto fn = v->find("linear-gradient(");
+        bool radial = false;
+        auto fn = v->find("linear-gradient(");
+        if (fn == std::string::npos) {
+            fn = v->find("radial-gradient(");
+            radial = fn != std::string::npos;
+        }
         if (fn == std::string::npos) continue;
         const auto close = v->rfind(')');
         if (close <= fn) continue;
@@ -631,7 +636,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                 const auto e = s.find_last_not_of(' ');
                 return b == std::string::npos ? s : s.substr(b, e - b + 1);
             }();
-            if (p0.rfind("to ", 0) == 0) {
+            if (!radial && p0.rfind("to ", 0) == 0) {
                 if (p0.find("bottom") != std::string::npos)
                     out.gradient_angle = 180.0f;
                 else if (p0.find("top") != std::string::npos)
@@ -641,7 +646,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                 else if (p0.find("left") != std::string::npos)
                     out.gradient_angle = 270.0f;
                 first_stop = 1;
-            } else if (!p0.empty() &&
+            } else if (!radial && !p0.empty() &&
                        p0.find("deg") != std::string::npos) {
                 try {
                     out.gradient_angle = std::stof(p0);
@@ -692,6 +697,8 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                           return a.first < b.first;
                       });
             out.gradient_stops = stops;
+            // negative angle encodes radial — see consumption.
+            if (radial) out.gradient_angle = -1.0f;
         }
     }
     if (const std::string* v = style.Get("border-style")) {

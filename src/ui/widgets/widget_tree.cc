@@ -1126,9 +1126,17 @@ void WidgetTree::RenderSubtree(
                     }
                 }
                 if (!css.gradient_stops.empty()) {
-                    renderer.FillRectLinearGradient(
-                        widget->bounds_, css.radius.value_or(0.0f),
-                        css.gradient_stops, css.gradient_angle);
+                    // Negative angle is the radial sentinel — radial
+                    // gradients have no axis angle.
+                    if (css.gradient_angle < 0.0f) {
+                        renderer.FillRectRadialGradient(
+                            widget->bounds_, css.radius.value_or(0.0f),
+                            css.gradient_stops);
+                    } else {
+                        renderer.FillRectLinearGradient(
+                            widget->bounds_, css.radius.value_or(0.0f),
+                            css.gradient_stops, css.gradient_angle);
+                    }
                 } else {
                     renderer.FillRect(widget->bounds_, paint_fill,
                                       css.radius.value_or(0.0f));

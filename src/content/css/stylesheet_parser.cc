@@ -143,7 +143,8 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
             // Gradient functions carry their own commas/parens, so they
             // cannot be tokenized as colors — pass the value through as
             // background-image where the visual parser picks it up.
-            if (d.value.find("linear-gradient(") != std::string::npos) {
+            if (d.value.find("linear-gradient(") != std::string::npos ||
+                d.value.find("radial-gradient(") != std::string::npos) {
                 out.push_back({"background-image", d.value, d.important});
                 continue;
             }

@@ -48,6 +48,9 @@ public:
         Layout::Rect rect, float radius,
         const std::vector<std::pair<float, Theme::Color>>& stops,
         float angle_deg) override;
+    void FillRectRadialGradient(
+        Layout::Rect rect, float radius,
+        const std::vector<std::pair<float, Theme::Color>>& stops) override;
     void DrawShadow(Layout::Rect rect, float radius, float blur,
                     Theme::Color color, float offset_x,
                     float offset_y) override;
