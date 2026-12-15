@@ -1,4 +1,5 @@
 #include "bar_list.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,10 +67,14 @@ void BarList::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle label_style;
     label_style.size = 11.0f;
     label_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
     Rendering::TextStyle value_style;
     value_style.size = 11.0f;
     value_style.weight = 600;
     value_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &value_style);
 
     float y = b.y;
     for (std::size_t i = 0; i < rows_.size(); ++i) {

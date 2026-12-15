@@ -1,4 +1,5 @@
 #include "file_dropzone.h"
+#include "style/style_values.h"
 
 #include <sstream>
 
@@ -50,6 +51,8 @@ void FileDropzone::Render(Rendering::Renderer& renderer, const Theme::Tokens& to
     Rendering::TextStyle style;
     style.color = tokens.muted;
     style.size = 13.0f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const auto measured = renderer.MeasureText(hint_, style);
     renderer.DrawText(hint_,
                       {b.x + (b.width - measured.width) * 0.5f,

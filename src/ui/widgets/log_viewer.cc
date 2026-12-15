@@ -1,4 +1,5 @@
 #include "widgets/log_viewer.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -172,6 +173,8 @@ bool LogViewer::HandleEvent(const Event& event) {
         if (!follow_ && pending_new_ > 0) {
             Rendering::TextStyle ps;
             ps.size = 10.5f;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &ps);
             char buf[40];
             std::snprintf(buf, sizeof(buf), "%d new lines", pending_new_);
             const float tw = 100.0f;  // generous hit zone
@@ -209,6 +212,8 @@ void LogViewer::Render(Rendering::Renderer& renderer,
 
     Rendering::TextStyle base;
     base.size = 11.5f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &base);
     for (int i = first_visible; i < last_visible; ++i) {
         const auto& line = lines_[i];
         const float ly = b.Bottom() - kPadY -
@@ -271,6 +276,8 @@ void LogViewer::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle ps;
         ps.size = 10.5f;
         ps.color = tokens.accent_foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &ps);
         const float tw = renderer.MeasureText(buf, ps).width;
         const float pw = tw + 18.0f;
         const Layout::Rect pill{b.x + (b.width - pw) * 0.5f,

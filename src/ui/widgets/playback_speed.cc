@@ -1,4 +1,5 @@
 #include "widgets/playback_speed.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -172,6 +173,8 @@ void PlaybackSpeed::Render(Rendering::Renderer& renderer,
     style.size = 12.0f;
     style.weight = off_speed ? 600 : 400;
     style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const std::string label = FormatRate(rate_);
     const float tw = renderer.MeasureText(label, style).width;
     const float th = renderer.MeasureText(label, style).height;
@@ -209,6 +212,8 @@ void PlaybackSpeed::Render(Rendering::Renderer& renderer,
         rs.size = 12.0f;
         rs.weight = current ? 700 : 400;
         rs.color = current ? tokens.accent : tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &rs);
         const std::string rl = FormatRate(ladder_[i]);
         const float rw = renderer.MeasureText(rl, rs).width;
         renderer.DrawText(rl,

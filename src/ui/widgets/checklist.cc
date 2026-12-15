@@ -1,4 +1,5 @@
 #include "widgets/checklist.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -141,6 +142,8 @@ void Checklist::Render(Rendering::Renderer& renderer,
     title_style.size = 13.0f;
     title_style.weight = 600;
     title_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
     renderer.DrawText(title_, {b.x + kPadX, y, b.width * 0.6f, kHeaderHeight},
                       title_style);
 
@@ -150,6 +153,8 @@ void Checklist::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle count_style;
     count_style.size = 11.0f;
     count_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &count_style);
     const float cw = renderer.MeasureText(count_buf, count_style).width;
     renderer.DrawText(count_buf,
                       {b.Right() - kPadX - cw, y + 4.0f, cw + 1.0f,
@@ -201,6 +206,8 @@ void Checklist::Render(Rendering::Renderer& renderer,
         row_style.size = 12.5f;
         row_style.color = item.done ? tokens.muted : tokens.foreground;
         row_style.weight = item.done ? 400 : 500;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &row_style);
         const float tx = cx + kCheckSize + 8.0f;
         renderer.DrawText(item.title,
                           {tx, y + 4.0f, row.Right() - tx - 60.0f,
@@ -220,6 +227,8 @@ void Checklist::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle badge_style;
             badge_style.size = 10.0f;
             badge_style.color = tokens.muted;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &badge_style);
             const float bw =
                 renderer.MeasureText("optional", badge_style).width;
             renderer.DrawText("optional",

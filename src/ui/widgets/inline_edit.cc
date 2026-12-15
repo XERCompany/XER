@@ -1,4 +1,5 @@
 #include "widgets/inline_edit.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -178,6 +179,8 @@ void InlineEdit::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle style;
     style.size = 13.0f;
     style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
 
     // Success flash: a brief accent wash over the field after commit.
     if (flash_ > 0.0f) {

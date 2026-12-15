@@ -1,4 +1,5 @@
 #include "widgets/event_feed.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -106,6 +107,8 @@ void EventFeed::Render(Rendering::Renderer& renderer,
         title_style.size = 12.5f;
         title_style.weight = 500;
         title_style.color = tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
         renderer.DrawText(entry.title, {text_x, y, text_w, kTitleHeight},
                           title_style);
         float ty = y + kTitleHeight;
@@ -114,6 +117,8 @@ void EventFeed::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle detail_style;
             detail_style.size = 11.0f;
             detail_style.color = tokens.muted;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &detail_style);
             renderer.DrawText(entry.detail, {text_x, ty, text_w, kDetailHeight},
                               detail_style);
             ty += kDetailHeight;
@@ -122,6 +127,8 @@ void EventFeed::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle time_style;
         time_style.size = 10.0f;
         time_style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &time_style);
         renderer.DrawText(entry.timestamp, {text_x, ty, text_w, kTimeHeight},
                           time_style);
 

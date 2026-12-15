@@ -1,4 +1,5 @@
 #include "widgets/sortable_list.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -172,6 +173,8 @@ void SortableList::Render(Rendering::Renderer& renderer,
 
     Rendering::TextStyle style;
     style.size = 12.5f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const int n = static_cast<int>(items_.size());
     for (int i = 0; i < n; ++i) {
         const float ry = b.y + static_cast<float>(i) * kRowHeight;
@@ -223,6 +226,8 @@ void SortableList::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle pos_style;
         pos_style.size = 10.0f;
         pos_style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &pos_style);
         const std::string pos = std::to_string(i + 1);
         const float pw = renderer.MeasureText(pos, pos_style).width;
         renderer.DrawText(pos,

@@ -1,4 +1,5 @@
 #include "chat_message.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <sstream>
@@ -56,6 +57,8 @@ void ChatMessage::Render(Rendering::Renderer& renderer, const Theme::Tokens& tok
     const auto b = GetBounds();
     Rendering::TextStyle style;
     style.size = 13.5f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
 
     const float max_text_width = b.width * kMaxBubbleFraction - 2.0f * kPadX;
     const auto lines = WrapLines(renderer, max_text_width, style);

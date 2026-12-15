@@ -1,4 +1,5 @@
 #include "number_ticker.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -65,6 +66,8 @@ void NumberTicker::Render(Rendering::Renderer& renderer,
     style.size = std::min(20.0f, b.height - 8.0f);
     style.weight = 600;
     style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const std::string text = Format(displayed_);
     const auto measured = renderer.MeasureText(text, style);
     const float tx = b.x + std::max(0.0f, (b.width - measured.width) * 0.5f);

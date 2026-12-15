@@ -1,4 +1,5 @@
 #include "arrangement_timeline.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -270,6 +271,8 @@ void ArrangementTimeline::Render(Rendering::Renderer& renderer,
             style.size = 10.0f;
             style.weight = 500;
             style.color = {0.05f, 0.05f, 0.08f, 1.0f};
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
             renderer.PushClip(r);
             renderer.DrawText(c.label, {r.x + 4.0f, r.y + 2.0f, r.width - 8.0f, 12.0f}, style);
             renderer.PopClip();
@@ -293,6 +296,8 @@ void ArrangementTimeline::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle style;
         style.size = 11.0f;
         style.color = tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const std::string name =
             (t < static_cast<int>(track_names_.size()) && !track_names_[t].empty())
                 ? track_names_[t]

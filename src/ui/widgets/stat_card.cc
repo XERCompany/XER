@@ -1,4 +1,5 @@
 #include "widgets/stat_card.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -73,6 +74,8 @@ void StatCard::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle label_style;
     label_style.size = 11.0f;
     label_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
     renderer.DrawText(label_, {x, y, w, kLabelHeight}, label_style);
     y += kLabelHeight + kGap;
 
@@ -81,6 +84,8 @@ void StatCard::Render(Rendering::Renderer& renderer,
     value_style.size = 22.0f;
     value_style.weight = 700;
     value_style.color = tokens.foreground;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &value_style);
     renderer.DrawText(value_, {x, y, w, kValueHeight}, value_style);
     y += kValueHeight + kGap;
 
@@ -101,6 +106,8 @@ void StatCard::Render(Rendering::Renderer& renderer,
         delta_style.size = 11.0f;
         delta_style.weight = 600;
         delta_style.color = delta_color;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &delta_style);
 
         Rendering::TextStyle measure_style = delta_style;
         const float delta_w =
@@ -125,6 +132,8 @@ void StatCard::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle sub_style;
             sub_style.size = 11.0f;
             sub_style.color = tokens.muted;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &sub_style);
             renderer.DrawText(sub_value_,
                               {x + 10.0f + delta_w + 6.0f, y,
                                w - delta_w - 16.0f, kFootHeight},
@@ -134,6 +143,8 @@ void StatCard::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle sub_style;
         sub_style.size = 11.0f;
         sub_style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &sub_style);
         renderer.DrawText(sub_value_, {x, y, w, kFootHeight}, sub_style);
     }
 }

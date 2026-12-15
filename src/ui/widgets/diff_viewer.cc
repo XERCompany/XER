@@ -1,4 +1,5 @@
 #include "widgets/diff_viewer.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -193,10 +194,16 @@ void DiffViewer::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle gutter_style;
     gutter_style.size = 10.0f;
     gutter_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &gutter_style);
     Rendering::TextStyle text_style;
     text_style.size = 11.5f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &text_style);
     Rendering::TextStyle sign_style;
     sign_style.size = 11.5f;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &sign_style);
 
     for (int r = 0; r < visible_count; ++r) {
         const int row_idx = first + r;
@@ -226,6 +233,8 @@ void DiffViewer::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle gs;
             gs.size = 10.5f;
             gs.color = tokens.muted;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &gs);
             renderer.DrawText(label,
                               {b.x + kGutterWidth + 8.0f, ly + 1.0f,
                                b.width - kGutterWidth - 16.0f,

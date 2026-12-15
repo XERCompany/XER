@@ -1,4 +1,5 @@
 #include "toast.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 
@@ -157,12 +158,16 @@ void Toast::Render(Rendering::Renderer& renderer,
         title_style.size = 12.0f;
         title_style.weight = 600;
         title_style.color = tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
         renderer.DrawText(e.title, {r.x + kPadding, r.y + 8.0f,
                                     r.width - kPadding * 2.0f, 16.0f}, title_style);
         if (!e.message.empty()) {
             Rendering::TextStyle msg_style;
             msg_style.size = 11.0f;
             msg_style.color = tokens.muted;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &msg_style);
             renderer.DrawText(e.message, {r.x + kPadding, r.y + 26.0f,
                                           r.width - kPadding * 2.0f, 14.0f}, msg_style);
         }
@@ -174,6 +179,8 @@ void Toast::Render(Rendering::Renderer& renderer,
             action_style.size = 11.0f;
             action_style.weight = 600;
             action_style.color = tokens.accent;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &action_style);
             const auto am = renderer.MeasureText(e.action_label, action_style);
             renderer.DrawText(e.action_label,
                               {r.x + r.width - am.width - 14.0f,

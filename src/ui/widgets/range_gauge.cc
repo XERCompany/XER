@@ -1,4 +1,5 @@
 #include "range_gauge.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -65,6 +66,8 @@ void RangeGauge::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle cap_style;
         cap_style.size = 10.0f;
         cap_style.color = tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &cap_style);
         renderer.DrawText(caption_, {b.x, y, b.width, 14.0f}, cap_style);
         y += caption_h;
     }
@@ -104,6 +107,8 @@ void RangeGauge::Render(Rendering::Renderer& renderer,
         val_style.size = 10.0f;
         val_style.weight = 600;
         val_style.color = tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &val_style);
         const auto measured = renderer.MeasureText(num, val_style);
         renderer.DrawText(num, {b.x + b.width - measured.width,
                                 track.y + track.height + 4.0f,
@@ -114,6 +119,8 @@ void RangeGauge::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle scale_style;
     scale_style.size = 9.0f;
     scale_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &scale_style);
     char minbuf[24], maxbuf[24];
     std::snprintf(minbuf, sizeof(minbuf), "%g", static_cast<double>(min_));
     std::snprintf(maxbuf, sizeof(maxbuf), "%g", static_cast<double>(max_));

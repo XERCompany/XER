@@ -1,4 +1,5 @@
 #include "widgets/kanban_board.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -251,6 +252,8 @@ void KanbanBoard::Render(Rendering::Renderer& renderer,
         header_style.size = 12.0f;
         header_style.weight = 600;
         header_style.color = tokens.foreground;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &header_style);
         const std::string header =
             columns_[c].title + "  " +
             std::to_string(columns_[c].cards.size());
@@ -293,6 +296,8 @@ void KanbanBoard::Render(Rendering::Renderer& renderer,
             Rendering::TextStyle card_style;
             card_style.size = 12.0f;
             card_style.color = tokens.foreground;
+            if (const auto xer_css_computed = GetComputedStyle())
+                CSS::ApplyCssTextOverrides(*xer_css_computed, &card_style);
             renderer.DrawText(cards[i].title,
                               {card_rect.x + 8.0f, card_rect.y + 5.0f,
                                card_rect.width - 16.0f,

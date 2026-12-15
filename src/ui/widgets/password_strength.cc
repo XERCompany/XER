@@ -1,4 +1,5 @@
 #include "widgets/password_strength.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -164,6 +165,8 @@ void PasswordStrength::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle fb_style;
     fb_style.size = 11.0f;
     fb_style.color = tokens.muted;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &fb_style);
     renderer.DrawText(feedback,
                       {b.x, b.y + kBarHeight + kFeedbackGap, b.width,
                        kFeedbackHeight},

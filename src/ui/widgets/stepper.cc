@@ -1,4 +1,5 @@
 #include "stepper.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -57,6 +58,8 @@ void Stepper::Render(Rendering::Renderer& renderer,
     Rendering::TextStyle num_style;
     num_style.size = 11.0f;
     num_style.weight = 600;
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &num_style);
 
     for (int i = 0; i < count; ++i) {
         const float cx = b.x + slot * (i + 0.5f);
@@ -104,6 +107,8 @@ void Stepper::Render(Rendering::Renderer& renderer,
         Rendering::TextStyle label_style;
         label_style.size = 10.0f;
         label_style.color = i <= current_ ? tokens.foreground : tokens.muted;
+        if (const auto xer_css_computed = GetComputedStyle())
+            CSS::ApplyCssTextOverrides(*xer_css_computed, &label_style);
         const auto measured = renderer.MeasureText(steps_[i], label_style);
         const float lx = std::max(b.x, cx - measured.width * 0.5f);
         renderer.DrawText(steps_[i], {lx, cy + kCircle * 0.5f + kLabelGap,
