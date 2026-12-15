@@ -115,6 +115,11 @@ struct CssVisualOverrides {
     std::optional<Theme::Color> glow_color;
     float glow_radius = 0.0f;
     float glow_intensity = 1.0f;
+    // XER signature: -xer-hue-shift <deg-per-second> — continuous hue
+    // rotation of the widget fill. 0 = off. Browsers approximate this
+    // only with filter animations; XER applies it as a first-class
+    // paint-time color transform.
+    float hue_shift_rate = 0.0f;
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).

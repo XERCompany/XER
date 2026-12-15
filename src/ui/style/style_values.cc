@@ -1143,6 +1143,19 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         if (!nums.empty()) out.glow_radius = nums[0];
         if (nums.size() > 1) out.glow_intensity = nums[1];
     }
+    if (const std::string* v = style.Get("-xer-hue-shift")) {
+        // -xer-hue-shift: <degrees-per-second> — plain number or a
+        // deg/s spelling; negatives rotate backwards.
+        std::string num = *v;
+        const auto slash = num.find('/');
+        if (slash != std::string::npos) num = num.substr(0, slash);
+        const auto degpos = num.find("deg");
+        if (degpos != std::string::npos) num = num.substr(0, degpos);
+        try {
+            out.hue_shift_rate = std::stof(num);
+        } catch (...) {
+        }
+    }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
             if (const auto c = resolve_color(*v)) out.accent = *c;

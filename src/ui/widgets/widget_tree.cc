@@ -125,6 +125,44 @@ inline float EvalTransitionEase(const CssT& css, float p) {
     return p * p * (3.0f - 2.0f * p);
 }
 
+// XER hue rotation: RGB -> HSL, rotate, -> RGB. H in degrees 0-360.
+inline void RgbToHsl(float r, float g, float b,
+                     float* h, float* s, float* l) {
+    const float mx = std::max({r, g, b});
+    const float mn = std::min({r, g, b});
+    const float d = mx - mn;
+    *l = (mx + mn) * 0.5f;
+    if (d <= 0.0f) {
+        *h = 0.0f;
+        *s = 0.0f;
+        return;
+    }
+    *s = d / (1.0f - std::fabs(2.0f * *l - 1.0f) + 1e-6f);
+    if (mx == r) *h = 60.0f * std::fmod((g - b) / d, 6.0f);
+    else if (mx == g) *h = 60.0f * ((b - r) / d + 2.0f);
+    else *h = 60.0f * ((r - g) / d + 4.0f);
+    if (*h < 0.0f) *h += 360.0f;
+}
+
+inline void HslToRgb(float h, float s, float l,
+                     float* r, float* g, float* b) {
+    h = std::fmod(h, 360.0f);
+    if (h < 0.0f) h += 360.0f;
+    const float c = (1.0f - std::fabs(2.0f * l - 1.0f)) * s;
+    const float x = c * (1.0f - std::fabs(std::fmod(h / 60.0f, 2.0f) - 1.0f));
+    const float m = l - c * 0.5f;
+    float rr = 0, gg = 0, bb = 0;
+    if (h < 60.0f)       { rr = c; gg = x; }
+    else if (h < 120.0f) { rr = x; gg = c; }
+    else if (h < 180.0f) { gg = c; bb = x; }
+    else if (h < 240.0f) { gg = x; bb = c; }
+    else if (h < 300.0f) { rr = x; bb = c; }
+    else                 { rr = c; bb = x; }
+    *r = rr + m;
+    *g = gg + m;
+    *b = bb + m;
+}
+
 // Accessibility: prefers-reduced-motion derives from the OS setting
 // (Windows: SPI_GETCLIENTAREAANIMATION) with an env-var override for
 // testing and remote sessions.
@@ -1010,6 +1048,28 @@ void WidgetTree::RenderSubtree(
             }
             Theme::Color eff_fill = css.fill.value_or(Theme::Color{});
             if (keyframed_fill) eff_fill = animated_fill;
+            if (css.hue_shift_rate != 0.0f && eff_fill.a > 0.0f) {
+                // -xer-hue-shift: wall-clock driven so every shifting
+                // widget rotates in sync; continuous repaints ride the
+                // frame timer that is always active.
+                const float secs =
+                    std::chrono::duration<float>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                        .count();
+                float h, s, l;
+                RgbToHsl(eff_fill.r, eff_fill.g, eff_fill.b, &h, &s, &l);
+                float rr, gg, bb;
+                HslToRgb(h + secs * css.hue_shift_rate, s, l,
+                         &rr, &gg, &bb);
+                eff_fill.r = rr;
+                eff_fill.g = gg;
+                eff_fill.b = bb;
+                if (const auto parent = widget->GetParent()) {
+                    parent->Invalidate();
+                } else {
+                    widget->Invalidate();
+                }
+            }
             if (eff_fill.a > 0.0f) {
                 Theme::Color paint_fill = eff_fill;
                 // background-color transition: channels chase the target
