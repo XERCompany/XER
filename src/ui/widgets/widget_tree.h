@@ -1,6 +1,7 @@
 #ifndef XER_UI_WIDGETS_WIDGET_TREE_H
 #define XER_UI_WIDGETS_WIDGET_TREE_H
 
+#include <unordered_map>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -247,6 +248,11 @@ private:
     std::function<bool(const Event&)> context_menu_handler_;
     std::function<bool(const Event&)> key_handler_;
     Core::UiEventBus* event_bus_ = nullptr;
+    // CSS opacity transitions: the painted opacity per widget chases
+    // its computed target across frames; mutable because Render() is
+    // const while interpolation is internal frame state.
+    mutable std::unordered_map<const Widget*, float> transition_opacity_;
+    double last_tick_dt_ = 0.0;
     // mutable: Render() is const but style resolution is internal
     // bookkeeping — it writes ComputedStyle onto widgets.
     mutable std::shared_ptr<CSS::WidgetStyleHost> style_host_;

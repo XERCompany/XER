@@ -87,6 +87,14 @@ struct CssVisualOverrides {
     std::optional<int> cursor;
     std::optional<Theme::Color> outline_color;
     std::optional<float> outline_width;
+    // CSS transitions (bounded v1: opacity only). transition_duration
+    // seconds; transition_opacity true when the property list names
+    // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).
+    // Interpolation runs in the compositor: the painted opacity chases
+    // the computed target across frames.
+    std::optional<float> transition_duration;
+    bool transition_opacity = false;
+    int transition_ease = 1;
     // box-shadow layers in paint order (first specified = topmost).
     // Empty when no shadow applies; spread stays folded into blur and
     // inset remains unparsed - both documented simplifications.
@@ -105,7 +113,7 @@ struct CssVisualOverrides {
         return fill || stroke || text || radius || stroke_width ||
                stroke_dash ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform || text_decoration || italic || !shadows.empty() || outline_color || cursor || letter_spacing;
+               font_weight || accent || text_transform || text_decoration || italic || !shadows.empty() || outline_color || cursor || letter_spacing || transition_duration;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

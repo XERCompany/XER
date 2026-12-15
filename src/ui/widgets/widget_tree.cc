@@ -618,7 +618,48 @@ void WidgetTree::RenderSubtree(
     // offscreen layer (opacity / filter) or an affine transform —
     // remote render workers receive them as stream ops, so every
     // element's effects are evaluated process-side.
-    const float opacity = StyleFloat(*widget, "opacity", 1.0f);
+    float opacity = StyleFloat(*widget, "opacity", 1.0f);
+    // CSS transition (bounded v1: opacity): the painted opacity chases
+    // the computed target across frames. First paint initializes the
+    // displayed value without animating - per spec there is no prior
+    // value to transition from.
+    if (const auto computed = widget->GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.transition_opacity && css.transition_duration &&
+            *css.transition_duration > 0.0f) {
+            const float target = opacity;
+            auto it = transition_opacity_.find(widget.get());
+            if (it == transition_opacity_.end()) {
+                transition_opacity_[widget.get()] = target;
+            } else if (it->second != target && last_tick_dt_ > 0.0) {
+                const float dur = *css.transition_duration;
+                const float step =
+                    static_cast<float>(last_tick_dt_) / dur;
+                float cur = it->second;
+                const float diff = target - cur;
+                // Linear progression toward the target; the ease
+                // variant scales the step down near the ends,
+                // approximating ease-in-out cheaply.
+                float rate = step;
+                if (css.transition_ease == 1) {
+                    const float prog =
+                        std::clamp(1.0f - std::fabs(diff), 0.2f, 1.0f);
+                    rate = step * prog;
+                }
+                if (std::fabs(diff) <= rate) {
+                    cur = target;
+                } else {
+                    cur += diff > 0.0f ? rate : -rate;
+                }
+                it->second = cur;
+                opacity = cur;
+                if (cur != target) {
+                    // Keep repainting while the transition runs.
+                    widget->Invalidate();
+                }
+            }
+        }
+    }
     const float blur = [&] {
         const std::string* f = widget->StyleValue("filter");
         if (f == nullptr) {
@@ -1062,6 +1103,7 @@ void WidgetTree::ShowTooltipFor(const std::shared_ptr<Widget>& target) {
 }
 
 void WidgetTree::Tick(double dt_seconds) {
+    last_tick_dt_ = dt_seconds;
     if (tooltip_shown_) {
         const auto target = tooltip_target_.lock();
         const bool still_valid =
