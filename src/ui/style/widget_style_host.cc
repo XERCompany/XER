@@ -224,6 +224,29 @@ void ApplyUniversalStyle(
         widget.SetMinHeight(-1.0f);
         applied.min_height = false;
     }
+    if (const std::string* v = style.Get("aspect-ratio")) {
+        float ratio = 0.0f;
+        if (*v != "auto") {
+            const auto slash = v->find('/');
+            try {
+                if (slash != std::string::npos) {
+                    const float w = std::stof(v->substr(0, slash));
+                    const float h = std::stof(v->substr(slash + 1));
+                    if (h > 0.0f) ratio = w / h;
+                } else {
+                    ratio = std::stof(*v);
+                }
+            } catch (...) {
+            }
+        }
+        if (ratio > 0.0f) {
+            widget.SetAspectRatio(ratio);
+            applied.aspect_ratio = true;
+        }
+    } else if (applied.aspect_ratio) {
+        widget.SetAspectRatio(0.0f);
+        applied.aspect_ratio = false;
+    }
     if (const std::string* v = style.Get("max-height")) {
         if (const auto len = ParseLength(*v)) {
             widget.SetMaxHeight(*len);

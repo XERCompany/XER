@@ -42,6 +42,7 @@ struct CssBoxApplied {
     bool max_width = false;
     bool min_height = false;
     bool max_height = false;
+    bool aspect_ratio = false;
 };
 
 class WidgetStyleHost {

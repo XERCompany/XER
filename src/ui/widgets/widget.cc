@@ -411,6 +411,7 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
         alignment_ == Alignment::Default &&
         fixed_width_ < 0.0f && fixed_height_ < 0.0f &&
         percent_width_ < 0.0f && percent_height_ < 0.0f &&
+        aspect_ratio_ <= 0.0f &&
         min_width_ < 0.0f && max_width_ < 0.0f &&
         min_height_ < 0.0f && max_height_ < 0.0f) {
         return cell;
@@ -492,6 +493,14 @@ Layout::Rect Widget::ResolveBoundsInCell(const Layout::Rect& cell) const {
     if (min_height_ >= 0.0f) desired.height = std::max(desired.height, min_height_);
     if (max_height_ >= 0.0f) desired.height = std::min(desired.height, max_height_);
     Layout::Rect resolved = Layout::AlignedRect(box, desired, hm, vm);
+    if (aspect_ratio_ > 0.0f && resolved.width > 0.0f) {
+        // aspect-ratio: derive height from the resolved width, then
+        // re-clamp against the cell so a tall ratio cannot overflow.
+        const float wanted = resolved.width / aspect_ratio_;
+        if (wanted <= box.height || fixed_height_ < 0.0f) {
+            resolved.height = std::min(wanted, box.height);
+        }
+    }
     if (min_width_ >= 0.0f) resolved.width = std::max(resolved.width, min_width_);
     if (max_width_ >= 0.0f) resolved.width = std::min(resolved.width, max_width_);
     if (min_height_ >= 0.0f) resolved.height = std::max(resolved.height, min_height_);
@@ -593,6 +602,13 @@ void Widget::SetPercentWidth(float pct) {
 void Widget::SetPercentHeight(float pct) {
     if (percent_height_ == pct) return;
     percent_height_ = pct;
+    RequestLayout();
+    Invalidate();
+}
+
+void Widget::SetAspectRatio(float ratio) {
+    if (aspect_ratio_ == ratio) return;
+    aspect_ratio_ = ratio;
     RequestLayout();
     Invalidate();
 }

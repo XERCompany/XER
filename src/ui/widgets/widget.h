@@ -449,6 +449,10 @@ public:
     // Percentage extents (CSS width/height in %): resolved against the
     // containing cell inside ResolveBoundsInCell. Negative = unset.
     void SetPercentWidth(float pct);
+    // CSS aspect-ratio (width/height); <= 0 unset. In the layout funnel
+    // a resolved width derives the height (and vice versa) when the
+    // other axis has no explicit extent.
+    void SetAspectRatio(float ratio);
     void SetPercentHeight(float pct);
     void SetFixedHeight(float h);
     // CSS min/max-width/height constraints, applied in the same
@@ -521,6 +525,7 @@ private:
     float fixed_width_ = -1.0f;   // < 0 = unset
     float percent_width_ = -1.0f;   // < 0 = unset; 0..N percent of cell
     float percent_height_ = -1.0f;
+    float aspect_ratio_ = 0.0f;
     float fixed_height_ = -1.0f;
     float min_width_ = -1.0f;
     float max_width_ = -1.0f;
