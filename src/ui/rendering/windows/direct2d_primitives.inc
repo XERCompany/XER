@@ -51,6 +51,71 @@ void D2D_CLASS::FillRect(Layout::Rect rect, Theme::Color color, float radius) {
     ++counters_.draw_calls;
 }
 
+void D2D_CLASS::FillRectLinearGradient(
+    Layout::Rect rect, float radius,
+    const std::vector<std::pair<float, Theme::Color>>& stops,
+    float angle_deg) {
+    RequireFrame();
+    rect = NormalizeRect(rect);
+    if (rect.width <= 0.0f || rect.height <= 0.0f || stops.empty()) {
+        return;
+    }
+    if (stops.size() == 1) {
+        FillRect(rect, stops.front().second, radius);
+        return;
+    }
+    // Gradient line: the CSS spec geometry simplified — the axis runs
+    // through the rect center along the angle, endpoints projected to
+    // the rect edges. Good for the common vertical/horizontal/diagonal
+    // cases; corner-aligned exactness is a documented approximation.
+    const float rad = (angle_deg - 0.0f) * 3.14159265f / 180.0f;
+    const float dx = std::sin(rad);
+    const float dy = -std::cos(rad);
+    const float cx = rect.x + rect.width * 0.5f;
+    const float cy = rect.y + rect.height * 0.5f;
+    // half-length of the gradient line: project rect half-extents onto
+    // the axis.
+    const float hl = std::fabs(rect.width * 0.5f * dx) +
+                     std::fabs(rect.height * 0.5f * dy);
+    const D2D1_POINT_2F p0{cx - dx * hl, cy - dy * hl};
+    const D2D1_POINT_2F p1{cx + dx * hl, cy + dy * hl};
+
+    std::vector<D2D1_GRADIENT_STOP> dstops;
+    dstops.reserve(stops.size());
+    for (const auto& s : stops) {
+        D2D1_GRADIENT_STOP gs{};
+        gs.position = std::clamp(s.first, 0.0f, 1.0f);
+        gs.color = ToColor(s.second);
+        dstops.push_back(gs);
+    }
+    Microsoft::WRL::ComPtr<ID2D1GradientStopCollection> collection;
+    if (FAILED(dc_->CreateGradientStopCollection(
+            dstops.data(), static_cast<UINT32>(dstops.size()),
+            D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP,
+            collection.GetAddressOf()))) {
+        FillRect(rect, stops.front().second, radius);
+        return;
+    }
+    Microsoft::WRL::ComPtr<ID2D1LinearGradientBrush> brush;
+    if (FAILED(dc_->CreateLinearGradientBrush(
+            D2D1::LinearGradientBrushProperties(p0, p1),
+            collection.Get(), brush.GetAddressOf()))) {
+        FillRect(rect, stops.front().second, radius);
+        return;
+    }
+    const auto bounds = ToRect(rect);
+    const float safe_radius = std::clamp(
+        radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
+    if (safe_radius == 0.0f) {
+        dc_->FillRectangle(bounds, brush.Get());
+    } else {
+        const auto rounded =
+            D2D1::RoundedRect(bounds, safe_radius, safe_radius);
+        dc_->FillRoundedRectangle(rounded, brush.Get());
+    }
+    ++counters_.draw_calls;
+}
+
 void D2D_CLASS::StrokeRect(
     Layout::Rect rect,
     Theme::Color color,
@@ -831,4 +896,5 @@ void D2D_CLASS::DrawShadow(
                    D2D1_INTERPOLATION_MODE_LINEAR);
     ++counters_.draw_calls;
 }
+#include <cmath>
 

@@ -1070,7 +1070,7 @@ void WidgetTree::RenderSubtree(
                     widget->Invalidate();
                 }
             }
-            if (eff_fill.a > 0.0f) {
+            if (eff_fill.a > 0.0f || !css.gradient_stops.empty()) {
                 Theme::Color paint_fill = eff_fill;
                 // background-color transition: channels chase the target
                 // with the same tick-dt stepping the opacity path uses.
@@ -1125,8 +1125,14 @@ void WidgetTree::RenderSubtree(
                         }
                     }
                 }
-                renderer.FillRect(widget->bounds_, paint_fill,
-                                  css.radius.value_or(0.0f));
+                if (!css.gradient_stops.empty()) {
+                    renderer.FillRectLinearGradient(
+                        widget->bounds_, css.radius.value_or(0.0f),
+                        css.gradient_stops, css.gradient_angle);
+                } else {
+                    renderer.FillRect(widget->bounds_, paint_fill,
+                                      css.radius.value_or(0.0f));
+                }
             }
             // XER signature shimmer: a soft light band sweeping left to
             // right once per period, wall-clock synced across widgets.

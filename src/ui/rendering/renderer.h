@@ -112,6 +112,18 @@ public:
     };
     virtual void SetPerfHud(const PerfHudInfo* info) { (void)info; }
     virtual void FillRect(Layout::Rect rect, Theme::Color color, float radius) = 0;
+    // Linear gradient fill: stops are (offset 0..1, color) sorted by
+    // offset; angle in degrees clockwise from 12 o'clock (CSS to-side/
+    // to-corner resolved by the caller). Default falls back to a solid
+    // fill of the first stop so non-D2D renderers degrade gracefully.
+    virtual void FillRectLinearGradient(
+        Layout::Rect rect, float radius,
+        const std::vector<std::pair<float, Theme::Color>>& stops,
+        float angle_deg) {
+        if (!stops.empty()) {
+            FillRect(rect, stops.front().second, radius);
+        }
+    }
     // CSS box-shadow: blurred copy of the element's rounded rect shape,
     // offset and tinted. Default no-op so non-D2D renderers compile;
     // the compositing layer skips the call entirely when no shadow is

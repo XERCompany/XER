@@ -126,6 +126,9 @@ struct CssVisualOverrides {
     float shimmer_period = 0.0f;
     // -xer-shimmer-color override; default soft white.
     std::optional<Theme::Color> shimmer_color;
+    // linear-gradient() fill: when non-empty, overrides the solid fill.
+    std::vector<std::pair<float, Theme::Color>> gradient_stops;
+    float gradient_angle = 180.0f;  // deg clockwise from 12 o'clock
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).

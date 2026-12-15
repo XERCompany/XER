@@ -57,6 +57,10 @@ public:
     FrameCounters TakeFrameCounters() override;
     void SetPerfHud(const PerfHudInfo* info) override;
     void FillRect(Layout::Rect rect, Theme::Color color, float radius) override;
+    void FillRectLinearGradient(
+        Layout::Rect rect, float radius,
+        const std::vector<std::pair<float, Theme::Color>>& stops,
+        float angle_deg) override;
     void DrawShadow(Layout::Rect rect, float radius, float blur,
                     Theme::Color color, float offset_x,
                     float offset_y) override;

@@ -593,6 +593,107 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("background-color")) {
         if (const auto c = resolve_color(*v)) out.fill = *c;
     }
+    // linear-gradient() in background/background-image: the function
+    // token replaces the solid fill. Grammar: optional angle (deg or
+    // to-side keyword), then color stops with optional % positions.
+    const char* bg_keys[] = {"background", "background-image"};
+    for (const char* key : bg_keys) {
+        const std::string* v = style.Get(key);
+        if (v == nullptr) continue;
+        const auto fn = v->find("linear-gradient(");
+        if (fn == std::string::npos) continue;
+        const auto close = v->rfind(')');
+        if (close <= fn) continue;
+        std::string inner = v->substr(fn + 16, close - fn - 16);
+        // split top-level commas (color functions nest parens)
+        std::vector<std::string> parts;
+        std::string cur;
+        int depth = 0;
+        for (const char ch : inner) {
+            if (ch == '(') ++depth;
+            if (ch == ')') --depth;
+            if (ch == ',' && depth == 0) {
+                parts.push_back(cur);
+                cur.clear();
+            } else {
+                cur.push_back(ch);
+            }
+        }
+        if (!cur.empty()) parts.push_back(cur);
+        if (parts.size() < 2) continue;
+        // first part may be the angle
+        std::size_t first_stop = 0;
+        {
+            const std::string p0 = [&] {
+                std::string s = parts[0];
+                // trim
+                const auto b = s.find_first_not_of(' ');
+                const auto e = s.find_last_not_of(' ');
+                return b == std::string::npos ? s : s.substr(b, e - b + 1);
+            }();
+            if (p0.rfind("to ", 0) == 0) {
+                if (p0.find("bottom") != std::string::npos)
+                    out.gradient_angle = 180.0f;
+                else if (p0.find("top") != std::string::npos)
+                    out.gradient_angle = 0.0f;
+                else if (p0.find("right") != std::string::npos)
+                    out.gradient_angle = 90.0f;
+                else if (p0.find("left") != std::string::npos)
+                    out.gradient_angle = 270.0f;
+                first_stop = 1;
+            } else if (!p0.empty() &&
+                       p0.find("deg") != std::string::npos) {
+                try {
+                    out.gradient_angle = std::stof(p0);
+                    first_stop = 1;
+                } catch (...) {
+                }
+            }
+        }
+        std::vector<std::pair<float, XER::UI::Theme::Color>> stops;
+        const int n_stops = static_cast<int>(parts.size()) -
+                            static_cast<int>(first_stop);
+        for (std::size_t k = first_stop; k < parts.size(); ++k) {
+            // each stop: color token optionally followed by position %
+            std::string s = parts[k];
+            const auto b = s.find_first_not_of(' ');
+            const auto e = s.find_last_not_of(' ');
+            if (b == std::string::npos) continue;
+            s = s.substr(b, e - b + 1);
+            float pos = -1.0f;
+            // trailing percent or fraction position
+            const auto sp = s.rfind(' ');
+            std::string color_tok = s;
+            if (sp != std::string::npos) {
+                const std::string tail = s.substr(sp + 1);
+                if (!tail.empty() && tail.back() == '%') {
+                    try {
+                        pos = std::stof(tail.substr(0, tail.size() - 1)) /
+                              100.0f;
+                        color_tok = s.substr(0, sp);
+                    } catch (...) {
+                    }
+                }
+            }
+            if (const auto c = resolve_color(color_tok)) {
+                if (pos < 0.0f) {
+                    // even distribution for unspecified positions
+                    pos = n_stops > 1
+                        ? static_cast<float>(k - first_stop) /
+                              static_cast<float>(n_stops - 1)
+                        : 0.0f;
+                }
+                stops.push_back({pos, *c});
+            }
+        }
+        if (stops.size() >= 2) {
+            std::sort(stops.begin(), stops.end(),
+                      [](const auto& a, const auto& b) {
+                          return a.first < b.first;
+                      });
+            out.gradient_stops = stops;
+        }
+    }
     if (const std::string* v = style.Get("border-style")) {
         if (*v == "dashed") out.stroke_dash = 1;
         else if (*v == "dotted") out.stroke_dash = 2;
