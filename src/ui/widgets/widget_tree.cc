@@ -891,7 +891,19 @@ std::shared_ptr<Widget> WidgetTree::FindHitTarget(
             return hit;
         }
     }
-    return widget->bounds_.Contains(position) ? widget : nullptr;
+    // pointer-events: none - the widget itself is transparent to input
+    // while its children (which may re-enable events) still hit-test
+    // normally above. The property inherits through the computed style,
+    // so each node's own value decides.
+    if (!widget->bounds_.Contains(position)) {
+        return nullptr;
+    }
+    if (const auto computed = widget->GetComputedStyle()) {
+        if (CSS::ReadCssVisuals(*computed).pointer_events_none) {
+            return nullptr;
+        }
+    }
+    return widget;
 }
 
 bool WidgetTree::MoveFocus(bool backwards) {

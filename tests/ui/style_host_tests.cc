@@ -363,3 +363,49 @@ XER_UI_TEST(WidgetTree_MinMaxSizeClamps) {
     XER::UI::Test::ExpectEqual(40.0f, child->GetBounds().height,
                                "released max-height", __FILE__, __LINE__);
 }
+
+XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {
+    using XER::UI::Widgets::Event;
+    using XER::UI::Widgets::MouseButton;
+    class ClickBox final : public Widget {
+    public:
+        std::string_view GetStyleTag() const override { return "button"; }
+        void Render(XER::UI::Rendering::Renderer&,
+                    const XER::UI::Theme::Tokens&) override {}
+        void Layout(const XER::UI::Layout::Rect&) override {}
+        XER::UI::Layout::Size GetMinSize() const override { return {}; }
+        XER::UI::Layout::Size GetPreferredSize() const override { return {}; }
+        XER::UI::Layout::Size GetMaxSize() const override { return {}; }
+        bool HandleEvent(const XER::UI::Widgets::Event& evt) override {
+            if (evt.type == XER::UI::Widgets::Event::Type::Click ||
+                evt.type == XER::UI::Widgets::Event::Type::MouseDown) {
+                ++hits;
+                return true;
+            }
+            return false;
+        }
+        int hits = 0;
+    };
+    auto root = std::make_shared<CssBox>("div");
+    auto target = std::make_shared<ClickBox>();
+    root->AddChild(target);
+    WidgetTree tree;
+    tree.SetRoot(root);
+    tree.SetStyleSheet("button { pointer-events: none; }");
+    tree.Layout({0, 0, 100, 40}, XER::UI::Theme::Tokens{});
+    target->SetBounds({0, 0, 100, 40});
+    root->SetBounds({0, 0, 100, 40});
+    Event down;
+    down.type = Event::Type::MouseDown;
+    down.mouse_button = MouseButton::Left;
+    down.position = {10, 10};
+    tree.HandleEvent(down);
+    XER::UI::Test::ExpectEqual(0, target->hits,
+                               "pointer-events:none blocks hit", __FILE__, __LINE__);
+    tree.SetStyleSheet("button { pointer-events: auto; }");
+    tree.Layout({0, 0, 100, 40}, XER::UI::Theme::Tokens{});
+    target->SetBounds({0, 0, 100, 40});
+    tree.HandleEvent(down);
+    XER::UI::Test::ExpectEqual(1, target->hits,
+                               "auto restores hit", __FILE__, __LINE__);
+}
