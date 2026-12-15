@@ -43,6 +43,60 @@ Chromium-style style calculation and invalidation engine. Packaged as
   `sel { prop: val; }` blocks; comma lists expand into separate rules
   sharing the declarations.
 
+## Feature coverage (widget consumption)
+
+Selectors: tag, class, id, universal, attribute (`[a]`, `[a=v]`),
+combinators (descendant, child, sibling, adjacent), `:hover`, `:active`,
+`:focus`, `:root`, `:disabled`, `:enabled`, `:checked`, `:first-child`,
+`:last-child`, `:nth-child(an+b)`, `:first-of-type`, `:last-of-type`,
+`:nth-of-type`, `:only-child`, `:empty`, `:not(<compound>)`.
+
+Box model: margin (shorthand + longhands), width/height in lengths and
+percentages (resolved against the containing cell), min/max-width/height,
+padding (button consumption), border-color/width/style (solid, dashed,
+dotted) with radius, outline-color/width/style/offset on focus,
+`aspect-ratio`, `display: none`, `visibility`, `overflow` clipping,
+`z-index` paint+hit order, `pointer-events: none`, `cursor`.
+
+Colors: hex, rgb/rgba (incl. CSS Color 4 space-slash and percent
+channels), hsl/hsla, hwb, color-mix, currentColor, named colors,
+calc() arithmetic in lengths, custom properties var() with fallback,
+!important, opacity.
+
+Backgrounds: solid, linear-gradient and radial-gradient (deg angles,
+to-side keywords, positioned stops), multi-layer box-shadow with
+spread, universal box paint on every widget.
+
+Typography: color, font-family/weight/style, font-size, letter-spacing,
+line-height, text-align, text-decoration (underline, line-through),
+text-transform, text-overflow ellipsis, text-shadow, text-indent,
+white-space nowrap, caret-color, direction rtl, accent-color on form
+controls.
+
+Animations: transitions (opacity, background-color) with duration,
+delay, transition-property scoping and timing functions — linear,
+ease presets, cubic-bezier (Newton solver), steps; @keyframes with
+from/to/percent stops, comma-shared offsets, the animation shorthand
+and longhands, infinite and finite iteration counts, spec-correct
+per-property sampling.
+
+Media queries: min/max-width/height, orientation, aspect-ratio,
+prefers-color-scheme, prefers-reduced-motion (reads the OS setting),
+not/and/or composition, live re-evaluation on resize.
+
+## XER signature extensions (not in Chromium)
+
+- `spring([stiffness] [damping])` timing function — true damped
+  harmonic oscillator physics; underdamped springs overshoot.
+- `@environment set(NAME, value);` + `get(NAME)` — sheet-global
+  variables (unlike element-scoped custom properties).
+- `system(theme)` / `system(accent)` — OS dark/light and the Windows
+  accent color as CSS values.
+- `-xer-glow: <color> <radius> [intensity]` — first-class halo.
+- `-xer-shimmer: <period>s` / `-xer-shimmer-color` — animated light
+  sweep, wall-clock synchronized.
+- `-xer-hue-shift: <deg/s>` — continuous fill hue rotation.
+
 ## Invalidation
 
 - `invalidation_set.*` — self-features (class/tag/id/focus/whole-subtree),
