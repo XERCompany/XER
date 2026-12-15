@@ -1,4 +1,5 @@
 #include "text_input.h"
+#include "style/style_values.h"
 #include "ui/widgets/text_utf8.h"
 
 #include <chrono>
@@ -98,11 +99,23 @@ void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
     renderer.StrokeRect(bounds, border, focused ? 1.5f : 1.0f,
                         tokens.radius_small);
 
-    const Rendering::TextStyle style{
-        enabled ? tokens.foreground : tokens.disabled,
-        tokens.font_body,
+    // CSS bridge: explicit author text properties win over theme —
+    // same consumption contract as Button/Label.
+    Theme::Color input_text = enabled ? tokens.foreground : tokens.disabled;
+    float input_size = tokens.font_body;
+    std::string input_family;
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.text) input_text = *css.text;
+        if (css.font_size) input_size = *css.font_size;
+        if (css.font_family) input_family = *css.font_family;
+    }
+    Rendering::TextStyle style{
+        input_text,
+        input_size,
         400
     };
+    style.family = input_family;
     const std::string display = DisplayText(value_);
     const auto text_bounds = CenteredTextRect(
         renderer, display, style, kHorizontalPadding);
@@ -159,7 +172,8 @@ void TextInput::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
                           highlight, 0.0f);
     }
     if (value_.empty() && !placeholder_.empty()) {
-        const Rendering::TextStyle ph{tokens.muted, tokens.font_body, 400};
+        Rendering::TextStyle ph{tokens.muted, input_size, 400};
+        ph.family = input_family;
         renderer.DrawText(placeholder_, text_bounds, ph);
     } else {
         renderer.DrawText(display,
