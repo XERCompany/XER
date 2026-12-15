@@ -373,6 +373,11 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
     if (css.letter_spacing) text_style->letter_spacing = *css.letter_spacing;
     if (css.ellipsis) text_style->ellipsis = true;
     if (css.line_height) text_style->line_height = *css.line_height;
+    if (!css.text_shadows.empty()) {
+        for (const auto& s : css.text_shadows) {
+            text_style->shadows.push_back({s.color, s.x, s.y, s.blur});
+        }
+    }
 }
 
 std::string ApplyTextTransform(std::string_view text, int transform) {
@@ -565,8 +570,10 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("outline-width")) {
         if (const auto l = ParseLength(*v)) out.outline_width = *l;
     }
-    if (const std::string* v = style.Get("box-shadow")) {
-        if (*v != "none") {
+    auto parse_shadow_layers = [&](const std::string& value,
+                                   std::vector<CssVisualOverrides::ShadowLayer>* dst) {
+        if (value == "none") return;
+        {
             // Split comma-separated shadow layers at paren depth zero
             // (rgba() commas must not cut), then parse each layer the
             // same way: lengths in order x, y, blur?, spread? with
@@ -575,7 +582,7 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
             std::vector<std::string> layers;
             std::string cur_layer;
             int split_depth = 0;
-            for (const char ch : *v) {
+            for (const char ch : value) {
                 if (ch == '(') ++split_depth;
                 if (ch == ')') --split_depth;
                 if (ch == ',' && split_depth == 0) {
@@ -617,10 +624,18 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                     layer.y = lens[1];
                     layer.blur = (lens.size() >= 3 ? lens[2] : 0.0f) +
                                  (lens.size() >= 4 ? lens[3] : 0.0f);
-                    out.shadows.push_back(layer);
+                    dst->push_back(layer);
                 }
             }
         }
+    };
+    if (const std::string* v = style.Get("box-shadow")) {
+        parse_shadow_layers(*v, &out.shadows);
+    }
+    if (const std::string* v = style.Get("text-shadow")) {
+        // Same layer grammar as box-shadow; blur is parsed but the v1
+        // text renderer draws sharp offset copies (no blur pass).
+        parse_shadow_layers(*v, &out.text_shadows);
     }
     if (const std::string* v = style.Get("font-style")) {
         out.italic = (*v == "italic" || *v == "oblique");

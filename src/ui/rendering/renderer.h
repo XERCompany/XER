@@ -1,6 +1,7 @@
 #ifndef XER_UI_RENDERING_RENDERER_H
 #define XER_UI_RENDERING_RENDERER_H
 
+#include <vector>
 #include <string>
 #include <cstdint>
 #include <string_view>
@@ -38,6 +39,15 @@ struct TextStyle {
     bool ellipsis = false;
     // line-height in px (0 = font metrics default). CSS line-height.
     float line_height = 0.0f;
+    // text-shadow layers: offset copies drawn beneath the glyphs.
+    // Blur is parsed but not yet rendered (sharp shadows).
+    struct TextShadow {
+        Theme::Color color{};
+        float x = 0.0f;
+        float y = 0.0f;
+        float blur = 0.0f;
+    };
+    std::vector<TextShadow> shadows;
     bool underline = false;
     bool strikethrough = false;
     // CSS font-style: italic/oblique both map onto the DirectWrite

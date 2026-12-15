@@ -268,6 +268,19 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     }
 
     auto* brush = Brush();
+    // text-shadow: paint the offset copies beneath the glyphs, back
+    // layer first. The layout is shared - shadows differ only in
+    // origin and ink color, so no extra layout cost. Blur is not yet
+    // rendered (v1 sharp shadows).
+    for (auto it = style.shadows.rbegin(); it != style.shadows.rend(); ++it) {
+        brush->SetColor(ToColor(it->color));
+        dc_->DrawTextLayout(
+            D2D1::Point2F(rect.x + it->x, rect.y + it->y),
+            layout.Get(),
+            brush,
+            D2D1_DRAW_TEXT_OPTIONS_NONE
+        );
+    }
     brush->SetColor(ToColor(style.color));
     // DRAW_TEXT_OPTIONS_CLIP is intentionally absent: with an active
     // axis-aligned clip stack it sends D2D down a glyph-clip path that

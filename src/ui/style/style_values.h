@@ -114,6 +114,8 @@ struct CssVisualOverrides {
         float blur = 0.0f;
     };
     std::vector<ShadowLayer> shadows;
+    // text-shadow layers (same grammar as box-shadow).
+    std::vector<ShadowLayer> text_shadows;
     // accent-color: the CSS form-control tint (checkbox/radio/range/
     // progress). Distinct from the :root token cascade - this one is
     // per-widget like the spec says.
