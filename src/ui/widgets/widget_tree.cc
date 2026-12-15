@@ -74,6 +74,33 @@ inline float CubicBezierEase(float x1, float y1, float x2, float y2,
     return sample_y(t);
 }
 
+// One funnel for the transition easing decision: linear fast path,
+// steps() quantization, cubic-bezier custom curves, and the smoothstep
+// fallback for the 'ease' preset.
+template <typename CssT>
+inline float EvalTransitionEase(const CssT& css, float p) {
+    if (css.transition_ease == 0) return p;
+    if (css.transition_ease == 3) {
+        // steps(): quantize progress into n jumps. jump-end holds each
+        // value until the step completes; jump-start leaps immediately;
+        // jump-none/both drop end/start values per spec.
+        const float n = static_cast<float>(css.steps_count);
+        float q = 0.0f;
+        switch (css.steps_jump) {
+            case 1:  q = std::floor(p * n) / n + 1.0f / n; break;
+            case 2:  q = std::floor(p * n) / (n - 1.0f); break;
+            case 3:  q = std::floor(p * n) / (n - 1.0f); break;
+            default: q = std::floor(p * n) / n; break;
+        }
+        return std::clamp(q, 0.0f, 1.0f);
+    }
+    if (css.transition_ease == 2) {
+        return CubicBezierEase(css.bezier[0], css.bezier[1],
+                               css.bezier[2], css.bezier[3], p);
+    }
+    return p * p * (3.0f - 2.0f * p);
+}
+
 // Accessibility: prefers-reduced-motion derives from the OS setting
 // (Windows: SPI_GETCLIENTAREAANIMATION) with an env-var override for
 // testing and remote sessions.
@@ -770,12 +797,7 @@ void WidgetTree::RenderSubtree(
                         0.0f, 1.0f);
                     // linear or smoothstep - the standard cheap
                     // ease-in-out approximation.
-                    const float eased = css.transition_ease == 0
-                        ? p
-                        : css.transition_ease == 2
-                            ? CubicBezierEase(css.bezier[0], css.bezier[1],
-                                              css.bezier[2], css.bezier[3], p)
-                            : p * p * (3.0f - 2.0f * p);
+                    const float eased = EvalTransitionEase(css, p);
                     anim.current = anim.start +
                                    (anim.target - anim.start) * eased;
                     opacity = anim.current;
@@ -898,12 +920,7 @@ void WidgetTree::RenderSubtree(
                             const float p = std::clamp(
                                 (anim.elapsed - css.transition_delay) / dur,
                                 0.0f, 1.0f);
-                            const float eased = css.transition_ease == 0
-                                ? p
-                                : css.transition_ease == 2
-                                    ? CubicBezierEase(css.bezier[0], css.bezier[1],
-                                                      css.bezier[2], css.bezier[3], p)
-                                    : p * p * (3.0f - 2.0f * p);
+                            const float eased = EvalTransitionEase(css, p);
                             auto mix = [&](float a, float b) {
                                 return a + (b - a) * eased;
                             };

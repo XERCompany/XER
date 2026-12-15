@@ -1,4 +1,5 @@
 #include <cmath>
+#include <sstream>
 #include "style/style_values.h"
 
 #include <algorithm>
@@ -711,6 +712,25 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         } else if (*v == "ease-in-out") {
             out.bezier[0] = 0.42f; out.bezier[1] = 0.0f;
             out.bezier[2] = 0.58f; out.bezier[3] = 1.0f;
+        } else if (v->rfind("steps(", 0) == 0) {
+            const auto open = v->find('(');
+            const auto close = v->rfind(')');
+            if (close > open) {
+                std::string inner = v->substr(open + 1, close - open - 1);
+                std::replace(inner.begin(), inner.end(), ',', ' ');
+                std::istringstream in(inner);
+                int n = 0;
+                std::string jump;
+                in >> n >> jump;
+                if (n >= 1) {
+                    out.steps_count = n;
+                    if (jump == "jump-start") out.steps_jump = 1;
+                    else if (jump == "jump-none") out.steps_jump = 2;
+                    else if (jump == "jump-both") out.steps_jump = 3;
+                    else out.steps_jump = 0;  // jump-end/default
+                    out.transition_ease = 3;
+                }
+            }
         } else if (v->rfind("cubic-bezier(", 0) == 0) {
             const auto open = v->find('(');
             const auto close = v->rfind(')');

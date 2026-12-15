@@ -111,6 +111,10 @@ struct CssVisualOverrides {
     // transition-timing-function as cubic-bezier control points
     // (x1,y1,x2,y2); the ease presets resolve to their spec curves.
     float bezier[4] = {0.25f, 0.1f, 0.25f, 1.0f};
+    // steps() timing: count + jump term (0=end/default 1=start
+    // 2=none 3=both); active when transition_ease == 3.
+    int steps_count = 1;
+    int steps_jump = 0;
     // transition-delay in seconds (0 = start immediately).
     float transition_delay = 0.0f;
     // box-shadow layers in paint order (first specified = topmost).
