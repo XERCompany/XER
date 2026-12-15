@@ -226,9 +226,10 @@ bool ParseStyleTransform(const Widget& w, RenderTransform* out) {
             }
         }
     };
-    std::vector<float> t, s;
+    std::vector<float> t, s, r;
     args("translate", &t);
     args("scale", &s);
+    args("rotate", &r);
     if (t.size() >= 2) {
         out->tx = t[0];
         out->ty = t[1];
@@ -237,6 +238,21 @@ bool ParseStyleTransform(const Widget& w, RenderTransform* out) {
     if (!s.empty()) {
         out->a = s[0];
         out->d = s.size() > 1 ? s[1] : s[0];
+        any = true;
+    }
+    if (!r.empty()) {
+        // rotate(deg): CSS angles are degrees; compose as a pure
+        // rotation — combined with scale the affine stays exact since
+        // ComposeTransform multiplies full matrices downstream.
+        constexpr float kPi = 3.14159265358979323846f;
+        const float rad = r[0] * kPi / 180.0f;
+        const float cs = std::cos(rad);
+        const float sn = std::sin(rad);
+        const float a = out->a, b = out->b, c = out->c, d = out->d;
+        out->a = a * cs - b * sn;
+        out->b = a * sn + b * cs;
+        out->c = c * cs - d * sn;
+        out->d = c * sn + d * cs;
         any = true;
     }
     return any;
