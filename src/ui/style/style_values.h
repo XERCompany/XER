@@ -54,6 +54,10 @@ struct CssVisualOverrides {
     std::optional<int> text_align;
     std::optional<std::string> font_family;  // font-family (first face)
     std::optional<int> font_weight;          // font-weight 100..900
+    // text-transform: 0=none, 1=uppercase, 2=lowercase, 3=capitalize.
+    // full-width/full-size-kana have no meaning in the widget set's
+    // single-line Latin-focused text and collapse onto none.
+    std::optional<int> text_transform;
     // accent-color: the CSS form-control tint (checkbox/radio/range/
     // progress). Distinct from the :root token cascade - this one is
     // per-widget like the spec says.
@@ -61,12 +65,17 @@ struct CssVisualOverrides {
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent;
+               font_weight || accent || text_transform;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable
 // values stay nullopt so theme colors survive.
 CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style);
+
+// Applies a parsed text-transform value (see CssVisualOverrides) to a
+// string; ASCII-fast, multi-byte UTF-8 passes through unchanged since
+// toupper/tolower only touch single-byte range characters.
+std::string ApplyTextTransform(std::string_view text, int transform);
 
 }  // namespace XER::UI::CSS
 

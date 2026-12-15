@@ -355,6 +355,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     float css_stroke_width = 1.0f;
     float css_font_size = tokens.font_body;
     int css_font_weight = 500;
+    int css_text_transform = 0;
     std::string css_font_family;
     if (const auto computed = GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
@@ -372,6 +373,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
         if (css.radius) radius = *css.radius;
         if (css.stroke_width) css_stroke_width = *css.stroke_width;
         if (css.font_size) css_font_size = *css.font_size;
+        if (css.text_transform) css_text_transform = *css.text_transform;
     }
 
     if (has_fill) {
@@ -410,19 +412,23 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
 
     Rendering::TextStyle style{text_color, css_font_size, css_font_weight};
     style.family = css_font_family;
+    // text-transform applies before measuring so the centered block
+    // widths reflect the glyphs actually drawn.
+    const std::string display_text =
+        CSS::ApplyTextTransform(text_, css_text_transform);
     const bool has_chevron = HasMenu();
     if (loading_) {
         // Loading shifts the label right so it clears the spinner; the preferred
         // size is unchanged, so the button never resizes.
         const float text_pad = tokens.spacing_medium + 16.0f;
-        Layout::Rect text_rect = CenteredTextRect(renderer, text_, style, text_pad);
+        Layout::Rect text_rect = CenteredTextRect(renderer, display_text, style, text_pad);
         text_rect.x += 8.0f;
         text_rect.width = std::max(0.0f, text_rect.width - 16.0f);
-        renderer.DrawText(text_, text_rect, style);
+        renderer.DrawText(display_text, text_rect, style);
     } else {
-        const auto sample = text_.empty() ? std::string_view("Ag") : std::string_view(text_);
+        const auto sample = display_text.empty() ? std::string_view("Ag") : std::string_view(display_text);
         const auto measured = renderer.MeasureText(sample, style);
-        const float text_w = text_.empty() ? 0.0f : measured.width;
+        const float text_w = display_text.empty() ? 0.0f : measured.width;
         const float text_h = measured.height;
         const float min_pad = size_ == ButtonSize::Small ? 6.0f : 8.0f;
         // Icon sits left of the label; icon-only buttons center it.

@@ -68,6 +68,7 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     float font_size = tokens.font_body;
     int text_align = 0;  // 0 left, 1 center, 2 right
     int font_weight = 400;
+    int text_transform = 0;
     std::string font_family;
     // CSS bridge: explicit color/font-size win over theme+muted state.
     if (const auto computed = GetComputedStyle()) {
@@ -77,7 +78,12 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
         if (css.text_align) text_align = *css.text_align;
         if (css.font_family) font_family = *css.font_family;
         if (css.font_weight) font_weight = *css.font_weight;
+        if (css.text_transform) text_transform = *css.text_transform;
     }
+    // text-transform applies before measuring so layout sees the true
+    // ink extents of the glyphs actually drawn.
+    const std::string display_text =
+        CSS::ApplyTextTransform(text_, text_transform);
     Rendering::TextStyle style{
         text_color,
         font_size,
@@ -88,7 +94,7 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     // real metrics even when no text-measure target is installed. A
     // changed measurement means the preferred size just moved — flag a
     // relayout so the box model sees the honest extents on the next pass.
-    const Layout::Size measured = renderer.MeasureText(text_, style);
+    const Layout::Size measured = renderer.MeasureText(display_text, style);
     if (!measured_valid_ || measured.width != measured_.width ||
         measured.height != measured_.height) {
         measured_ = measured;
@@ -96,12 +102,12 @@ void Label::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
         RequestLayout();
     }
     const Layout::Rect rect =
-        CenteredTextRect(renderer, text_, style, 0.0f);
+        CenteredTextRect(renderer, display_text, style, 0.0f);
     // DrawText wraps word-broken text — a label squeezed under its
     // measured width would break mid-word onto a second (clipped)
     // line. Labels are single-line by contract: ellipsize instead.
     const std::string drawn =
-        EllipsizeText(renderer, text_, style, rect.width);
+        EllipsizeText(renderer, display_text, style, rect.width);
     Layout::Rect aligned = rect;
     if (text_align != 0 && !drawn.empty()) {
         // Horizontal alignment inside the widget box: shift the draw

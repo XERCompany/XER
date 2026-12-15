@@ -191,7 +191,31 @@ void ApplyComputedToTokens(const Content::CSS::ComputedStyle& style,
     len("font-title", &tokens->font_title);
 }
 
-CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
+std::string ApplyTextTransform(std::string_view text, int transform) {
+    if (transform <= 0 || text.empty()) return std::string(text);
+    std::string out(text);
+    if (transform == 1) {
+        for (char& c : out) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+    } else if (transform == 2) {
+        for (char& c : out) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    } else {
+        // capitalize: first letter of each whitespace-delimited word.
+        bool word_start = true;
+        for (char& c : out) {
+            const unsigned char u = static_cast<unsigned char>(c);
+            if (std::isspace(u)) {
+                word_start = true;
+            } else if (word_start) {
+                c = static_cast<char>(std::toupper(u));
+                word_start = false;
+            }
+        }
+    }
+    return out;
+}
+
+CssVisualOverrides
+ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     CssVisualOverrides out;
     if (const std::string* v = style.Get("background-color")) {
         if (const auto c = ParseColor(*v)) out.fill = *c;
@@ -218,6 +242,12 @@ CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         if (*v == "center") out.text_align = 1;
         else if (*v == "right" || *v == "end") out.text_align = 2;
         else out.text_align = 0;  // left/start/justify — default flow
+    }
+    if (const std::string* v = style.Get("text-transform")) {
+        if (*v == "uppercase") out.text_transform = 1;
+        else if (*v == "lowercase") out.text_transform = 2;
+        else if (*v == "capitalize") out.text_transform = 3;
+        else out.text_transform = 0;
     }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
@@ -259,3 +289,4 @@ CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
 }
 
 }  // namespace XER::UI::CSS
+
