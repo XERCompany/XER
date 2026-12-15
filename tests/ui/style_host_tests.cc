@@ -308,6 +308,14 @@ public:
         (void)blur;
     }
     std::vector<float> layer_opacities;
+    void SetTransform(float a, float, float, float d, float tx,
+                      float ty) override {
+        sets.push_back({a, d, tx, ty});
+    }
+    struct Affine {
+        float a = 1.0f, d = 1.0f, tx = 0.0f, ty = 0.0f;
+    };
+    std::vector<Affine> sets;
 };
 
 }  // namespace
@@ -356,6 +364,54 @@ XER_UI_TEST(WidgetTree_OpacityTransitionInterpolates) {
     if (!r.layer_opacities.empty()) {
         XER::UI::Test::Expect(r.layer_opacities.back() < 0.02f,
                               "converged to target", __FILE__, __LINE__);
+    }
+}
+
+XER_UI_TEST(WidgetTree_TransformTransitionInterpolates) {
+    using XER::UI::Theme::Tokens;
+    auto root = std::make_shared<CssBox>("div");
+    auto child = std::make_shared<CssBox>("button");
+    root->AddChild(child);
+    child->SetBounds({0, 0, 100, 40});
+    root->SetBounds({0, 0, 100, 40});
+    WidgetTree tree;
+    tree.SetRoot(root);
+    tree.SetStyleSheet(
+        "button { transform: translate(0px,0px); transition: transform 1s linear; }");
+    tree.Layout({0, 0, 100, 40}, Tokens{});
+    LayerRecordingRenderer r;
+
+    // First paint: initial transform, no animation yet.
+    tree.Render(r, Tokens{});
+    XER::UI::Test::Expect(!r.sets.empty(), "initial transform painted",
+                          __FILE__, __LINE__);
+    if (!r.sets.empty()) {
+        XER::UI::Test::ExpectEqual(0.0f, r.sets.back().tx,
+                                   "initial tx zero", __FILE__, __LINE__);
+    }
+
+    // Retarget: translate to (100,0) - after half the duration the
+    // painted translation must sit strictly between the endpoints.
+    tree.SetStyleSheet(
+        "button { transform: translate(100px,0px); transition: transform 1s linear; }");
+    tree.Render(r, Tokens{});   // retarget frame
+    tree.Tick(0.5);
+    r.sets.clear();
+    tree.Render(r, Tokens{});
+    if (!r.sets.empty()) {
+        const float mid = r.sets.back().tx;
+        XER::UI::Test::Expect(mid > 5.0f && mid < 95.0f,
+                              "mid-transition tx interpolated",
+                              __FILE__, __LINE__);
+    }
+
+    // Past the duration the affine lands exactly on the target.
+    tree.Tick(1.0);
+    r.sets.clear();
+    tree.Render(r, Tokens{});
+    if (!r.sets.empty()) {
+        XER::UI::Test::Expect(r.sets.back().tx > 99.0f,
+                              "converged to target tx", __FILE__, __LINE__);
     }
 }
 

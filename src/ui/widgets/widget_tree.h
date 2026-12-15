@@ -268,6 +268,18 @@ private:
     mutable std::unordered_map<const Widget*, FillTransition>
         transition_fill_;
 
+    // CSS transform transitions: the affine components (a/d scale,
+    // tx/ty translation) interpolate numerically — enough for the
+    // translate/scale fragment grammar ParseStyleTransform supports.
+    struct TransformTransition {
+        RenderTransform start{};
+        RenderTransform target{};
+        float elapsed = 0.0f;
+        RenderTransform current{};
+    };
+    mutable std::unordered_map<const Widget*, TransformTransition>
+        transition_transform_;
+
     // @keyframes animation clocks per widget (elapsed seconds since
     // binding first painted). Entries erase when a finite animation
     // completes; infinite ones persist while the binding remains.

@@ -954,7 +954,68 @@ void WidgetTree::RenderSubtree(
     }();
     const bool layered = opacity < 1.0f || blur > 0.0f;
     RenderTransform local{};
-    const bool transformed = ParseStyleTransform(*widget, &local);
+    bool transformed = ParseStyleTransform(*widget, &local);
+
+    // CSS transform transition: the painted affine chases the computed
+    // target. Same retarget/delay semantics as the opacity channel —
+    // first paint initializes without animating (spec).
+    if (const auto computed = widget->GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.transition_transform && css.transition_duration &&
+            *css.transition_duration > 0.0f && transformed) {
+            auto it = transition_transform_.find(widget.get());
+            if (it == transition_transform_.end()) {
+                transition_transform_[widget.get()] = {local, local, 0.0f, local};
+            } else {
+                auto& anim = it->second;
+                const bool same_target =
+                    anim.target.tx == local.tx && anim.target.ty == local.ty &&
+                    anim.target.a == local.a && anim.target.d == local.d;
+                if (!same_target) {
+                    anim.start = anim.current;
+                    anim.target = local;
+                    anim.elapsed = 0.0f;
+                }
+                const float total = *css.transition_duration +
+                                    css.transition_delay;
+                const bool converged =
+                    anim.current.tx == anim.target.tx &&
+                    anim.current.ty == anim.target.ty &&
+                    anim.current.a == anim.target.a &&
+                    anim.current.d == anim.target.d;
+                if (anim.elapsed < total && !converged &&
+                    last_tick_dt_ > 0.0) {
+                    anim.elapsed += static_cast<float>(last_tick_dt_);
+                    const float p = std::clamp(
+                        (anim.elapsed - css.transition_delay) /
+                            *css.transition_duration,
+                        0.0f, 1.0f);
+                    const float eased = EvalTransitionEase(css, p);
+                    anim.current.tx = anim.start.tx +
+                        (anim.target.tx - anim.start.tx) * eased;
+                    anim.current.ty = anim.start.ty +
+                        (anim.target.ty - anim.start.ty) * eased;
+                    anim.current.a = anim.start.a +
+                        (anim.target.a - anim.start.a) * eased;
+                    anim.current.d = anim.start.d +
+                        (anim.target.d - anim.start.d) * eased;
+                    local = anim.current;
+                    if (p < 1.0f) {
+                        if (const auto parent = widget->GetParent()) {
+                            parent->Invalidate();
+                        } else {
+                            widget->Invalidate();
+                        }
+                    } else {
+                        local = anim.target;
+                        transition_transform_.erase(it);
+                    }
+                } else {
+                    local = anim.current;
+                }
+            }
+        }
+    }
 
     // Every renderer state pushed below is unwound by this scope on
     // ALL exit paths — an exception must not leave the remote worker's

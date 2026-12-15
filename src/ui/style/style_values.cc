@@ -835,11 +835,15 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         out.transition_fill =
             v->find("background") != std::string::npos ||
             v->find("all") != std::string::npos;
+        out.transition_transform =
+            v->find("transform") != std::string::npos ||
+            v->find("all") != std::string::npos;
     } else if (out.transition_duration) {
         // Spec default is "all": a duration without an explicit
-        // property list still animates opacity and background-color.
+        // property list still animates the supported channels.
         out.transition_opacity = true;
         out.transition_fill = true;
+        out.transition_transform = true;
     }
     if (const std::string* v = style.Get("transition-timing-function")) {
         // Named presets carry their spec control-point curves; the
@@ -1018,6 +1022,8 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                 if (tok == "background-color" || tok == "background" ||
                     tok == "all")
                     out.transition_fill = true;
+                if (tok == "transform" || tok == "all")
+                    out.transition_transform = true;
                 else if (tok == "linear") out.transition_ease = 0;
                 else if (tok == "ease-in" || tok == "ease-out" ||
                          tok == "ease-in-out") {
