@@ -95,6 +95,40 @@ function(ep_cmake name)
     )
 endfunction()
 
+# ep_meson(<name> GIT <url> TAG <ref> [OPTIONS <meson opts...>])
+# meson-based dependency (fontconfig et al) driven through EpMeson.cmake with
+# the clang-cl native file; the whole meson pipeline runs in the configure
+# step, build/install steps are no-ops.
+function(ep_meson name)
+    cmake_parse_arguments(E "" "TAG" "GIT;OPTIONS" ${ARGN})
+    set(_opts_file "${CMAKE_BINARY_DIR}/ep/${name}-mesonopts.cmake")
+    string(REPLACE ";" "
+" _opt_lines "${E_OPTIONS}")
+    file(WRITE "${_opts_file}" "${_opt_lines}")
+    ExternalProject_Add(${name}
+        GIT_REPOSITORY "${E_GIT}"
+        GIT_TAG "${E_TAG}"
+        GIT_SHALLOW TRUE
+        GIT_PROGRESS TRUE
+        PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
+        INSTALL_DIR "${XER_PREFIX}"
+        CONFIGURE_COMMAND "${CMAKE_COMMAND}"
+            "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
+            "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
+            "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+            "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+            "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
+            "-DINSTALL_PREFIX=${XER_PREFIX}"
+            "-DSOURCE_DIR=<SOURCE_DIR>"
+            "-DBINARY_DIR=<BINARY_DIR>"
+            "-DMESON_OPTIONS_FILE=${_opts_file}"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpMeson.cmake"
+        BUILD_COMMAND "${CMAKE_COMMAND}" -E echo "${name} built in configure step"
+        INSTALL_COMMAND "${CMAKE_COMMAND}" -E echo "${name} installed in configure step"
+        LOG_CONFIGURE TRUE
+    )
+endfunction()
+
 # ep_automake(<name> GIT <url> TAG <ref> CONF <flags...>)
 # configure/make dependency driven through the busybox posix shim —
 # no MSYS2 anywhere. CC is clang-cl (msvc output) or clang (gnu output)
@@ -537,12 +571,19 @@ ep_cmake(jxrlib
 )
 
 # gperf — perfect-hash generator tool for fontconfig/skia-adjacent codegen
-ep_cmake(gperf
-    GIT https://git.savannah.gnu.org/git/gperf.git
-    TAG master
-    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
-            "${CMAKE_SOURCE_DIR}/../../cmake/deps/gperf/CMakeLists.txt"
-            "<SOURCE_DIR>/"
+# gperf: savannah git misses the gnulib submodule — the release tarball is
+# self-contained. Fetch, overlay the hand-written cmake, build+install.
+add_custom_target(gperf ALL
+    COMMAND "${CMAKE_COMMAND}"
+        -DURL=https://ftp.gnu.org/pub/gnu/gperf/gperf-3.1.tar.gz
+        -DOVERLAY="${CMAKE_SOURCE_DIR}/../../cmake/deps/gperf/CMakeLists.txt"
+        -DPREFIX="${XER_PREFIX}"
+        -DWORK="${CMAKE_BINARY_DIR}/gperfwork"
+        -DTOOLCHAIN_FILE="${XER_TOOLCHAIN_FILE}"
+        -DNINJA_EXE="${_ninja_exe}"
+        -DLLVM_BIN="${XER_TOOLCHAINS}/llvm-project/bin"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/FetchGperf.cmake"
+    COMMENT "Building gperf from release tarball"
 )
 
 # --- wave 6: remaining imaging/document libraries -------------------------
@@ -565,6 +606,14 @@ ep_cmake(libraw
             "<SOURCE_DIR>/"
 )
 ExternalProject_Add_StepDependencies(libraw configure zlib libjpeg-turbo libwebp zstd xz)
+
+# fontconfig — font discovery for skia (meson-only upstream)
+ep_meson(fontconfig
+    GIT https://gitlab.freedesktop.org/fontconfig/fontconfig.git
+    TAG 2.15.0
+    OPTIONS -Dtests=disabled -Ddoc=disabled -Dtools=disabled
+)
+ExternalProject_Add_StepDependencies(fontconfig configure freetype expat gperf)
 
 # ---------------------------------------------------------------------------
 # gn/automake libraries — wired through the toolchain helper modules.
