@@ -94,6 +94,9 @@ struct CssVisualOverrides {
     // the computed target across frames.
     std::optional<float> transition_duration;
     bool transition_opacity = false;
+    // transition-property names background-color (or "all"): the fill
+    // chase-interpolates per channel with the same timing as opacity.
+    bool transition_fill = false;
     int transition_ease = 1;
     // box-shadow layers in paint order (first specified = topmost).
     // Empty when no shadow applies; spread stays folded into blur and

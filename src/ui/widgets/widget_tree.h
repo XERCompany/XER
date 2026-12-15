@@ -251,7 +251,22 @@ private:
     // CSS opacity transitions: the painted opacity per widget chases
     // its computed target across frames; mutable because Render() is
     // const while interpolation is internal frame state.
-    mutable std::unordered_map<const Widget*, float> transition_opacity_;
+    struct OpacityTransition {
+        float start = 1.0f;
+        float target = 1.0f;
+        float elapsed = 0.0f;
+        float current = 1.0f;
+    };
+    struct FillTransition {
+        Theme::Color start{};
+        Theme::Color target{};
+        float elapsed = 0.0f;
+        Theme::Color current{};
+    };
+    mutable std::unordered_map<const Widget*, OpacityTransition>
+        transition_opacity_;
+    mutable std::unordered_map<const Widget*, FillTransition>
+        transition_fill_;
     double last_tick_dt_ = 0.0;
     // mutable: Render() is const but style resolution is internal
     // bookkeeping — it writes ComputedStyle onto widgets.

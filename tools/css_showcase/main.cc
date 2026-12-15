@@ -160,7 +160,7 @@ int main() {
             height: 40px;
             border-radius: 8px;
         }
-        button:hover { opacity: 0.85; }
+        button:hover { opacity: 0.3; }
         button:active { opacity: 0.7; }
         .primary {
             background-color: var(--brand);

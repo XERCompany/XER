@@ -630,32 +630,47 @@ void WidgetTree::RenderSubtree(
             const float target = opacity;
             auto it = transition_opacity_.find(widget.get());
             if (it == transition_opacity_.end()) {
-                transition_opacity_[widget.get()] = target;
-            } else if (it->second != target && last_tick_dt_ > 0.0) {
-                const float dur = *css.transition_duration;
-                const float step =
-                    static_cast<float>(last_tick_dt_) / dur;
-                float cur = it->second;
-                const float diff = target - cur;
-                // Linear progression toward the target; the ease
-                // variant scales the step down near the ends,
-                // approximating ease-in-out cheaply.
-                float rate = step;
-                if (css.transition_ease == 1) {
-                    const float prog =
-                        std::clamp(1.0f - std::fabs(diff), 0.2f, 1.0f);
-                    rate = step * prog;
+                // First paint: no prior value, no animation (spec).
+                transition_opacity_[widget.get()] = {target, target, 0.0f, target};
+            } else {
+                auto& anim = it->second;
+                if (anim.target != target) {
+                    // Retarget: the current displayed value becomes the
+                    // new start, the clock restarts - the spec's
+                    // reversing behavior in miniature.
+                    anim.start = anim.current;
+                    anim.target = target;
+                    anim.elapsed = 0.0f;
                 }
-                if (std::fabs(diff) <= rate) {
-                    cur = target;
-                } else {
-                    cur += diff > 0.0f ? rate : -rate;
-                }
-                it->second = cur;
-                opacity = cur;
-                if (cur != target) {
-                    // Keep repainting while the transition runs.
-                    widget->Invalidate();
+                if (anim.elapsed < *css.transition_duration &&
+                    anim.current != target && last_tick_dt_ > 0.0) {
+                    anim.elapsed += static_cast<float>(last_tick_dt_);
+                    const float dur = *css.transition_duration;
+                    const float p = std::clamp(anim.elapsed / dur, 0.0f, 1.0f);
+                    // linear or smoothstep - the standard cheap
+                    // ease-in-out approximation.
+                    const float eased = css.transition_ease == 0
+                        ? p
+                        : p * p * (3.0f - 2.0f * p);
+                    anim.current = anim.start +
+                                   (anim.target - anim.start) * eased;
+                    opacity = anim.current;
+                    if (p < 1.0f) {
+                        // Keep repainting while the transition runs -
+                        // through the PARENT: a translucent widget may
+                        // not repaint over its own previous frame, or
+                        // the opacity composites multiplicatively into
+                        // the backdrop. The parent damage redraws what
+                        // is underneath.
+                        if (const auto parent = widget->GetParent()) {
+                            parent->Invalidate();
+                        } else {
+                            widget->Invalidate();
+                        }
+                    } else {
+                        anim.current = target;
+                        opacity = target;
+                    }
                 }
             }
         }
@@ -718,7 +733,57 @@ void WidgetTree::RenderSubtree(
                 }
             }
             if (css.fill && css.fill->a > 0.0f) {
-                renderer.FillRect(widget->bounds_, *css.fill,
+                Theme::Color paint_fill = *css.fill;
+                // background-color transition: channels chase the target
+                // with the same tick-dt stepping the opacity path uses.
+                if (css.transition_fill && css.transition_duration &&
+                    *css.transition_duration > 0.0f && last_tick_dt_ > 0.0) {
+                    auto it = transition_fill_.find(widget.get());
+                    if (it == transition_fill_.end()) {
+                        transition_fill_[widget.get()] = {paint_fill,
+                                                          paint_fill, 0.0f,
+                                                          paint_fill};
+                    } else {
+                        auto& anim = it->second;
+                        if (anim.target.r != paint_fill.r ||
+                            anim.target.g != paint_fill.g ||
+                            anim.target.b != paint_fill.b ||
+                            anim.target.a != paint_fill.a) {
+                            anim.start = anim.current;
+                            anim.target = paint_fill;
+                            anim.elapsed = 0.0f;
+                        }
+                        if (anim.elapsed < *css.transition_duration) {
+                            anim.elapsed += static_cast<float>(last_tick_dt_);
+                            const float dur = *css.transition_duration;
+                            const float p =
+                                std::clamp(anim.elapsed / dur, 0.0f, 1.0f);
+                            const float eased = css.transition_ease == 0
+                                ? p
+                                : p * p * (3.0f - 2.0f * p);
+                            auto mix = [&](float a, float b) {
+                                return a + (b - a) * eased;
+                            };
+                            anim.current = {
+                                mix(anim.start.r, anim.target.r),
+                                mix(anim.start.g, anim.target.g),
+                                mix(anim.start.b, anim.target.b),
+                                mix(anim.start.a, anim.target.a)};
+                            paint_fill = anim.current;
+                            if (p < 1.0f) {
+                                if (const auto parent = widget->GetParent()) {
+                                    parent->Invalidate();
+                                } else {
+                                    widget->Invalidate();
+                                }
+                            } else {
+                                anim.current = anim.target;
+                                paint_fill = anim.target;
+                            }
+                        }
+                    }
+                }
+                renderer.FillRect(widget->bounds_, paint_fill,
                                   css.radius.value_or(0.0f));
             }
             if (css.stroke && css.stroke->a > 0.0f) {

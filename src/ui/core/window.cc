@@ -1043,7 +1043,12 @@ private:
             KillTimer(hwnd_, kFrameTimerId);
             frame_timer_active_ = false;
         }
-        if (frame_callback_) {
+        // The timer runs even without a frame callback: widget motion,
+        // CSS transitions and hover tooltips advance in the tree tick
+        // and invalidate through the dirty flush, none of which needs
+        // an app-level callback. Idle cost is one Tick plus a dirty
+        // check per interval - nothing repaints when nothing is dirty.
+        if (true) {
             // WM_TIMER defaults to the 15.6 ms system tick: a 33 ms
             // request lands at 31/47 ms steps and every per-tick
             // invalidation (playhead, meters, monitor frame) arrives

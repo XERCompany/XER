@@ -261,3 +261,78 @@ XER_UI_TEST(RenderHost_CheckoutReleaseReturnsToPool) {
 }
 
 }  // namespace
+
+namespace {
+
+class LayerRecordingRenderer final : public XER::UI::Rendering::Renderer {
+public:
+    void BeginFrame(XER::UI::Layout::Rect) override {}
+    void EndFrame() override {}
+    void FillRect(XER::UI::Layout::Rect, XER::UI::Theme::Color, float) override {}
+    void StrokeRect(XER::UI::Layout::Rect, XER::UI::Theme::Color, float, float) override {}
+    void DrawLine(XER::UI::Layout::Point, XER::UI::Layout::Point,
+                  XER::UI::Theme::Color, float) override {}
+    void DrawText(std::string_view, XER::UI::Layout::Rect,
+                  XER::UI::Rendering::TextStyle) override {}
+    XER::UI::Layout::Size MeasureText(
+        std::string_view text,
+        XER::UI::Rendering::TextStyle style) const override {
+        if (text.empty()) return {};
+        return {static_cast<float>(text.size()) * 7.0f, style.size + 4.0f};
+    }
+    void PushLayer(float opacity, std::uint32_t blend, float blur) override {
+        layer_opacities.push_back(opacity);
+        (void)blend;
+        (void)blur;
+    }
+    std::vector<float> layer_opacities;
+};
+
+}  // namespace
+
+XER_UI_TEST(WidgetTree_OpacityTransitionInterpolates) {
+    using XER::UI::Theme::Tokens;
+    auto root = std::make_shared<CssBox>("div");
+    auto child = std::make_shared<CssBox>("button");
+    root->AddChild(child);
+    child->SetBounds({0, 0, 100, 40});
+    root->SetBounds({0, 0, 100, 40});
+    WidgetTree tree;
+    tree.SetRoot(root);
+    tree.SetStyleSheet(
+        "button { opacity: 1.0; transition: opacity 1s linear; }");
+    tree.Layout({0, 0, 100, 40}, Tokens{});
+    LayerRecordingRenderer r;
+
+    // First paint initializes at the computed opacity, no animation.
+    tree.Render(r, Tokens{});
+    XER::UI::Test::Expect(r.layer_opacities.empty(),
+                          "no layer at full opacity", __FILE__, __LINE__);
+
+    // Retarget: opacity drops to 0 - the NEXT render starts the clock,
+    // and a half-duration tick must land strictly between the endpoints.
+    tree.SetStyleSheet(
+        "button { opacity: 0.0; transition: opacity 1s linear; }");
+    tree.Render(r, Tokens{});   // retarget frame, elapsed starts at 0
+    tree.Tick(0.5);
+    const std::size_t before = r.layer_opacities.size();
+    tree.Render(r, Tokens{});
+    XER::UI::Test::Expect(r.layer_opacities.size() > before,
+                          "layer pushed mid-transition", __FILE__, __LINE__);
+    if (!r.layer_opacities.empty()) {
+        const float mid = r.layer_opacities.back();
+        XER::UI::Test::Expect(mid > 0.05f && mid < 0.95f,
+                              "mid-transition opacity interpolated",
+                              __FILE__, __LINE__);
+    }
+
+    // Running the clock past the duration lands exactly on the target -
+    // no layer at opacity 0 either (fully transparent skips layering
+    // only when opacity is exactly 0... it still layers, but at 0).
+    tree.Tick(1.0);
+    tree.Render(r, Tokens{});
+    if (!r.layer_opacities.empty()) {
+        XER::UI::Test::Expect(r.layer_opacities.back() < 0.02f,
+                              "converged to target", __FILE__, __LINE__);
+    }
+}
