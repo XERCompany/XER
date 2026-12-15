@@ -46,13 +46,19 @@ endif()
 function(ep_cmake name)
     cmake_parse_arguments(E "" "TAG;SOURCE_SUBDIR" "GIT;DEFINES;PATCH;GIT_SUBMODULES" ${ARGN})
     set(_subdir_args "")
+    set(_configure_source "<SOURCE_DIR>")
     if(E_SOURCE_SUBDIR)
         set(_subdir_args SOURCE_SUBDIR "${E_SOURCE_SUBDIR}")
+        set(_configure_source "<SOURCE_DIR>/${E_SOURCE_SUBDIR}")
     endif()
     set(_defines "")
     foreach(d IN LISTS E_DEFINES)
         list(APPEND _defines "-D${d}")
     endforeach()
+    set(_defines_file "${CMAKE_BINARY_DIR}/ep/${name}-defines.cmake")
+    string(REPLACE ";" "
+" _defines_lines "${_defines}")
+    file(WRITE "${_defines_file}" "${_defines_lines}")
     set(_submodules_args "")
     if(E_GIT_SUBMODULES)
         list(JOIN E_GIT_SUBMODULES " " _subs)
@@ -69,15 +75,18 @@ function(ep_cmake name)
         INSTALL_DIR "${XER_PREFIX}"
         CMAKE_GENERATOR Ninja
         CMAKE_GENERATOR_PLATFORM ""
-        CMAKE_ARGS
-            -DCMAKE_SYSTEM_VERSION=10.0
-            "-DCMAKE_TOOLCHAIN_FILE=${XER_TOOLCHAIN_FILE}"
-            -DCMAKE_BUILD_TYPE=Release
-            -DBUILD_SHARED_LIBS=OFF
-            -DBUILD_TESTING=OFF
-            "-DCMAKE_INSTALL_PREFIX=${XER_PREFIX}"
-            "-DCMAKE_MAKE_PROGRAM=${_ninja_exe}"
-            ${_defines}
+        CONFIGURE_COMMAND "${CMAKE_COMMAND}"
+            "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+            "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
+            "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
+            "-DCMAKE_COMMAND=${CMAKE_COMMAND}"
+            "-DTOOLCHAIN_FILE=${XER_TOOLCHAIN_FILE}"
+            "-DINSTALL_PREFIX=${XER_PREFIX}"
+            "-DNINJA_EXE=${_ninja_exe}"
+            "-DSOURCE_DIR=${_configure_source}"
+            "-DBINARY_DIR=<BINARY_DIR>"
+            "-DDEFINES=${_defines_file}"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpConfigure.cmake"
         BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
         INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>
         ${E_PATCH}
@@ -275,7 +284,7 @@ ep_cmake(libxml2
     GIT https://github.com/GNOME/libxml2.git
     TAG v2.13.8
     DEFINES LIBXML2_WITH_TESTS=OFF LIBXML2_WITH_PROGRAMS=OFF
-            LIBXML2_WITH_PYTHON=OFF LIBXML2_WITH_LZMA=OFF LIBXML2_WITH_ZLIB=ON LIBXML2_WITH_ICONV=OFF
+            LIBXML2_WITH_PYTHON=OFF LIBXML2_WITH_LZMA=ON "CMAKE_PREFIX_PATH=${XER_PREFIX}" LIBXML2_WITH_ZLIB=ON LIBXML2_WITH_ICONV=OFF
             "ZLIB_ROOT=${XER_PREFIX}"
 )
 ExternalProject_Add_StepDependencies(libxml2 configure zlib)
@@ -310,10 +319,10 @@ ep_cmake(freetype
     GIT https://github.com/freetype/freetype.git
     TAG VER-2-13-3
     DEFINES FT_DISABLE_ZLIB=FALSE FT_REQUIRE_ZLIB=ON FT_REQUIRE_PNG=ON
-            FT_DISABLE_HARFBUZZ=TRUE FT_DISABLE_BROTLI=TRUE
+            FT_DISABLE_HARFBUZZ=TRUE FT_REQUIRE_BROTLI=ON "BROTLI_ROOT=${XER_PREFIX}"
             "ZLIB_ROOT=${XER_PREFIX}" "PNG_ROOT=${XER_PREFIX}"
 )
-ExternalProject_Add_StepDependencies(freetype configure zlib libpng)
+ExternalProject_Add_StepDependencies(freetype configure zlib libpng brotli)
 
 ep_cmake(x265
     GIT https://bitbucket.org/multicoreware/x265_git.git
@@ -422,6 +431,140 @@ ep_cmake(libvpl
     TAG v2.15.0
     DEFINES BUILD_SHARED_LIBS=OFF VPL_BUILD_EXAMPLES=OFF
 )
+
+# --- wave 5: skia dependency set ------------------------------------------
+
+# bzip2 — hand-written cmake overlay (upstream ships no cmake)
+ep_cmake(bzip2
+    GIT https://github.com/libarchive/bzip2.git
+    TAG bzip2-1.0.8
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/bzip2/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# harfbuzz — text shaping for skia (cmake build upstream)
+ep_cmake(harfbuzz
+    GIT https://github.com/harfbuzz/harfbuzz.git
+    TAG 10.1.0
+    DEFINES HB_BUILD_TESTS=OFF HB_BUILD_UTILS=OFF HB_BUILD_SUBSET=ON
+            HB_HAVE_FREETYPE=ON HB_HAVE_GLIB=OFF HB_BUILD_SHARED_LIBS=OFF
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+ExternalProject_Add_StepDependencies(harfbuzz configure freetype zlib libpng bzip2)
+
+# vulkan-headers + utility libraries — skia vulkan backend
+ep_cmake(vulkan-headers
+    GIT https://github.com/KhronosGroup/Vulkan-Headers.git
+    TAG v1.4.303
+)
+
+ep_cmake(vulkan-utility-libraries
+    GIT https://github.com/KhronosGroup/Vulkan-Utility-Libraries.git
+    TAG v1.4.303
+    DEFINES VUL_MOCK_ANDROID=OFF BUILD_TESTS=OFF
+)
+ExternalProject_Add_StepDependencies(vulkan-utility-libraries configure vulkan-headers)
+
+# dlfcn-win32 — dlopen shim for windows plugins
+ep_cmake(dlfcn-win32
+    GIT https://github.com/dlfcn-win32/dlfcn-win32.git
+    TAG v1.4.1
+    DEFINES BUILD_TESTING=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+# libaom — avif/heif codec backend (cmake-native, heavy)
+ep_cmake(libaom
+    GIT https://aomedia.googlesource.com/aom
+    TAG v3.12.0
+    DEFINES ENABLE_TESTS=0 ENABLE_DOCS=0 ENABLE_EXAMPLES=0 ENABLE_TOOLS=0
+            CONFIG_AV1_ENCODER=1 CONFIG_AV1_DECODER=1 ENABLE_NASM=1
+            "CMAKE_ASM_NASM_COMPILER=${XER_TOOLCHAINS}/nasm/nasm.exe"
+)
+
+# libavif — avif image codec for skia
+ep_cmake(libavif
+    GIT https://github.com/AOMediaCodec/libavif.git
+    TAG v1.2.0
+    DEFINES AVIF_CODEC_AOM=ON AVIF_LIBYUV=OFF AVIF_CODEC_DAV1D=OFF AVIF_BUILD_TESTS=OFF
+            AVIF_BUILD_APPS=OFF AVIF_BUILD_SHARED_LIBS=OFF
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+ExternalProject_Add_StepDependencies(libavif configure libaom)
+
+# dirent / egl-registry — header-only, staged by copy into the prefix
+add_custom_target(dirent-headers ALL
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${XER_PREFIX}/include"
+)
+# (dirent/egl-registry copies land with their clone entries below)
+ep_cmake(dirent
+    GIT https://github.com/tronkko/dirent.git
+    TAG 1.23.2
+    DEFINES DIRENT_BUILD_TESTS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+# egl-registry — pure header registry, no build system upstream:
+# download the snapshot tarball and copy the egl+khr headers into the prefix.
+add_custom_target(egl-registry ALL
+    COMMAND "${CMAKE_COMMAND}"
+        -DURL=https://github.com/KhronosGroup/EGL-Registry/archive/refs/heads/main.tar.gz
+        -DKIND=egl
+        -DPREFIX="${XER_PREFIX}"
+        -DWORK="${CMAKE_BINARY_DIR}/eglreg"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/FetchHeaders.cmake"
+    COMMENT "Staging EGL-Registry headers"
+)
+
+# directx-dxc — DXC shader compiler: prebuilt release binaries (building
+# dxc from source is an llvm-sized build with no benefit for skia use)
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/dxc")
+add_custom_target(directx-dxc ALL
+    COMMAND "${CMAKE_COMMAND}"
+        -DURL=https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2407/dxc_2024_07_31.zip
+        -DDEST="${CMAKE_BINARY_DIR}/dxc"
+        -DPREFIX="${XER_PREFIX}"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/FetchDXC.cmake"
+    COMMENT "Fetching prebuilt DirectXShaderCompiler binaries"
+)
+
+# jxrlib — JPEG-XR codec: hand-written cmake overlay (upstream is makefile-only)
+ep_cmake(jxrlib
+    GIT https://github.com/4creators/jxrlib.git
+    TAG master
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/jxrlib/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# gperf — perfect-hash generator tool for fontconfig/skia-adjacent codegen
+ep_cmake(gperf
+    GIT https://git.savannah.gnu.org/git/gperf.git
+    TAG master
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/gperf/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# --- wave 6: remaining imaging/document libraries -------------------------
+
+# jbig2dec — jbig2 decoder (cmake upstream since 0.17)
+ep_cmake(jbig2dec
+    GIT https://github.com/ArtifexSoftware/jbig2dec.git
+    TAG 0.20
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/jbig2dec/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# libraw — raw camera image decoder (ships cmake upstream)
+ep_cmake(libraw
+    GIT https://github.com/LibRaw/LibRaw.git
+    TAG 0.21.3
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/libraw/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+ExternalProject_Add_StepDependencies(libraw configure zlib libjpeg-turbo libwebp zstd xz)
 
 # ---------------------------------------------------------------------------
 # gn/automake libraries — wired through the toolchain helper modules.
