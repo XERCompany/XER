@@ -176,6 +176,14 @@ XER_UI_TEST(StyleValues_ParseColorAndLength) {
     const auto cpct = ParseColor("rgb(100% 0% 0%)");
     XER::UI::Test::Expect(cpct && cpct->r == 1.0f,
                           "percent channels", __FILE__, __LINE__);
+    const auto cmix = ParseColor("color-mix(in srgb, red, blue)");
+    XER::UI::Test::Expect(cmix && cmix->r > 0.4f && cmix->r < 0.6f &&
+                              cmix->b > 0.4f && cmix->b < 0.6f &&
+                              cmix->g == 0.0f,
+                          "color-mix 50/50", __FILE__, __LINE__);
+    const auto cmixw = ParseColor("color-mix(in srgb, red 75%, blue)");
+    XER::UI::Test::Expect(cmixw && cmixw->r > 0.7f && cmixw->b < 0.3f,
+                          "color-mix weighted", __FILE__, __LINE__);
     const auto c3 = ParseColor("white");
     XER::UI::Test::Expect(c3 && c3->r == 1.0f, "named", __FILE__,
                           __LINE__);
