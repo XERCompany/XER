@@ -271,6 +271,64 @@ std::optional<Theme::Color> ParseColor(std::string_view value) {
         return Theme::Color{r + m, g + m, b + m, a};
     }
 
+    // hwb(h w% b%[/ a]) - CSS Color 4 hue-whiteness-blackness: the pure
+    // hue is mixed toward white/black; w+b over 100% normalizes to gray.
+    if (value.starts_with("hwb")) {
+        const auto open = value.find('(');
+        const auto close = value.rfind(')');
+        if (open == std::string_view::npos || close <= open)
+            return std::nullopt;
+        std::string inner{value.substr(open + 1, close - open - 1)};
+        std::replace(inner.begin(), inner.end(), ',', ' ');
+        std::replace(inner.begin(), inner.end(), '/', ' ');
+        float parts[4] = {0, 0, 0, 1.0f};
+        int count = 0;
+        const char* p = inner.c_str();
+        char* end = nullptr;
+        while (count < 4) {
+            while (*p == ' ') ++p;
+            if (*p == '\0') break;
+            const float v = std::strtof(p, &end);
+            if (end == p) break;
+            parts[count] = v;
+            if (*end == '%') {
+                parts[count] = v / 100.0f;
+                ++end;
+            } else if (count == 0) {
+                // Hue stays bare degrees; w/b are percents per spec.
+                parts[count] = v;
+            } else if (v > 1.0f) {
+                parts[count] = v / 100.0f;
+            }
+            ++count;
+            p = end;
+        }
+        if (count < 3) return std::nullopt;
+        float h = parts[0];
+        h -= std::floor(h / 360.0f) * 360.0f;
+        const float w = parts[1];
+        const float b = parts[2];
+        const float a = parts[3];
+        if (w + b >= 1.0f) {
+            const float gray = w / (w + b);
+            return Theme::Color{gray, gray, gray, a};
+        }
+        // Pure hue via the HSL sector math at s=1, l=0.5.
+        const float hp = h / 60.0f;
+        const float x = 1.0f - std::fabs(std::fmod(hp, 2.0f) - 1.0f);
+        float hr = 0, hg = 0, hb = 0;
+        const int sector = static_cast<int>(std::floor(hp)) % 6;
+        if (sector == 0) { hr = 1; hg = x; }
+        else if (sector == 1) { hr = x; hg = 1; }
+        else if (sector == 2) { hg = 1; hb = x; }
+        else if (sector == 3) { hg = x; hb = 1; }
+        else if (sector == 4) { hr = x; hb = 1; }
+        else { hr = 1; hb = x; }
+        const float scale = 1.0f - w - b;
+        return Theme::Color{hr * scale + w, hg * scale + w,
+                            hb * scale + w, a};
+    }
+
     for (const auto& nc : kNamed)
         if (value == nc.name) return nc.color;
     return std::nullopt;
