@@ -640,13 +640,22 @@ Layout::Size Button::GetPreferredSize() const {
         const float pad = size_ == ButtonSize::Small ? 6.0f : 8.0f;
         return {kIconSize + 2.0f * pad + chevron_w, HeightForSize()};
     }
+    // CSS padding inflates the preferred size uniformly (shorthand is
+    // single-value in the current parser): horizontal padding adds to
+    // both sides of the content block, vertical to the row height.
+    float css_pad = 0.0f;
+    if (const auto computed = GetComputedStyle()) {
+        if (const auto p = CSS::ReadCssVisuals(*computed).padding) {
+            css_pad = *p;
+        }
+    }
     return {
         std::max(GetMinSize().width,
                  static_cast<float>(Utf8Length(text_)) * 7.7f +
                      32.0f + (loading_ ? 16.0f : 0.0f) +
                      (icon_.empty() ? 0.0f : kIconSize + kIconGap) +
-                     shortcut_w + chevron_w),
-        HeightForSize()
+                     shortcut_w + chevron_w + 2.0f * css_pad),
+        HeightForSize() + 2.0f * css_pad
     };
 }
 
