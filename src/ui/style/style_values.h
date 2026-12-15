@@ -82,6 +82,8 @@ struct CssVisualOverrides {
     std::optional<float> letter_spacing;
     // pointer-events: none - hit testing passes through the widget.
     bool pointer_events_none = false;
+    // text-overflow: ellipsis.
+    bool ellipsis = false;
     // cursor: 0=default(auto), 1=pointer, 2=text, 3=grab, 4=move,
     // 5=not-allowed, 6=crosshair, 7=ew-resize, 8=ns-resize. Read by
     // the window's WM_SETCURSOR handler through the hovered widget's

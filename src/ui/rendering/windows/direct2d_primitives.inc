@@ -194,6 +194,7 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     // Letter spacing participates in layout so it must be key material.
     cache_key.append(reinterpret_cast<const char*>(&style.letter_spacing),
                      sizeof(style.letter_spacing));
+    cache_key.push_back(style.ellipsis ? 'E' : '-');
 
     // Layout reuse across DrawTextLayout calls provokes an access
     // violation inside d2d1.dll on this driver/OS build (verified
@@ -234,7 +235,16 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
             if (style.underline) layout->SetUnderline(TRUE, full_range);
             if (style.strikethrough)
                 layout->SetStrikethrough(TRUE, full_range);
-            ApplyLetterSpacing(layout.Get(), style, wide_text.size());
+        }
+        ApplyLetterSpacing(layout.Get(), style, wide_text.size());
+        if (style.ellipsis) {
+            // text-overflow: ellipsis - trimming needs no-wrap so long
+            // lines truncate with "..." instead of flowing to a hidden
+            // second line. Character granularity: words would clip whole.
+            DWRITE_TRIMMING trimming{};
+            trimming.granularity = DWRITE_TRIMMING_GRANULARITY_CHARACTER;
+            layout->SetTrimming(&trimming, nullptr);
+            layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         }
         if (text_cache_on) {
             LruPut(text_layouts_, text_layout_lru_, cache_key, layout, 256);
