@@ -581,6 +581,44 @@ void WidgetTree::ClearFocus(const std::shared_ptr<Widget>& widget) {
     }
 }
 
+namespace {
+
+// z-index ordering for paint and hit-test: both must agree or the user
+// clicks a different widget than the one they see. Children without an
+// explicit z-index keep document order (stable sort, z=auto == 0).
+inline int ZIndexOf(const Widget& w) {
+    const auto computed = w.GetComputedStyle();
+    if (!computed) return 0;
+    const std::string* v = computed->Get("z-index");
+    if (v == nullptr || *v == "auto") return 0;
+    try {
+        return std::stoi(*v);
+    } catch (...) {
+        return 0;
+    }
+}
+
+// Ascending z order for painting (low first, high paints on top).
+inline std::vector<std::shared_ptr<Widget>> PaintOrder(
+    const std::vector<std::shared_ptr<Widget>>& children) {
+    // Fast path: no allocation reordering unless some child opts out of
+    // document order - z-index is rare in practice.
+    bool any = false;
+    for (const auto& c : children) {
+        if (c && ZIndexOf(*c) != 0) { any = true; break; }
+    }
+    if (!any) return children;
+    std::vector<std::shared_ptr<Widget>> out = children;
+    std::stable_sort(out.begin(), out.end(),
+                     [](const std::shared_ptr<Widget>& a,
+                        const std::shared_ptr<Widget>& b) {
+                         return ZIndexOf(*a) < ZIndexOf(*b);
+                     });
+    return out;
+}
+
+}  // namespace
+
 void WidgetTree::RenderSubtree(
     const std::shared_ptr<Widget>& widget,
     Rendering::Renderer& renderer,
@@ -845,7 +883,7 @@ void WidgetTree::RenderSubtree(
         renderer.PushClip(widget->bounds_);
         scope.clipped = true;
     }
-    for (const auto& child : widget->GetChildren()) {
+    for (const auto& child : PaintOrder(widget->GetChildren())) {
         RenderSubtree(child, renderer, tokens, cull, transform_stack);
     }
     // ~ElementScope pops clip → transform → layer in reverse order.
@@ -885,8 +923,8 @@ std::shared_ptr<Widget> WidgetTree::FindHitTarget(
         return nullptr;
     }
 
-    const auto& children = widget->GetChildren();
-    for (auto child = children.rbegin(); child != children.rend(); ++child) {
+    const auto ordered = PaintOrder(widget->GetChildren());
+    for (auto child = ordered.rbegin(); child != ordered.rend(); ++child) {
         if (auto hit = FindHitTarget(*child, position, true)) {
             return hit;
         }

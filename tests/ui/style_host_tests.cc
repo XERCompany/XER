@@ -445,3 +445,63 @@ XER_UI_TEST(StyleHost_NotPseudoAndNthChild) {
                                ValueOf(*third, "font-size"),
                                "nth 2n+1 hits third", __FILE__, __LINE__);
 }
+
+XER_UI_TEST(WidgetTree_ZIndexReordersHitTesting) {
+    using XER::UI::Widgets::Event;
+    using XER::UI::Widgets::MouseButton;
+    class HitBox final : public Widget {
+    public:
+        explicit HitBox(const char* tag) : tag_(tag) {}
+        std::string_view GetStyleTag() const override { return tag_; }
+        void Render(XER::UI::Rendering::Renderer&,
+                    const XER::UI::Theme::Tokens&) override {}
+        void Layout(const XER::UI::Layout::Rect&) override {}
+        XER::UI::Layout::Size GetMinSize() const override { return {}; }
+        XER::UI::Layout::Size GetPreferredSize() const override { return {}; }
+        XER::UI::Layout::Size GetMaxSize() const override { return {}; }
+        bool HandleEvent(const XER::UI::Widgets::Event& evt) override {
+            if (evt.type == XER::UI::Widgets::Event::Type::MouseDown) {
+                ++hits;
+                return true;
+            }
+            return false;
+        }
+        std::string tag_;
+        int hits = 0;
+    };
+    auto root = std::make_shared<CssBox>("div");
+    auto bottom = std::make_shared<HitBox>("bottom");
+    auto top = std::make_shared<HitBox>("top");
+    // bottom comes first in document order but wins by z-index.
+    root->AddChild(bottom);
+    root->AddChild(top);
+    WidgetTree tree;
+    tree.SetRoot(root);
+    tree.SetStyleSheet("bottom { z-index: 5; } top { z-index: 1; }");
+    tree.Layout({0, 0, 100, 40}, XER::UI::Theme::Tokens{});
+    // Overlapping bounds: both cover the click point.
+    root->SetBounds({0, 0, 100, 40});
+    bottom->SetBounds({0, 0, 100, 40});
+    top->SetBounds({0, 0, 100, 40});
+    Event down;
+    down.type = Event::Type::MouseDown;
+    down.mouse_button = MouseButton::Left;
+    down.position = {10, 10};
+    tree.HandleEvent(down);
+    XER::UI::Test::ExpectEqual(1, bottom->hits,
+                               "z-index 5 wins over document order",
+                               __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(0, top->hits,
+                               "lower z-index does not receive the hit",
+                               __FILE__, __LINE__);
+    // Remove the z-index: document order rules again (top wins as the
+    // later sibling).
+    tree.SetStyleSheet("div { margin: 0px; }");
+    tree.Layout({0, 0, 100, 40}, XER::UI::Theme::Tokens{});
+    top->SetBounds({0, 0, 100, 40});
+    bottom->SetBounds({0, 0, 100, 40});
+    tree.HandleEvent(down);
+    XER::UI::Test::ExpectEqual(1, top->hits,
+                               "document order restored without z-index",
+                               __FILE__, __LINE__);
+}
