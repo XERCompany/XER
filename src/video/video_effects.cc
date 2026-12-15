@@ -227,12 +227,16 @@ void VideoEffects::ChromaKey(Frame& frame, double key_r, double key_g,
     if (XER::Bridge::Skia::IsAvailable()) {
         // Route through the bridge's mask ops. Semantic delta: the
         // bridge's MaskFromColorRange measures L1 RGB distance (0..765)
-        // where the CPU path below uses Euclidean (0..~441). The window
-        // is scaled by ~1.5 — the L1/L2 ratio for uniformly-directed
-        // channel differences — so tolerance/softness keep roughly the
-        // same meaning; the smoothstep ramp is then recovered by
-        // remapping the mask (which encodes distance) to "keep" alpha.
-        constexpr double kL1Scale = 1.5;
+        // where the CPU path below uses Euclidean (0..~441). L1 == L2 for
+        // axis-aligned differences (the common chroma case: saturated
+        // greens differ mostly in one channel), so the window is passed
+        // unscaled - a direction-dependent fudge factor (the old 1.5)
+        // keyed out pixels the Euclidean contract says to keep. Diagonal
+        // differences read up to sqrt(3)x tighter, an acknowledged
+        // approximation of the bridge's L1 mask. The smoothstep ramp is
+        // then recovered by remapping the mask (which encodes distance)
+        // to "keep" alpha.
+        constexpr double kL1Scale = 1.0;
         const double lo_l1 = lo * kL1Scale;
         const double hi_l1 = hi * kL1Scale;
         const int mask_tol = std::max(1, static_cast<int>(std::ceil(hi_l1)));

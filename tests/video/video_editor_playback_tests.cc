@@ -754,14 +754,25 @@ void TestQualityScale() {
     rig.bank->specs["av.mp4"] = MakeRampSpec(16, 16, 30.0, 30, 10, 5);
     XER_VE_CHECK(rig.init_ok);
     XER_VE_CHECK(WaitFor([&] { return rig.sink.FrameCount() >= 1; }));
-    const int base = rig.sink.FrameCount();
     rig.engine.SetQuality(0.5f);
-    XER_VE_CHECK(
-        WaitFor([&] { return rig.sink.FrameCount() >= base + 1; }));
+    // Quality tiers are a PLAYBACK feature: paused frames render
+    // full-res for pixel-true inspection (see the pause<->play canvas
+    // flip in preview_engine), so the half-size canvas only appears
+    // once the engine is actually playing.
+    rig.engine.SetPlaying(true);
+    XER_VE_CHECK(WaitFor([&] {
+        int fw = 0, fh = 0, fr = -1;
+        rig.sink.LastFrame(&fw, &fh, &fr);
+        return fw == 8 && fh == 8;
+    }));
     int w = 0, h = 0, r = -1;
     rig.sink.LastFrame(&w, &h, &r);
     XER_VE_CHECK(w == 8 && h == 8);
-    XER_VE_CHECK(r == 10);   // still frame 0's color
+    // No frame-content assertion here: the engine is playing, so the
+    // playhead position (and therefore the ramp color) at the moment
+    // the half-size frame lands is nondeterministic. The dimension is
+    // the quality contract being tested.
+    (void)r;
 }
 
 // Playing off the end auto-pauses on the duration boundary.

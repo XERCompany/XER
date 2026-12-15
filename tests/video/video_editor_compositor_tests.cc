@@ -1683,9 +1683,12 @@ void TestBlendModes() {
     XER_VE_CHECK(ApplyBlendModePixels(BlendMode::Overlay, &dst, src));
     XER_VE_CHECK(FramePxNear(dst, 0, 0, 149, 6, 16, 255, 3));
 
-    // Semi-transparent source: eff = sA*Cb + (1-sA)*Cs then alpha-over.
-    // src {0,0,255,128} Multiply over opaque black: sA=0.502, Cb=0 ->
-    // eff=0.498 -> out_r = sA*eff = 0.25 -> ~64 (NOT 128).
+    // Semi-transparent source, W3C composite (the intentional semantic
+    // the implementation documents): co = sA*B(Cb,Cs) + (1-sA)*Cb for
+    // an opaque backdrop. src {r=255,a=128} Multiply over kBlack
+    // {5,5,5}: B(r) = Cb*Cs = 5/255 * 1 -> out_r = 0.502*(5) +
+    // 0.498*(5) = 5 (multiply is linear in the backdrop, so the alpha
+    // weighting cancels); g/b have Cs=0 -> B=0 -> out = 0.498*5 ~ 2.
     video::Frame semi_src(4, 4, video::PixelFormat::BGRA8);
     XER_VE_CHECK(semi_src.IsValid());
     for (int i = 0; i < 4 * 4; ++i) {
@@ -1697,7 +1700,7 @@ void TestBlendModes() {
     dst = MakeVideoFrame(4, 4, kBlack);
     XER_VE_CHECK(
         ApplyBlendModePixels(BlendMode::Multiply, &dst, semi_src));
-    XER_VE_CHECK(FramePxNear(dst, 0, 0, 0, 0, 64, 255, 4));
+    XER_VE_CHECK(FramePxNear(dst, 0, 0, 2, 2, 5, 255, 2));
     // Normal through the same entry point is exact alpha-over: src
     // (128/255) over kBlack {5,5,5} -> R ~ 255*.502 + 5*.498 ~ 130,
     // B/G ~ 5*.498 ~ 2.
