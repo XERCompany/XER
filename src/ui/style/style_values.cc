@@ -538,6 +538,7 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
     if (css.letter_spacing) text_style->letter_spacing = *css.letter_spacing;
     if (css.ellipsis) text_style->ellipsis = true;
     if (css.line_height) text_style->line_height = *css.line_height;
+    if (css.rtl) text_style->rtl = true;
     if (!css.text_shadows.empty()) {
         for (const auto& s : css.text_shadows) {
             text_style->shadows.push_back({s.color, s.x, s.y, s.blur});
@@ -653,6 +654,9 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         if (*v != "auto") {
             if (const auto c = resolve_color(*v)) out.caret_color = *c;
         }
+    }
+    if (const std::string* v = style.Get("direction")) {
+        out.rtl = (*v == "rtl");
     }
     if (const std::string* v = style.Get("pointer-events")) {
         out.pointer_events_none = (*v == "none");

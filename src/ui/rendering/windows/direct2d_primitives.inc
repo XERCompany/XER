@@ -210,6 +210,7 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     cache_key.push_back(style.ellipsis ? 'E' : '-');
     cache_key.append(reinterpret_cast<const char*>(&style.line_height),
                      sizeof(style.line_height));
+    cache_key.push_back(style.rtl ? 'R' : '-');
 
     // Layout reuse across DrawTextLayout calls provokes an access
     // violation inside d2d1.dll on this driver/OS build (verified
@@ -253,6 +254,10 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
         }
         ApplyLetterSpacing(layout.Get(), style, wide_text.size());
         ApplyLineHeight(layout.Get(), style);
+        if (style.rtl) {
+            layout->SetReadingDirection(
+                DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+        }
         if (style.ellipsis) {
             // text-overflow: ellipsis - trimming needs no-wrap so long
             // lines truncate with "..." instead of flowing to a hidden
@@ -309,6 +314,7 @@ Layout::Size D2D_CLASS::MeasureText(std::string_view text, TextStyle style) cons
                      sizeof(style.letter_spacing));
     cache_key.append(reinterpret_cast<const char*>(&style.line_height),
                      sizeof(style.line_height));
+    cache_key.push_back(style.rtl ? 'R' : '-');
     cache_key.push_back('\x1f');
     cache_key.append(text);
     if (auto* cached = LruGet(measure_cache_, measure_lru_, cache_key);
@@ -333,6 +339,10 @@ Layout::Size D2D_CLASS::MeasureText(std::string_view text, TextStyle style) cons
 
     ApplyLetterSpacing(layout.Get(), style, wide_text.size());
     ApplyLineHeight(layout.Get(), style);
+    if (style.rtl) {
+        layout->SetReadingDirection(
+            DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    }
     DWRITE_TEXT_METRICS metrics{};
     ThrowIfFailed(layout->GetMetrics(&metrics), "IDWriteTextLayout::GetMetrics");
     const Layout::Size size(metrics.widthIncludingTrailingWhitespace, metrics.height);

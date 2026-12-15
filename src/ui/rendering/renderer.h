@@ -48,6 +48,8 @@ struct TextStyle {
         float blur = 0.0f;
     };
     std::vector<TextShadow> shadows;
+    // direction: rtl — right-to-left reading order.
+    bool rtl = false;
     bool underline = false;
     bool strikethrough = false;
     // CSS font-style: italic/oblique both map onto the DirectWrite
