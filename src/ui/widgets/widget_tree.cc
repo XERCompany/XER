@@ -888,11 +888,12 @@ void WidgetTree::RenderSubtree(
                 if (css.outline_color && css.outline_color->a > 0.0f) {
                     const float w = css.outline_width.value_or(2.0f);
                     const auto& b = widget->bounds_;
-                    renderer.StrokeRect({b.x - w, b.y - w,
-                                         b.width + 2.0f * w,
-                                         b.height + 2.0f * w},
-                                        *css.outline_color, w,
-                                        css.radius.value_or(0.0f) + w);
+                    renderer.StrokeRectDashed({b.x - w, b.y - w,
+                                               b.width + 2.0f * w,
+                                               b.height + 2.0f * w},
+                                              *css.outline_color, w,
+                                              css.radius.value_or(0.0f) + w,
+                                              css.outline_dash);
                 }
             }
         }

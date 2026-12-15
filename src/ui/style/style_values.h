@@ -88,6 +88,8 @@ struct CssVisualOverrides {
     std::optional<float> line_height;
     // caret-color for editable text widgets.
     std::optional<Theme::Color> caret_color;
+    // outline-style: 0 solid, 1 dashed, 2 dotted.
+    int outline_dash = 0;
     // cursor: 0=default(auto), 1=pointer, 2=text, 3=grab, 4=move,
     // 5=not-allowed, 6=crosshair, 7=ew-resize, 8=ns-resize. Read by
     // the window's WM_SETCURSOR handler through the hovered widget's

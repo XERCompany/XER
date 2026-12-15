@@ -82,7 +82,7 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
         if (d.property == "outline") {
             // Same shape as border: length token is the width, color
             // token the color, style keywords dropped.
-            std::string width, color;
+            std::string width, color, style_kw;
             std::size_t pos = 0;
             while (pos < d.value.size()) {
                 while (pos < d.value.size() && d.value[pos] == ' ') ++pos;
@@ -95,8 +95,11 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
                     std::isdigit(static_cast<unsigned char>(tok[0])) ||
                     tok[0] == '.';
                 if (lengthy) width = tok;
+                else if (tok == "dashed" || tok == "dotted" ||
+                         tok == "solid" || tok == "double")
+                    style_kw = tok;
                 else if (tok[0] == '#' || tok.rfind("rgb", 0) == 0) color = tok;
-                else if (tok != "solid" && tok != "auto" && tok != "none" &&
+                else if (tok != "auto" && tok != "none" &&
                          color.empty())
                     color = tok;   // named color
             }
@@ -104,6 +107,8 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
                 out.push_back({"outline-width", width, d.important});
             if (!color.empty())
                 out.push_back({"outline-color", color, d.important});
+            if (!style_kw.empty())
+                out.push_back({"outline-style", style_kw, d.important});
             continue;
         }
         if (d.property == "text-decoration") {

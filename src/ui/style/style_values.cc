@@ -622,6 +622,11 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("outline-color")) {
         if (const auto c = resolve_color(*v)) out.outline_color = *c;
     }
+    if (const std::string* v = style.Get("outline-style")) {
+        if (*v == "dashed") out.outline_dash = 1;
+        else if (*v == "dotted") out.outline_dash = 2;
+        else out.outline_dash = 0;
+    }
     if (const std::string* v = style.Get("outline-width")) {
         if (const auto l = ParseLength(*v)) out.outline_width = *l;
     }
