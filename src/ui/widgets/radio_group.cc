@@ -1,4 +1,5 @@
 #include "radio_group.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -46,6 +47,13 @@ void RadioGroup::SetOnChanged(std::function<void(int)> callback) {
 }
 
 void RadioGroup::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
+    // CSS bridge: accent-color retints the checked dot, matching the
+    // property's role for native radio inputs in browsers.
+    Theme::Color accent_color = tokens.foreground;
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.accent) accent_color = *css.accent;
+    }
     for (std::size_t i = 0; i < options_.size(); ++i) {
         const auto& rect = option_rects_[i];
         const bool selected = static_cast<int>(i) == selected_index_;
@@ -61,7 +69,7 @@ void RadioGroup::Render(Rendering::Renderer& renderer, const Theme::Tokens& toke
         if (selected) {
             renderer.FillRect(
                 Layout::Rect{indicator.x + 4.0f, indicator.y + 4.0f, 8.0f, 8.0f},
-                tokens.foreground,
+                accent_color,
                 4.0f
             );
         }
