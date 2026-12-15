@@ -542,6 +542,38 @@ public:
             }
         }
         switch (msg) {
+            case WM_SETCURSOR: {
+                // CSS cursor: the hovered widget's computed style picks
+                // the system cursor (the property inherits, so authors
+                // can set it on containers). Falls through to the class
+                // cursor when nothing is declared. Only the client-area
+                // hit is ours - frame areas keep the default behavior.
+                if (LOWORD(lParam) == HTCLIENT) {
+                    if (const auto hovered = widget_tree_.HoveredWidget()) {
+                        if (const auto computed = hovered->GetComputedStyle()) {
+                            const auto css = CSS::ReadCssVisuals(*computed);
+                            if (css.cursor && *css.cursor != 0) {
+                                LPCTSTR idc = IDC_ARROW;
+                                switch (*css.cursor) {
+                                    case 1: idc = IDC_HAND; break;
+                                    case 2: idc = IDC_IBEAM; break;
+                                    case 3: idc = IDC_HAND; break;
+                                    case 4: idc = IDC_SIZEALL; break;
+                                    case 5: idc = IDC_NO; break;
+                                    case 6: idc = IDC_CROSS; break;
+                                    case 7: idc = IDC_SIZEWE; break;
+                                    case 8: idc = IDC_SIZENS; break;
+                                    default: break;
+                                }
+                                SetCursor(LoadCursor(nullptr, idc));
+                                return TRUE;
+                            }
+                        }
+                    }
+                }
+                return DefWindowProc(message_hwnd, msg, wParam, lParam);
+            }
+
             case WM_CLOSE:
                 // Unsaved-changes veto: the guard runs before ANY
                 // teardown so a cancel leaves the window fully alive.

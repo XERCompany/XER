@@ -139,6 +139,12 @@ public:
     void AddStyleSheet(std::string_view css_text);
     // Clears the hovered widget (e.g. on WM_MOUSELEAVE).
     void ClearHover();
+
+    // Currently hovered widget (null when the pointer is outside the
+    // tree or over dead space). Read by the window cursor logic.
+    std::shared_ptr<Widget> HoveredWidget() const {
+        return hovered_widget_.lock();
+    }
     // Drops left-button mouse capture without a MouseUp (e.g. the OS
     // released capture on focus loss). A synthetic MouseUp is delivered to
     // the captured widget first so drag state (sliders, scrollbars,

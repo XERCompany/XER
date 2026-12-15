@@ -264,6 +264,17 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "capitalize") out.text_transform = 3;
         else out.text_transform = 0;
     }
+    if (const std::string* v = style.Get("cursor")) {
+        if (*v == "pointer") out.cursor = 1;
+        else if (*v == "text") out.cursor = 2;
+        else if (*v == "grab") out.cursor = 3;
+        else if (*v == "move") out.cursor = 4;
+        else if (*v == "not-allowed") out.cursor = 5;
+        else if (*v == "crosshair") out.cursor = 6;
+        else if (*v == "ew-resize" || *v == "col-resize") out.cursor = 7;
+        else if (*v == "ns-resize" || *v == "row-resize") out.cursor = 8;
+        else out.cursor = 0;
+    }
     if (const std::string* v = style.Get("outline-color")) {
         if (const auto c = ParseColor(*v)) out.outline_color = *c;
     }
