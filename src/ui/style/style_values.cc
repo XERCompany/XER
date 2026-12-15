@@ -101,19 +101,43 @@ std::optional<Theme::Color> ParseColor(std::string_view value) {
             return std::nullopt;
         std::string inner{value.substr(open + 1, close - open - 1)};
         std::replace(inner.begin(), inner.end(), ',', ' ');
+        // CSS Color 4 modern syntax: space-separated channels with the
+        // alpha after a '/' - treat the slash as a separator too.
+        std::replace(inner.begin(), inner.end(), '/', ' ');
         float parts[4] = {0, 0, 0, 1.0f};
+        bool percent[4] = {false, false, false, false};
         int count = 0;
         const char* p = inner.c_str();
         char* end = nullptr;
         while (count < 4) {
             const float v = std::strtof(p, &end);
             if (end == p) break;
-            parts[count++] = v;
+            parts[count] = v;
+            // A trailing '%' on the token scales: channels are
+            // 0-100%, alpha is 0-100% (vs the 0-1 float form).
+            if (*end == '%') {
+                percent[count] = true;
+                ++end;
+            }
+            ++count;
             p = end;
         }
         if (count < 3) return std::nullopt;
-        return Theme::Color{parts[0] / 255.0f, parts[1] / 255.0f,
-                            parts[2] / 255.0f, parts[3]};
+        Theme::Color c;
+        for (int k = 0; k < 3; ++k) {
+            // Percent channels are already 0-1 scaled; numeric ones
+            // are the classic 0-255 range.
+            const float scaled = percent[k]
+                ? parts[k] / 100.0f
+                : parts[k] / 255.0f;
+            if (k == 0) c.r = scaled;
+            if (k == 1) c.g = scaled;
+            if (k == 2) c.b = scaled;
+        }
+        c.a = (count >= 4)
+            ? (percent[3] ? parts[3] / 100.0f : parts[3])
+            : 1.0f;
+        return c;
     }
 
     // hsl(h, s%, l%[, a]) / hsla(...) — CSS Color 4 conversion with

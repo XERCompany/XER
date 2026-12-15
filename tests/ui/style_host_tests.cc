@@ -169,6 +169,13 @@ XER_UI_TEST(StyleValues_ParseColorAndLength) {
     const auto c2 = ParseColor("rgb(0, 128, 255)");
     XER::UI::Test::Expect(c2 && c2->b == 1.0f, "rgb()", __FILE__,
                           __LINE__);
+    const auto cmodern = ParseColor("rgb(255 0 0 / 50%)");
+    XER::UI::Test::Expect(cmodern && cmodern->r == 1.0f &&
+                              cmodern->a > 0.49f && cmodern->a < 0.51f,
+                          "modern space/slash rgb", __FILE__, __LINE__);
+    const auto cpct = ParseColor("rgb(100% 0% 0%)");
+    XER::UI::Test::Expect(cpct && cpct->r == 1.0f,
+                          "percent channels", __FILE__, __LINE__);
     const auto c3 = ParseColor("white");
     XER::UI::Test::Expect(c3 && c3->r == 1.0f, "named", __FILE__,
                           __LINE__);
