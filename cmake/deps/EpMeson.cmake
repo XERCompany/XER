@@ -49,3 +49,12 @@ execute_process(COMMAND meson install -C "${BINARY_DIR}" --no-rebuild RESULT_VAR
 if(NOT rc EQUAL 0)
     message(FATAL_ERROR "meson install failed")
 endif()
+
+# meson misdetects clang-cl as gcc-style clang and emits unix-style lib*.a
+# archives; consumers expect MSVC-style *.lib — rename everything installed.
+file(GLOB a_libs "${INSTALL_PREFIX}/lib/lib*.a")
+foreach(a ${a_libs})
+    get_filename_component(base "${a}" NAME_WE)
+    string(REGEX REPLACE "^lib" "" base "${base}")
+    file(RENAME "${a}" "${INSTALL_PREFIX}/lib/${base}.lib")
+endforeach()
