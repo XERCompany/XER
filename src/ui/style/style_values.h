@@ -108,6 +108,13 @@ struct CssVisualOverrides {
     float animation_duration = 0.0f;   // seconds
     float animation_delay = 0.0f;      // seconds
     float animation_iterations = 1.0f; // -1 = infinite
+    // XER signature: -xer-glow <color> <radius> — a saturated halo
+    // behind the widget (zero-offset shadow pair). Browsers achieve
+    // this only by abusing box-shadow; XER makes it a first-class
+    // effect with intensity control.
+    std::optional<Theme::Color> glow_color;
+    float glow_radius = 0.0f;
+    float glow_intensity = 1.0f;
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).

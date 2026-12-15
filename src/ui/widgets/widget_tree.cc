@@ -943,6 +943,22 @@ void WidgetTree::RenderSubtree(
         // get their background for free.
         if (const auto computed = widget->GetComputedStyle()) {
             const auto css = CSS::ReadCssVisuals(*computed);
+            // XER signature glow: a saturated halo beneath the widget,
+            // painted as a zero-offset shadow pair — the second pass at
+            // half radius intensifies the core the way a single blur
+            // falloff cannot. Glow sits below regular box-shadows.
+            if (css.glow_color && css.glow_radius > 0.0f) {
+                Theme::Color gc = *css.glow_color;
+                gc.a = std::min(1.0f, gc.a * css.glow_intensity);
+                const auto& b = widget->bounds_;
+                const float radius = css.radius.value_or(0.0f);
+                renderer.DrawShadow(b, radius, css.glow_radius, gc,
+                                    0.0f, 0.0f);
+                Theme::Color core = gc;
+                core.a = std::min(1.0f, core.a * 0.6f);
+                renderer.DrawShadow(b, radius, css.glow_radius * 0.5f,
+                                    core, 0.0f, 0.0f);
+            }
             // Multi-shadow: CSS paints the first layer topmost, so
             // iteration runs back-to-front and later layers land on top.
             for (auto it = css.shadows.rbegin(); it != css.shadows.rend(); ++it) {

@@ -1112,6 +1112,37 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         if (v->find("line-through") != std::string::npos) bits |= 2;
         out.text_decoration = bits;
     }
+    if (const std::string* v = style.Get("-xer-glow")) {
+        // -xer-glow: <color> <radius> [intensity]
+        std::vector<std::string> toks;
+        std::string cur;
+        int depth = 0;
+        for (const char ch : *v) {
+            if (ch == '(') ++depth;
+            if (ch == ')') --depth;
+            if (ch == ' ' && depth == 0) {
+                if (!cur.empty()) { toks.push_back(cur); cur.clear(); }
+            } else {
+                cur.push_back(ch);
+            }
+        }
+        if (!cur.empty()) toks.push_back(cur);
+        std::vector<float> nums;
+        for (const auto& tok : toks) {
+            if (const auto c = resolve_color(tok)) {
+                out.glow_color = *c;
+            } else if (const auto l = ParseLength(tok)) {
+                nums.push_back(*l);
+            } else {
+                try {
+                    nums.push_back(std::stof(tok));
+                } catch (...) {
+                }
+            }
+        }
+        if (!nums.empty()) out.glow_radius = nums[0];
+        if (nums.size() > 1) out.glow_intensity = nums[1];
+    }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
             if (const auto c = resolve_color(*v)) out.accent = *c;
