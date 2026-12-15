@@ -97,6 +97,27 @@ void D2D_CLASS::DrawLine(
     ++counters_.draw_calls;
 }
 
+
+namespace {
+
+// CSS letter-spacing maps to per-glyph trailing advance in DirectWrite.
+// SetCharacterSpacing is an IDWriteTextLayout1 addition, so older OS
+// builds without it simply render unspaced text - a safe degradation.
+inline void ApplyLetterSpacing(IDWriteTextLayout* layout,
+                               const TextStyle& style,
+                               size_t wide_length) {
+    if (style.letter_spacing == 0.0f || layout == nullptr) return;
+    Microsoft::WRL::ComPtr<IDWriteTextLayout1> layout1;
+    if (FAILED(layout->QueryInterface(IID_PPV_ARGS(&layout1))) || !layout1)
+        return;
+    const DWRITE_TEXT_RANGE full_range{
+        0, static_cast<UINT32>(wide_length)};
+    layout1->SetCharacterSpacing(0.0f, style.letter_spacing, 0.0f,
+                                 full_range);
+}
+
+}  // namespace
+
 void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle style) {
     RequireFrame();
     rect = NormalizeRect(rect);
@@ -119,6 +140,9 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     cache_key.push_back('');
     cache_key.push_back(style.underline ? 'U' : '-');
     cache_key.push_back(style.strikethrough ? 'S' : '-');
+    // Letter spacing participates in layout so it must be key material.
+    cache_key.append(reinterpret_cast<const char*>(&style.letter_spacing),
+                     sizeof(style.letter_spacing));
 
     // Layout reuse across DrawTextLayout calls provokes an access
     // violation inside d2d1.dll on this driver/OS build (verified
@@ -159,6 +183,7 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
             if (style.underline) layout->SetUnderline(TRUE, full_range);
             if (style.strikethrough)
                 layout->SetStrikethrough(TRUE, full_range);
+            ApplyLetterSpacing(layout.Get(), style, wide_text.size());
         }
         if (text_cache_on) {
             LruPut(text_layouts_, text_layout_lru_, cache_key, layout, 256);
@@ -190,6 +215,8 @@ Layout::Size D2D_CLASS::MeasureText(std::string_view text, TextStyle style) cons
     std::string& cache_key = key_scratch_;
     cache_key.clear();
     AppendStyleKey(cache_key, style);
+    cache_key.append(reinterpret_cast<const char*>(&style.letter_spacing),
+                     sizeof(style.letter_spacing));
     cache_key.push_back('\x1f');
     cache_key.append(text);
     if (auto* cached = LruGet(measure_cache_, measure_lru_, cache_key);
@@ -212,6 +239,7 @@ Layout::Size D2D_CLASS::MeasureText(std::string_view text, TextStyle style) cons
         "IDWriteFactory::CreateTextLayout"
     );
 
+    ApplyLetterSpacing(layout.Get(), style, wide_text.size());
     DWRITE_TEXT_METRICS metrics{};
     ThrowIfFailed(layout->GetMetrics(&metrics), "IDWriteTextLayout::GetMetrics");
     const Layout::Size size(metrics.widthIncludingTrailingWhitespace, metrics.height);

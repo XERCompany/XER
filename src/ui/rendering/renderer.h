@@ -33,6 +33,7 @@ struct TextStyle {
     std::string family;
     // CSS text-decoration. Trailing members for the same aggregate-
     // init reason as family.
+    float letter_spacing = 0.0f;
     bool underline = false;
     bool strikethrough = false;
     // CSS font-style: italic/oblique both map onto the DirectWrite

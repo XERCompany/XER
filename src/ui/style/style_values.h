@@ -72,6 +72,10 @@ struct CssVisualOverrides {
     // outline-color/width: painted by the compositor as a focus ring
     // outside the widget box (universal, mirrors the browser behavior
     // of outline not affecting layout).
+    // letter-spacing in device-independent pixels; consumed into
+    // TextStyle by ApplyCssTextOverrides and applied through
+    // IDWriteTextLayout1::SetCharacterSpacing at render time.
+    std::optional<float> letter_spacing;
     // cursor: 0=default(auto), 1=pointer, 2=text, 3=grab, 4=move,
     // 5=not-allowed, 6=crosshair, 7=ew-resize, 8=ns-resize. Read by
     // the window's WM_SETCURSOR handler through the hovered widget's
@@ -90,7 +94,7 @@ struct CssVisualOverrides {
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform || text_decoration || italic || shadow_color || outline_color || cursor;
+               font_weight || accent || text_transform || text_decoration || italic || shadow_color || outline_color || cursor || letter_spacing;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

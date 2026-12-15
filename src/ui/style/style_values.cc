@@ -204,6 +204,7 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
         text_style->strikethrough = (*css.text_decoration & 2) != 0;
     }
     if (css.italic) text_style->italic = *css.italic;
+    if (css.letter_spacing) text_style->letter_spacing = *css.letter_spacing;
 }
 
 std::string ApplyTextTransform(std::string_view text, int transform) {
@@ -263,6 +264,11 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         else if (*v == "lowercase") out.text_transform = 2;
         else if (*v == "capitalize") out.text_transform = 3;
         else out.text_transform = 0;
+    }
+    if (const std::string* v = style.Get("letter-spacing")) {
+        // "normal" is zero spacing; lengths parse through the usual path.
+        if (*v == "normal") out.letter_spacing = 0.0f;
+        else if (const auto l = ParseLength(*v)) out.letter_spacing = *l;
     }
     if (const std::string* v = style.Get("cursor")) {
         if (*v == "pointer") out.cursor = 1;

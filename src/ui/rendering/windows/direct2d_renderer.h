@@ -12,6 +12,7 @@
 #include <d3d11.h>
 #include <dxgi1_3.h>
 #include <dwrite.h>
+#include <dwrite_1.h>
 #include <wrl/client.h>
 
 #include <list>
