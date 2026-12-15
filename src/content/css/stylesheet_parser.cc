@@ -106,21 +106,54 @@ void ExpandShorthands(std::vector<StyleDeclaration>* decls) {
 
 }  // namespace
 
-StyleSheet ParseStyleSheet(const std::string& css_text,
-                           CascadeOrigin origin) {
-    StyleSheet sheet;
-    sheet.origin = origin;
-    const std::string css = StripComments(css_text);
+namespace {
+
+// Finds the brace matching |open| (which indexes a '{'), depth-counted
+// so nested blocks (@media and future at-rules) are skipped intact.
+std::size_t MatchBrace(const std::string& css, std::size_t open) {
+    int depth = 0;
+    for (std::size_t k = open; k < css.size(); ++k) {
+        if (css[k] == '{') ++depth;
+        else if (css[k] == '}' && --depth == 0) return k;
+    }
+    return std::string::npos;
+}
+
+void ParseRulesInto(const std::string& css, const std::string& media,
+                    StyleSheet* sheet);
+
+// @media <query> { ... } — the inner block re-enters the regular rule
+// parser with the query stamped on every produced rule; nested @media
+// composes with " and ".
+void ParseMediaBlock(const std::string& query, const std::string& body,
+                     const std::string& parent_media, StyleSheet* sheet) {
+    std::string q = Trim(query);
+    std::string composed = parent_media.empty()
+        ? q
+        : (q.empty() ? parent_media : parent_media + " and " + q);
+    ParseRulesInto(body, composed, sheet);
+}
+
+void ParseRulesInto(const std::string& css, const std::string& media,
+                    StyleSheet* sheet) {
     std::size_t i = 0;
     while (i < css.size()) {
         const std::size_t open = css.find('{', i);
         if (open == std::string::npos) break;
-        const std::size_t close = css.find('}', open);
+        const std::size_t close = MatchBrace(css, open);
         if (close == std::string::npos) break;
         const std::string selector_text = Trim(css.substr(i, open - i));
         const std::string body = css.substr(open + 1, close - open - 1);
         i = close + 1;
         if (selector_text.empty()) continue;
+        if (selector_text.rfind("@media", 0) == 0) {
+            ParseMediaBlock(Trim(selector_text.substr(6)), body, media,
+                            sheet);
+            continue;
+        }
+        // Unknown at-rules (@font-face, @keyframes, ...) — skipped
+        // whole; their bodies are not style rules.
+        if (selector_text[0] == '@') continue;
 
         std::vector<StyleDeclaration> decls;
         std::size_t d = 0;
@@ -160,9 +193,19 @@ StyleSheet ParseStyleSheet(const std::string& css_text,
             rule.selector = std::move(sel);
             rule.declarations = decls;
             rule.text = selector_text;
-            sheet.rules.push_back(std::move(rule));
+            rule.media_query = media;
+            sheet->rules.push_back(std::move(rule));
         }
     }
+}
+
+}  // namespace
+
+StyleSheet ParseStyleSheet(const std::string& css_text,
+                           CascadeOrigin origin) {
+    StyleSheet sheet;
+    sheet.origin = origin;
+    ParseRulesInto(StripComments(css_text), "", &sheet);
     return sheet;
 }
 

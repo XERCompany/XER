@@ -18,6 +18,10 @@ struct StyleRule {
     Selector selector;
     std::vector<StyleDeclaration> declarations;
     std::string text;  // original selector text (diagnostics)
+    // @media guard — empty means unconditional. Nested blocks compose
+    // with " and ". Evaluated against the scope's MediaEnvironment at
+    // RuleSet compile time (non-matching rules are not added at all).
+    std::string media_query;
 };
 
 enum class CascadeOrigin : std::uint8_t { kUserAgent, kUser, kAuthor };

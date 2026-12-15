@@ -1,6 +1,7 @@
 #ifndef XER_UI_STYLE_WIDGET_STYLE_HOST_H
 #define XER_UI_STYLE_WIDGET_STYLE_HOST_H
 
+#include "content/css/media_query.h"
 #include <functional>
 #include <memory>
 #include <string>
@@ -59,6 +60,20 @@ public:
     // Syncs the widget subtree, invalidates and recalculates styles.
     // Returns the number of widgets whose computed style changed.
     int Update(const std::shared_ptr<Widgets::Widget>& root);
+
+    // The environment @media queries evaluate against. Width/height are
+    // the viewport in px — typically the window size; dark mirrors the
+    // active theme. A change recompiles the RuleSet on the next Update
+    // and re-resolves the whole tree (a crossed min-width boundary can
+    // flip any rule). Zero dimensions mean "unknown" — min/max-width
+    // queries then pass, matching the pre-@media behavior.
+    void SetMediaEnvironment(float width, float height, bool dark) {
+        Content::CSS::MediaEnvironment env;
+        env.width = width;
+        env.height = height;
+        env.dark = dark;
+        scope_.SetMediaEnvironment(env);
+    }
 
     // Last computed style for |widget| (nullptr before first Update).
     std::shared_ptr<const Content::CSS::ComputedStyle> StyleFor(
