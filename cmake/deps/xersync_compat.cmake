@@ -149,7 +149,11 @@ function(xer_resolve_compat_package package_name)
         # ScriptShape/ScriptFreeCache) — system import lib, must ride the
         # interface since the static archive carries no transitive info.
         if(WIN32 AND TARGET unofficial::skia::skia)
-            target_link_libraries(unofficial::skia::skia INTERFACE usp10)
+            # usp10: uniscribe text shaping. d3dcompiler/d3d11/d3d12/dxgi:
+            # the ganesh D3D backend compiled into the GPU-enabled skia
+            # archive — the xwin sdk ships all four import libs.
+            target_link_libraries(unofficial::skia::skia INTERFACE
+                usp10 d3dcompiler d3d11 d3d12 dxgi)
         endif()
 
     elseif(package_name STREQUAL "unofficial-libmupdf")
