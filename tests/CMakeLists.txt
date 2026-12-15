@@ -52,6 +52,8 @@ add_test(NAME XER_ContentApps_Smoke COMMAND XER_ContentApps_Smoke)
 
 add_executable(XER_Media_Smoke media_smoke.cc)
 target_link_libraries(XER_Media_Smoke PRIVATE XER_Media XER_Video XER_ContentCSS)
+target_compile_definitions(XER_Media_Smoke PRIVATE
+    XER_TEST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_include_directories(XER_Media_Smoke PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(XER_Media_Smoke PRIVATE cxx_std_23)
 add_test(NAME XER_Media_Smoke COMMAND XER_Media_Smoke)

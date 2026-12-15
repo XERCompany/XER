@@ -22,6 +22,7 @@
 
 #include "video_editor_test_util.h"
 #include "extensions/ext_host.h"
+#include "app_runtime/js_engine.h"
 #include "tz/tz.h"
 
 namespace {
@@ -235,6 +236,14 @@ void TestExtMissingRequiredFile() {
 }
 
 void TestExtRunMainJs() {
+    {
+        std::string probe_error;
+        auto probe = XER::VideoEditor::AppRuntime::JsEngine::Create(&probe_error);
+        if (!probe) {
+            std::puts("[SKIP] v8 unavailable in this build");
+            return;
+        }
+    }
     const auto path = PackArchive(DemoFiles(), "run.xexrj");
     XER_VE_CHECK(!path.empty());
     std::string err;

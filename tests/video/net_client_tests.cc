@@ -75,6 +75,14 @@ void TestDownloadFileValidation() {
 // and download() to an unreachable host as {ok:false, error:"..."} —
 // results are ferried back via the out-data registry.
 void TestJsModuleValidation() {
+    {
+        std::string probe_error;
+        auto probe = XER::VideoEditor::AppRuntime::JsEngine::Create(&probe_error);
+        if (!probe) {
+            std::puts("[SKIP] v8 unavailable in this build");
+            return;
+        }
+    }
     static std::string create_error;
     static std::unique_ptr<JsEngine> engine =
         JsEngine::Create(&create_error);

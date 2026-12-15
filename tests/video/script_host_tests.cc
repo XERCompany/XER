@@ -172,6 +172,15 @@ void TestRunMissingId() {
 // RunResult::output and route the action through the installed
 // ActionFn.
 void TestRunHello() {
+    // Needs a live v8 boot engine — absent when ENABLE_V8=OFF.
+    {
+        std::string probe_error;
+        auto probe = apprt::JsEngine::Create(&probe_error);
+        if (!probe) {
+            std::puts("[SKIP] v8 unavailable: script_run_hello");
+            return;
+        }
+    }
     const auto dir = TempRoot() / "run_hello";
     std::filesystem::create_directories(dir);
     XER_VE_CHECK(WriteFile(

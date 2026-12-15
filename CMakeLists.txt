@@ -702,13 +702,18 @@ if(MINGW AND COMMAND xer_stage_runtime_dlls)
         xer_stage_runtime_dlls("${CMAKE_BINARY_DIR}/bin"
                                "${_toolchain_bin}" ${_ggml_seeds})
     endif()
+endif()
 
-    # The xersync ffmpeg-builds distribution is shared-only: consumers
-    # link the import libs and need av*.dll/sw*.dll beside the exe at
-    # runtime. Nothing else stages them (pe_deps TARGET mode only walks
-    # the toolchain bin), so seed the transitive closure from the
-    # prefix bin directory — the objdump walk then copies exactly the
-    # DLLs that actually exist, OS-provided names are skipped.
+# The xersync ffmpeg-builds distribution is shared-only on every
+# Windows toolchain: consumers link the import libs and need
+# av*.dll/sw*.dll beside the exe at runtime. Nothing else stages them
+# (pe_deps TARGET mode only walks the toolchain bin), so seed the
+# transitive closure from the prefix bin directory — the objdump walk
+# then copies exactly the DLLs that actually exist, OS-provided names
+# are skipped. Was MINGW-gated: the clang-cl build links the same
+# shared ffmpeg and silently produced executables that hang in the
+# loader without these beside them.
+if(WIN32 AND COMMAND xer_stage_runtime_dlls)
     if(XER_XERSYNC_PREFIX AND IS_DIRECTORY "${XER_XERSYNC_PREFIX}/bin")
         file(GLOB _xer_prefix_rt "${XER_XERSYNC_PREFIX}/bin/*.dll")
         set(_prefix_seeds)

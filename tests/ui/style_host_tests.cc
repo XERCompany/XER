@@ -124,8 +124,11 @@ XER_UI_TEST(StyleHost_InlineAndAttributeSelectors) {
     XER::UI::Test::ExpectEqual(std::string("green"),
                                ValueOf(*inp, "color"), "inline wins",
                                __FILE__, __LINE__);
+    // The border shorthand expands to longhands at parse time (CSS
+    // cascade semantics) — the computed style carries border-width,
+    // not the shorthand itself.
     XER::UI::Test::ExpectEqual(std::string("1px"),
-                               ValueOf(*inp, "border"), "attr match",
+                               ValueOf(*inp, "border-width"), "attr match",
                                __FILE__, __LINE__);
 }
 

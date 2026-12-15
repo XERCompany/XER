@@ -499,8 +499,12 @@ void TestFrameCacheSink() {
 void TestBufferedDataSource() {
     namespace M = XER::Media;
     std::string err;
-    auto* raw = M::DataSource::CreateFileSource(
-        "D:/Developers/XER3/CMakeLists.txt", &err);
+    // Was hardcoded to D:/Developers/XER3/CMakeLists.txt — the original
+    // dev machine layout, nonexistent anywhere else. Use the repo's own
+    // root CMakeLists via the compile-time source dir instead.
+    const std::string probe_file =
+        std::string(XER_TEST_SOURCE_DIR) + "/CMakeLists.txt";
+    auto* raw = M::DataSource::CreateFileSource(probe_file, &err);
     if (!raw) {
         CHECK(false, "bds: file source open");
         return;
