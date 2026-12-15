@@ -46,7 +46,8 @@ D2D1_RECT_F ToRect(Layout::Rect rect) {
 
 std::string FormatKey(const TextStyle& style) {
     return std::to_string(style.size) + "|" + std::to_string(style.weight) +
-           "|" + (style.monospace ? "m" : "p") + "|" + style.family;
+           "|" + (style.monospace ? "m" : "p") + "|" + style.family +
+           "|" + (style.italic ? "i" : "n");
 }
 
 // Appends a float/int to a cache key without allocating temporaries
@@ -72,6 +73,8 @@ void AppendStyleKey(std::string& out, const TextStyle& style) {
     out.push_back(style.monospace ? 'm' : 'p');
     out.push_back('|');
     out.append(style.family);
+    out.push_back('|');
+    out.push_back(style.italic ? 'i' : 'n');
 }
 
 // LRU lookup: promotes the hit to the front of `order` (most recent).

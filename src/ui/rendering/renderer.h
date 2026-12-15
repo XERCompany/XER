@@ -35,6 +35,9 @@ struct TextStyle {
     // init reason as family.
     bool underline = false;
     bool strikethrough = false;
+    // CSS font-style: italic/oblique both map onto the DirectWrite
+    // italic style (oblique angles are not consumed).
+    bool italic = false;
 };
 
 class Renderer {

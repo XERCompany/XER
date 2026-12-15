@@ -270,7 +270,8 @@ Microsoft::WRL::ComPtr<IDWriteTextFormat> D2D_CLASS::CreateTextFormat(
             family,
             nullptr,
             static_cast<DWRITE_FONT_WEIGHT>(std::clamp(style.weight, 1, 999)),
-            DWRITE_FONT_STYLE_NORMAL,
+            style.italic ? DWRITE_FONT_STYLE_ITALIC
+                         : DWRITE_FONT_STYLE_NORMAL,
             DWRITE_FONT_STRETCH_NORMAL,
             style.size,
             L"en-us",

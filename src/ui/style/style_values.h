@@ -63,6 +63,8 @@ struct CssVisualOverrides {
     // by the widget set yet; overline has no meaning in single-line
     // widget text and is dropped.
     std::optional<int> text_decoration;
+    // font-style: true for italic/oblique (oblique angles not consumed).
+    std::optional<bool> italic;
     // accent-color: the CSS form-control tint (checkbox/radio/range/
     // progress). Distinct from the :root token cascade - this one is
     // per-widget like the spec says.
@@ -70,7 +72,7 @@ struct CssVisualOverrides {
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform || text_decoration;
+               font_weight || accent || text_transform || text_decoration || italic;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable
