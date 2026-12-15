@@ -2,7 +2,7 @@
 
 ## Overview
 
-A deep module providing universal WinAPI-based UI with ShadcnUI-style widgets, full ColorSpace support, and HDR rendering.
+A deep module providing universal WinAPI-based UI with modern desktop widgets, full ColorSpace support, and HDR rendering.
 
 ## Design Principles
 
@@ -43,7 +43,7 @@ src/ui/
 │   ├── flex_layout.h/cc
 │   ├── grid_layout.h/cc
 │   └── constraints.h/cc
-├── theme/                 # ShadcnUI-style theming
+├── theme/                 # Modern theming
 │   ├── theme.h/cc
 │   ├── color_palette.h/cc
 │   ├── typography.h/cc
@@ -243,7 +243,7 @@ private:
 } // namespace XER::UI::Widgets
 ```
 
-## Theme System (ShadcnUI-style)
+## Theme System
 
 ### Theme Interface
 ```cpp
@@ -277,7 +277,7 @@ public:
     // Typography access
     TypographyToken GetTypography(const std::string& name) const;
 
-    // Predefined ShadcnUI-style palettes
+    // Predefined modern palettes
     void LoadZincPalette();
     void LoadSlatePalette();
     void LoadNeutralPalette();
@@ -497,7 +497,7 @@ int main() {
 2. Create ColorSpace module with HDR support
 3. Implement base widget system
 4. Add Direct2D renderer with HDR
-5. Create ShadcnUI-style theme system
+5. Create the theme system
 6. Implement layout algorithms
 7. Add example applications
 8. Write comprehensive tests

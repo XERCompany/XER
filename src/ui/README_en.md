@@ -2,7 +2,7 @@
 
 [English](README_en.md) | [Русский](README_ru.md)
 
-Universal WinAPI-based UI framework with ShadcnUI-style widgets, full ColorSpace support, and HDR rendering.
+Universal WinAPI-based UI framework with modern desktop widgets, full ColorSpace support, and HDR rendering.
 
 ## Overview
 
@@ -11,7 +11,7 @@ A deep module providing a modern UI framework built on pure WinAPI with:
 - **High Leverage**: Complex UI operations through simple function calls
 - **ColorSpace Support**: Full support for sRGB, Display P3, Rec.2020, and HDR (PQ/HLG)
 - **HDR Rendering**: Windows HDR API integration for high dynamic range displays
-- **ShadcnUI Style**: Modern, clean widget design inspired by ShadcnUI
+- **Modern Widget Style**: Clean, contemporary widget design
 - **Deep Architecture**: All WinAPI complexity hidden in platform layer
 
 ## Architecture
