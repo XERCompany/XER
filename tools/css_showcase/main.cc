@@ -65,6 +65,17 @@ int main() {
     primary->AddStyleClass("primary");
     root->AddChild(primary);
 
+    auto dashed = std::make_shared<Widgets::Label>();
+    dashed->SetText("border-style: dashed");
+    dashed->AddStyleClass("dash-demo");
+    root->AddChild(dashed);
+
+    auto spaced = std::make_shared<Widgets::Label>();
+    spaced->SetText("letter-spacing: 3px, hsl bg");
+    spaced->AddStyleClass("space-demo");
+    root->AddChild(spaced);
+
+
     auto danger = std::make_shared<Widgets::Button>("Danger — class + vars");
     danger->AddStyleClass("danger");
     root->AddChild(danger);
@@ -219,6 +230,8 @@ int main() {
             margin: 6px 12px;
             color: #9f1239;
         }
+.dash-demo { border: 2px dashed #7c3aed; margin: 4px; padding: 4px; }
+.space-demo { letter-spacing: 3px; background-color: hsl(210, 80%, 92%); color: hsl(210, 90%, 25%); margin: 4px; }
         .teal-accent {
             accent-color: #0d9488;
             margin: 6px 12px;

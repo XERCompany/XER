@@ -96,6 +96,7 @@ void D2D_CLASS::StrokeRectDashed(
     // dashed/dotted rendering in browsers is UA-defined, so the common
     // 3/1 (dash) and 1/1 (dot, rounded caps) conventions apply.
     D2D1_STROKE_STYLE_PROPERTIES props{};
+    props.dashStyle = D2D1_DASH_STYLE_CUSTOM;
     props.dashCap = D2D1_CAP_STYLE_ROUND;
     props.startCap = D2D1_CAP_STYLE_ROUND;
     props.endCap = D2D1_CAP_STYLE_ROUND;
