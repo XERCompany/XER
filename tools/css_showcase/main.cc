@@ -52,7 +52,7 @@ int main() {
     if (!app.Initialize()) return 1;
 
     auto window = std::make_shared<Core::Window>();
-    if (!window->Create("XER CSS Showcase", 520, 640)) return 1;
+    if (!window->Create("XER CSS Showcase", 520, 940)) return 1;
 
     auto root = std::make_shared<VStack>();
 
@@ -94,6 +94,33 @@ int main() {
     minmaxed->AddStyleClass("minmax-demo");
     root->AddChild(minmaxed);
 
+
+    auto gradient = std::make_shared<Widgets::Label>();
+    gradient->SetText("linear-gradient(135deg) background");
+    gradient->AddStyleClass("gradient-demo");
+    root->AddChild(gradient);
+
+    auto glowing = std::make_shared<Widgets::Button>("XER glow");
+    glowing->AddStyleClass("glow-demo");
+    root->AddChild(glowing);
+
+    auto pulsing = std::make_shared<Widgets::Button>("@keyframes pulse");
+    pulsing->AddStyleClass("pulse-demo");
+    root->AddChild(pulsing);
+
+    auto shimmering = std::make_shared<Widgets::Button>("XER shimmer");
+    shimmering->AddStyleClass("shimmer-demo");
+    root->AddChild(shimmering);
+
+    auto springy = std::make_shared<Widgets::Button>(
+        "spring() timing — hover me");
+    springy->AddStyleClass("spring-demo");
+    root->AddChild(springy);
+
+    auto envdemo = std::make_shared<Widgets::Label>();
+    envdemo->SetText("@environment get(BRAND) + system(accent)");
+    envdemo->AddStyleClass("env-demo");
+    root->AddChild(envdemo);
 
     auto danger = std::make_shared<Widgets::Button>("Danger — class + vars");
     danger->AddStyleClass("danger");
@@ -265,6 +292,47 @@ int main() {
                 font-size: 16px;
             }
             .title { color: #7c3aed; }
+        }
+            .gradient-demo {
+            background: linear-gradient(135deg, #7c3aed, #0ea5e9 60%, #22d3ee);
+            color: #ffffff;
+            border-radius: 10px;
+            margin: 8px 12px;
+            height: 36px;
+        }
+        .glow-demo {
+            background-color: #7c3aed;
+            color: #ffffff;
+            -xer-glow: #7c3aed 18px 1.2;
+        }
+        @keyframes pulse {
+            from { opacity: 0.35; }
+            50% { opacity: 1.0; }
+            to { opacity: 0.35; }
+        }
+        .pulse-demo {
+            animation: pulse 2s infinite;
+            background-color: #0ea5e9;
+            color: #ffffff;
+        }
+        .shimmer-demo {
+            background-color: #1f2937;
+            color: #ffffff;
+            -xer-shimmer: 2.4s;
+        }
+        .spring-demo {
+            background-color: #16a34a;
+            color: #ffffff;
+            transition: opacity 0.9s spring(120 9);
+        }
+        .spring-demo:hover { opacity: 0.4; }
+        @environment set(BRAND, #7c3aed);
+        .env-demo {
+            color: get(BRAND);
+            outline-color: system(accent);
+            border: 2px solid system(accent);
+            border-radius: 6px;
+            margin: 8px 12px;
         }
     )css");
 
