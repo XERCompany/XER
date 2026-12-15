@@ -1,6 +1,7 @@
 #ifndef XER_UI_STYLE_STYLE_VALUES_H
 #define XER_UI_STYLE_STYLE_VALUES_H
 
+#include <vector>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -86,10 +87,16 @@ struct CssVisualOverrides {
     std::optional<int> cursor;
     std::optional<Theme::Color> outline_color;
     std::optional<float> outline_width;
-    std::optional<Theme::Color> shadow_color;
-    float shadow_x = 0.0f;
-    float shadow_y = 0.0f;
-    float shadow_blur = 0.0f;
+    // box-shadow layers in paint order (first specified = topmost).
+    // Empty when no shadow applies; spread stays folded into blur and
+    // inset remains unparsed - both documented simplifications.
+    struct ShadowLayer {
+        Theme::Color color;
+        float x = 0.0f;
+        float y = 0.0f;
+        float blur = 0.0f;
+    };
+    std::vector<ShadowLayer> shadows;
     // accent-color: the CSS form-control tint (checkbox/radio/range/
     // progress). Distinct from the :root token cascade - this one is
     // per-widget like the spec says.
@@ -98,7 +105,7 @@ struct CssVisualOverrides {
         return fill || stroke || text || radius || stroke_width ||
                stroke_dash ||
                font_size || padding || text_align || font_family ||
-               font_weight || accent || text_transform || text_decoration || italic || shadow_color || outline_color || cursor || letter_spacing;
+               font_weight || accent || text_transform || text_decoration || italic || !shadows.empty() || outline_color || cursor || letter_spacing;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

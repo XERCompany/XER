@@ -667,11 +667,14 @@ void WidgetTree::RenderSubtree(
         // get their background for free.
         if (const auto computed = widget->GetComputedStyle()) {
             const auto css = CSS::ReadCssVisuals(*computed);
-            if (css.shadow_color && css.shadow_color->a > 0.0f) {
-                renderer.DrawShadow(widget->bounds_,
-                                    css.radius.value_or(0.0f),
-                                    css.shadow_blur, *css.shadow_color,
-                                    css.shadow_x, css.shadow_y);
+            // Multi-shadow: CSS paints the first layer topmost, so
+            // iteration runs back-to-front and later layers land on top.
+            for (auto it = css.shadows.rbegin(); it != css.shadows.rend(); ++it) {
+                if (it->color.a > 0.0f) {
+                    renderer.DrawShadow(widget->bounds_,
+                                        css.radius.value_or(0.0f),
+                                        it->blur, it->color, it->x, it->y);
+                }
             }
             if (css.fill && css.fill->a > 0.0f) {
                 renderer.FillRect(widget->bounds_, *css.fill,
