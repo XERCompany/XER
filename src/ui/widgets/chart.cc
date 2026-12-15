@@ -1,4 +1,5 @@
 #include "chart.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -283,8 +284,10 @@ void Chart::Render(Rendering::Renderer& renderer,
 
     // Title.
     if (!title_.empty()) {
-        const Rendering::TextStyle ts{tokens.foreground,
+        Rendering::TextStyle ts{tokens.foreground,
                                       tokens.font_body, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ts);
         Layout::Rect tr{b.x + 12.0f, b.y + 6.0f, b.width - 24.0f, 24.0f};
         renderer.DrawText(title_, tr, ts);
     }
@@ -292,8 +295,10 @@ void Chart::Render(Rendering::Renderer& renderer,
     // Empty state: centered muted text instead of a bare widget.
     if (series_.empty() || PointCount() == 0) {
         if (!empty_text_.empty()) {
-            const Rendering::TextStyle es{tokens.muted,
+            Rendering::TextStyle es{tokens.muted,
                                           tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &es);
             const auto sz = renderer.MeasureText(empty_text_, es);
             Layout::Rect er{b.x + (b.width - sz.width) * 0.5f,
                             b.y + (b.height - sz.height) * 0.5f,
@@ -308,8 +313,10 @@ void Chart::Render(Rendering::Renderer& renderer,
 
     // Grid: 4 horizontal lines + min/max labels.
     if (show_grid_) {
-        const Rendering::TextStyle gs{tokens.muted, tokens.font_small,
+        Rendering::TextStyle gs{tokens.muted, tokens.font_small,
                                       400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &gs);
         for (int i = 0; i <= 4; ++i) {
             const float fy = plot.y + plot.height * i / 4.0f;
             renderer.DrawLine({plot.x, fy}, {plot.x + plot.width, fy},
@@ -410,8 +417,10 @@ void Chart::Render(Rendering::Renderer& renderer,
 
     // X category labels, thinned to roughly one per ~56 DIP.
     if (!x_labels_.empty()) {
-        const Rendering::TextStyle xs{tokens.muted, tokens.font_small,
+        Rendering::TextStyle xs{tokens.muted, tokens.font_small,
                                       400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &xs);
         const size_t count = x_labels_.size();
         const size_t step = std::max<size_t>(
             1, static_cast<size_t>(std::ceil(
@@ -430,8 +439,10 @@ void Chart::Render(Rendering::Renderer& renderer,
     // Legend.
     if (show_legend_ && !series_.empty()) {
         float lx = legend_rect_.x;
-        const Rendering::TextStyle ls{tokens.foreground,
+        Rendering::TextStyle ls{tokens.foreground,
                                       tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ls);
         for (size_t i = 0; i < series_.size(); ++i) {
             const auto color = SeriesColor(i, tokens);
             renderer.FillRect({lx, legend_rect_.y + 6.0f, 10.0f, 10.0f},
@@ -454,8 +465,10 @@ void Chart::Render(Rendering::Renderer& renderer,
             const std::string text = s.label.empty()
                 ? FormatValue(v)
                 : s.label + ": " + FormatValue(v);
-            const Rendering::TextStyle ts{tokens.foreground,
+            Rendering::TextStyle ts{tokens.foreground,
                                           tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ts);
             const auto sz = renderer.MeasureText(text, ts);
             const float bw = sz.width + 16.0f;
             const float bh = sz.height + 10.0f;

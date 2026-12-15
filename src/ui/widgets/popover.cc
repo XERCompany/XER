@@ -1,4 +1,5 @@
 #include "popover.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -55,8 +56,10 @@ public:
         const float pad = 14.0f;
         float y = bounds.y + pad;
         if (!title_.empty()) {
-            const Rendering::TextStyle style{tokens.foreground,
+            Rendering::TextStyle style{tokens.foreground,
                                              tokens.font_body, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
             Layout::Rect tr{bounds.x + pad, y, bounds.width - pad * 2.0f,
                             tokens.font_body * 1.4f};
             renderer.DrawText(title_, tr, style);

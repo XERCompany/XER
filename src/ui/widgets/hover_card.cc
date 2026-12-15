@@ -1,4 +1,5 @@
 #include "hover_card.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -67,16 +68,20 @@ public:
         float y = bounds.y + pad;
 
         if (!title_.empty()) {
-            const Rendering::TextStyle style{WithAlpha(tokens.foreground, alpha),
+            Rendering::TextStyle style{WithAlpha(tokens.foreground, alpha),
                                              tokens.font_body, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
             Layout::Rect tr{bounds.x + pad, y, bounds.width - pad * 2.0f,
                             tokens.font_body * 1.4f};
             renderer.DrawText(title_, tr, style);
             y += tr.height + 4.0f;
         }
         if (!description_.empty()) {
-            const Rendering::TextStyle style{WithAlpha(tokens.muted, alpha),
+            Rendering::TextStyle style{WithAlpha(tokens.muted, alpha),
                                              tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
             const float h =
                 static_cast<float>(Utf8Length(description_)) * 0 +
                 tokens.font_small * 2.6f;
@@ -95,11 +100,13 @@ public:
                                         ? WithAlpha(tokens.accent, alpha)
                                         : WithAlpha(tokens.muted, alpha);
             renderer.FillRect(br, bg, tokens.radius_medium);
-            const Rendering::TextStyle style{
+            Rendering::TextStyle style{
                 WithAlpha(action_hover_ ? tokens.accent_foreground
                                         : tokens.foreground,
                          alpha),
                 tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
             const auto ts = renderer.MeasureText(action_label_, style);
             Layout::Rect tr{br.x + (br.width - ts.width) * 0.5f,
                             br.y + (br.height - ts.height) * 0.5f,

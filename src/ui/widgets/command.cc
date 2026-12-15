@@ -1,4 +1,5 @@
 #include "command.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -229,7 +230,9 @@ void Command::Render(Rendering::Renderer& renderer,
     const std::string shown =
         query_.empty() ? placeholder_ : query_;
     const Theme::Color qc = query_.empty() ? tokens.muted : tokens.foreground;
-    const Rendering::TextStyle qstyle{qc, tokens.font_body, 400};
+    Rendering::TextStyle qstyle{qc, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &qstyle);
     const auto q_sample = shown.empty()
         ? std::string_view("Ag") : std::string_view(shown);
     const float qh = renderer.MeasureText(q_sample, qstyle).height;
@@ -246,7 +249,9 @@ void Command::Render(Rendering::Renderer& renderer,
             if (!trail.empty()) trail += " / ";
             trail += page.label;
         }
-        const Rendering::TextStyle bs{tokens.muted, tokens.font_small, 500};
+        Rendering::TextStyle bs{tokens.muted, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &bs);
         const float bh = renderer.MeasureText(trail, bs).height;
         Layout::Rect br{ir.x + 2.0f, ir.Bottom() + 4.0f, ir.width - 4.0f,
                         bh + 1.0f};
@@ -274,7 +279,9 @@ void Command::Render(Rendering::Renderer& renderer,
         const auto& item = CurrentItems()[filtered[i]];
         const Theme::Color tc =
             hi ? tokens.accent_foreground : tokens.foreground;
-        const Rendering::TextStyle ts{tc, tokens.font_small, 500};
+        Rendering::TextStyle ts{tc, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ts);
         const auto i_sample = item.label.empty()
             ? std::string_view("Ag") : std::string_view(item.label);
         const float ith = renderer.MeasureText(i_sample, ts).height;
@@ -283,8 +290,10 @@ void Command::Render(Rendering::Renderer& renderer,
         Layout::Rect tr{lr.x + 14.0f, ity, lr.width - 120.0f, ith + 1.0f};
         renderer.DrawText(item.label, tr, ts);
         if (!item.hint.empty()) {
-            const Rendering::TextStyle hs{tokens.muted, tokens.font_small,
+            Rendering::TextStyle hs{tokens.muted, tokens.font_small,
                                           400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &hs);
             Layout::Rect hr{lr.x + lr.width - 110.0f, ity,
                             100.0f, ith + 1.0f};
             renderer.DrawText(item.hint, hr, hs);

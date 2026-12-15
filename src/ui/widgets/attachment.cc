@@ -1,4 +1,5 @@
 #include "attachment.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -83,8 +84,10 @@ void Attachment::Render(Rendering::Renderer& renderer,
     renderer.FillRect(tile, tokens.secondary, tokens.radius_small);
     const std::string ext = ExtensionOf(filename_);
     if (!ext.empty()) {
-        const Rendering::TextStyle style{tokens.foreground,
+        Rendering::TextStyle style{tokens.foreground,
                                          tokens.font_small * 0.7f, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto ts = renderer.MeasureText(ext, style);
         Layout::Rect tr;
         tr.x = tile.x + (tile.width - ts.width) * 0.5f;
@@ -100,10 +103,14 @@ void Attachment::Render(Rendering::Renderer& renderer,
         (remove_rect_.width > 0.0f ? remove_rect_.x : bounds.x + bounds.width)
         - text_x - 6.0f;
 
-    const Rendering::TextStyle name_style{tokens.foreground,
+    Rendering::TextStyle name_style{tokens.foreground,
                                           tokens.font_small, 500};
-    const Rendering::TextStyle meta_style{tokens.muted, tokens.font_small * 0.85f,
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &name_style);
+    Rendering::TextStyle meta_style{tokens.muted, tokens.font_small * 0.85f,
                                           400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &meta_style);
 
     float ty = bounds.y + pad;
     if (!meta_.empty()) {

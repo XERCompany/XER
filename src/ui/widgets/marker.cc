@@ -1,4 +1,5 @@
 #include "marker.h"
+#include "style/style_values.h"
 
 #include <utility>
 
@@ -32,7 +33,9 @@ void Marker::SetText(std::string text) {
 void Marker::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     const auto bounds = GetBounds();
     renderer.FillRect(bounds, tokens.hover, tokens.radius_small);
-    const Rendering::TextStyle style{tokens.foreground, tokens.font_body, 400};
+    Rendering::TextStyle style{tokens.foreground, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     renderer.DrawText(text_, CenteredTextRect(renderer, text_, style, 4.0f), style);
 }
 

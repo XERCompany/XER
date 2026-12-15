@@ -1,4 +1,5 @@
 #include "input_otp.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -96,7 +97,9 @@ void InputOTP::Render(Rendering::Renderer& renderer,
     const auto bounds = GetBounds();
     if (bounds.width <= 0.0f || bounds.height <= 0.0f) return;
 
-    const Rendering::TextStyle style{tokens.foreground, tokens.font_title, 600};
+    Rendering::TextStyle style{tokens.foreground, tokens.font_title, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     for (int i = 0; i < length_; ++i) {
         const auto cell = CellRect(i, bounds);
         const bool active = IsFocused() && i == focused_cell_;

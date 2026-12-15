@@ -1,4 +1,5 @@
 #include "bubble.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -69,7 +70,9 @@ void Bubble::Render(Rendering::Renderer& renderer,
 
     const float pad_x = 12.0f;
     const float pad_y = 8.0f;
-    const Rendering::TextStyle style{text_color, tokens.font_body, 400};
+    Rendering::TextStyle style{text_color, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     Layout::Rect text_rect;
     text_rect.x = bounds.x + pad_x;
     text_rect.y = bounds.y + pad_y;

@@ -1,4 +1,5 @@
 #include "confirm.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -346,8 +347,10 @@ void ConfirmButton::Render(Rendering::Renderer& renderer,
     const float min_pad = size_ == ButtonSize::Small ? 6.0f : 8.0f;
     if (phrase_armed) {
         // Inline phrase field: typed text + caret, or the muted hint.
-        const Rendering::TextStyle field_style{
+        Rendering::TextStyle field_style{
             tokens.foreground, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &field_style);
         const auto sample = typed_.empty()
             ? std::string_view("Ag")
             : std::string_view(typed_);
@@ -370,9 +373,11 @@ void ConfirmButton::Render(Rendering::Renderer& renderer,
         } else {
             const float text_w = renderer.MeasureText(typed_, field_style).width;
             const bool matched = !phrase_.empty() && typed_ == phrase_;
-            const Rendering::TextStyle typed_style{
+            Rendering::TextStyle typed_style{
                 matched ? tokens.danger : tokens.foreground,
                 tokens.font_body, matched ? 600 : 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &typed_style);
             renderer.DrawText(
                 typed_,
                 Layout::Rect{surface.x + 10.0f, y,
@@ -391,7 +396,9 @@ void ConfirmButton::Render(Rendering::Renderer& renderer,
         if (armed_ && enabled && style_ != ButtonStyle::Destructive) {
             label_color = lerp(text_color, tokens.danger, 0.85f);
         }
-        const Rendering::TextStyle style{label_color, tokens.font_body, 500};
+        Rendering::TextStyle style{label_color, tokens.font_body, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto sample = label.empty()
             ? std::string_view("Ag")
             : std::string_view(label);

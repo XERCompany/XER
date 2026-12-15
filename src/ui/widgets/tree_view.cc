@@ -1,4 +1,5 @@
 #include "tree_view.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -629,8 +630,10 @@ void TreeView::RenderRow(Rendering::Renderer& renderer,
 
     const auto draw_text = [&](std::string_view text,
                                Theme::Color color, int weight) {
-        const Rendering::TextStyle style{color, tokens.font_small,
+        Rendering::TextStyle style{color, tokens.font_small,
                                          weight};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const float th =
             renderer.MeasureText(text, style).height;
         Layout::Rect tr{x,

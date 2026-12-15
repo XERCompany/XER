@@ -1,4 +1,5 @@
 #include "context_menu.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -221,16 +222,20 @@ void ContextMenu::Render(Rendering::Renderer& renderer, const Theme::Tokens& tok
         if (!item.enabled) {
             label_color = tokens.muted;
         }
-        const Rendering::TextStyle style{
+        Rendering::TextStyle style{
             FA(label_color),
             tokens.font_body,
             400
         };
-        const Rendering::TextStyle check_style{
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
+        Rendering::TextStyle check_style{
             FA(tokens.accent),
             tokens.font_body,
             600
         };
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &check_style);
         const auto sample = item.label.empty()
             ? std::string_view("Ag")
             : std::string_view(item.label);

@@ -1,4 +1,5 @@
 #include "calendar.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <array>
@@ -141,7 +142,9 @@ void Calendar::Render(Rendering::Renderer& renderer,
     const std::string title =
         std::string(kMonths[view_.month - 1]) + " " +
         std::to_string(view_.year);
-    const Rendering::TextStyle ts{tokens.foreground, tokens.font_body, 600};
+    Rendering::TextStyle ts{tokens.foreground, tokens.font_body, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ts);
     Layout::Rect tr{b.x, b.y + 4.0f, b.width, 26.0f};
     renderer.DrawText(title, tr, ts);
     // Nav arrows.
@@ -162,7 +165,9 @@ void Calendar::Render(Rendering::Renderer& renderer,
 
     // Weekday labels.
     static const char* kDays[] = {"Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"};
-    const Rendering::TextStyle ws{tokens.muted, tokens.font_small, 500};
+    Rendering::TextStyle ws{tokens.muted, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ws);
     for (int i = 0; i < 7; ++i) {
         Layout::Rect r{b.x + i * (b.width / 7.0f), b.y + 30.0f,
                        b.width / 7.0f, 18.0f};
@@ -193,7 +198,9 @@ void Calendar::Render(Rendering::Renderer& renderer,
         const Theme::Color tc =
             sel ? tokens.accent_foreground
                 : (!enabled ? tokens.muted : tokens.foreground);
-        const Rendering::TextStyle ds{tc, tokens.font_small, 400};
+        Rendering::TextStyle ds{tc, tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ds);
         // Center the day number.
         const float nw = 20.0f;
         Layout::Rect nr{cell.x + (cell.width - nw) * 0.5f,

@@ -1,4 +1,5 @@
 #include "avatar.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -98,7 +99,9 @@ void Avatar::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
 
     const auto initials = InitialsOf(name_);
     if (!initials.empty()) {
-        const Rendering::TextStyle style{tokens.surface, tokens.font_body, 600};
+        Rendering::TextStyle style{tokens.surface, tokens.font_body, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(initials, circle, style);
     }
 
