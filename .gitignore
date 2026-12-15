@@ -151,3 +151,12 @@ third_party/*/xer-*.cmake
 # official llvm-project release binary + xwin MSVC CRT/SDK sysroot)
 /third_party/llvm-project/
 /third_party/winsdk/
+
+# toolchain+dep artifacts - never commit
+.xwin-cache/
+third_party/toolchains/
+third_party/prefix/
+third_party/.build-deps/
+install-toolchain.log
+build-deps-wave2.log
+x265.log

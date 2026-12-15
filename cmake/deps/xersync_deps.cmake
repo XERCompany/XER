@@ -1,25 +1,22 @@
-# XERSyncDev dependency provider.
+# XER dependency prefix provider.
 #
 # All project libraries are expected in the shared prefix produced by:
-#   xer_sync_dev sync third_party/3RD.xersyunc
-#   xer_sync_dev cmake-gen third_party/3RD.xersyunc
-#   xer_sync_dev --cmake-build-all third_party/3RD.xersyunc
 #
 # This file deliberately does not fall back to vcpkg, apt, pacman, MSYS2 or
 # ad-hoc system include directories. Toolchain/tooling packages used only to
-# bootstrap xer_sync_dev are outside the project dependency graph.
+# bootstrap the toolchain are outside the project dependency graph.
 
 get_filename_component(_xer_repo_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-set(XER_XERSYNC_PREFIX "${_xer_repo_root}/third_party/.xersync-build/prefix"
+set(XER_XERSYNC_PREFIX "${_xer_repo_root}/third_party/prefix"
     CACHE PATH "XERSyncDev dependency prefix")
 
 if(NOT IS_DIRECTORY "${XER_XERSYNC_PREFIX}")
     message(WARNING
         "XERSyncDev dependency prefix does not exist: ${XER_XERSYNC_PREFIX}\n"
-        "Populate it before configuring, for example:\n"
-        "  xer_sync_dev sync third_party/3RD.xersyunc\n"
-        "  xer_sync_dev cmake-gen third_party/3RD.xersyunc\n"
-        "  xer_sync_dev --cmake-build-all third_party/3RD.xersyunc")
+        "Populate it before configuring:
+  powershell -File Install.ps1
+  cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+  cmake --build third_party/.build-deps")
 endif()
 
 list(PREPEND CMAKE_PREFIX_PATH "${XER_XERSYNC_PREFIX}")
@@ -55,7 +52,7 @@ if(NOT PKG_CONFIG_EXECUTABLE)
     if(_xer_pc_candidates)
         list(GET _xer_pc_candidates 0 _xer_pc_exe)
         set(PKG_CONFIG_EXECUTABLE "${_xer_pc_exe}" CACHE FILEPATH
-            "pkg-config executable (xer_sync_dev pkg-config-lite)" FORCE)
+            "pkg-config executable" FORCE)
     endif()
 endif()
 
