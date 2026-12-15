@@ -87,6 +87,29 @@ bool CompoundSelector::Matches(const CSSElement& el,
                 // Stateless, so no dynamic-pseudo bit.
                 if (el.Parent() != nullptr) return false;
                 break;
+            case SimpleSelector::Type::kFirstOfType: {
+                const int idx = el.NthOfTypeIndex();
+                if (idx != 0) return false;
+                break;
+            }
+            case SimpleSelector::Type::kLastOfType: {
+                const int idx = el.NthOfTypeIndex();
+                if (idx < 0 || el.OfTypeCount() < 0 ||
+                    idx != el.OfTypeCount() - 1)
+                    return false;
+                break;
+            }
+            case SimpleSelector::Type::kNthOfType:
+                if (!MatchesNth(s.nth_a, s.nth_b, el.NthOfTypeIndex()))
+                    return false;
+                break;
+            case SimpleSelector::Type::kOnlyChild:
+                if (el.NthChildIndex() != 0 || el.SiblingCount() != 1)
+                    return false;
+                break;
+            case SimpleSelector::Type::kEmpty:
+                if (el.ChildCount() != 0) return false;
+                break;
             case SimpleSelector::Type::kNot: {
                 // Negation: strict-match the inner compound against the
                 // element's real state. In conditional mode the inner
@@ -250,6 +273,19 @@ bool ParsePseudo(CompoundSelector* comp, const std::string& tok,
         const std::size_t close = tok.find(')', open);
         SimpleSelector s;
         s.type = T::kNthChild;
+        ParseNth(tok.substr(open, close == std::string::npos
+                                       ? close : close - open),
+                 &s.nth_a, &s.nth_b);
+        comp->simples.push_back(std::move(s));
+        *i = close == std::string::npos ? tok.size() : close + 1;
+        return true;
+    }
+    static const char kNthType[] = ":nth-of-type(";
+    if (tok.compare(*i, sizeof(kNthType) - 1, kNthType) == 0) {
+        const std::size_t open = *i + sizeof(kNthType) - 1;
+        const std::size_t close = tok.find(')', open);
+        SimpleSelector s;
+        s.type = T::kNthOfType;
         ParseNth(tok.substr(open, close == std::string::npos
                                        ? close : close - open),
                  &s.nth_a, &s.nth_b);

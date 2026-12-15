@@ -35,6 +35,11 @@ public:
     // Structural indices for :nth-child etc; 0-based; -1 = unknown.
     virtual int NthChildIndex() const { return -1; }
     virtual int SiblingCount() const { return -1; }
+    // Of-type indices for :first-of-type/:nth-of-type; -1 = unknown.
+    virtual int NthOfTypeIndex() const { return -1; }
+    virtual int OfTypeCount() const { return -1; }
+    // Child element count for :empty; -1 = unknown.
+    virtual int ChildCount() const { return -1; }
 
     // Bloom filter of this element's own features ORed with every
     // ancestor's features (design doc: ancestor chains are fast-rejected

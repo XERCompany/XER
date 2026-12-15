@@ -22,6 +22,7 @@ struct SimpleSelector {
         kFirstChild, kLastChild, kNthChild, kRoot,
         kDisabled, kEnabled, kChecked,
         kNot,  // :not(<compound>) — nested negation
+        kFirstOfType, kLastOfType, kNthOfType, kOnlyChild, kEmpty,
     };
     Type type = Type::kTag;
     std::string value;       // tag / id / class / attribute name

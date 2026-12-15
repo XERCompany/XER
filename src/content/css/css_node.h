@@ -104,6 +104,25 @@ public:
     int SiblingCount() const override {
         return parent ? static_cast<int>(parent->children.size()) : -1;
     }
+    int NthOfTypeIndex() const override {
+        if (!parent) return -1;
+        int idx = 0;
+        for (const auto& c : parent->children) {
+            if (c.get() == this) return idx;
+            if (c->tag == tag) ++idx;
+        }
+        return -1;
+    }
+    int OfTypeCount() const override {
+        if (!parent) return -1;
+        int n = 0;
+        for (const auto& c : parent->children)
+            if (c->tag == tag) ++n;
+        return n;
+    }
+    int ChildCount() const override {
+        return static_cast<int>(children.size());
+    }
     const CSSElement* Parent() const override { return parent; }
     const CSSElement* PreviousSibling() const override {
         if (!parent) return nullptr;

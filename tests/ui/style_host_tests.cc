@@ -415,6 +415,37 @@ XER_UI_TEST(WidgetTree_PercentExtentsResolveAgainstCell) {
                                "released height fills cell", __FILE__, __LINE__);
 }
 
+XER_UI_TEST(StyleHost_StructuralPseudos) {
+    using XER::UI::Theme::Tokens;
+    auto root = std::make_shared<CssBox>("div");
+    auto first = std::make_shared<CssBox>("button");
+    auto second = std::make_shared<CssBox>("button");
+    auto label = std::make_shared<CssBox>("label");
+    root->AddChild(first);
+    root->AddChild(second);
+    root->AddChild(label);
+    WidgetTree tree;
+    tree.SetRoot(root);
+    tree.SetStyleSheet(
+        "button:first-of-type { width: 111px; }"
+        "button:last-of-type { height: 33px; }"
+        "label:first-of-type { width: 55px; }"
+        "button:nth-of-type(2) { width: 77px; }");
+    tree.Layout({0, 0, 400, 200}, Tokens{});
+    first->SetBounds({0, 0, 400, 200});
+    second->SetBounds({0, 0, 400, 200});
+    label->SetBounds({0, 0, 400, 200});
+    XER::UI::Test::ExpectEqual(111.0f, first->GetBounds().width,
+                               "first-of-type width", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(33.0f, second->GetBounds().height,
+                               "last-of-type height", __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(55.0f, label->GetBounds().width,
+                               "label is first of its type", __FILE__, __LINE__);
+    // second button is nth-of-type(2): width 77 wins over the 400 fill.
+    XER::UI::Test::ExpectEqual(77.0f, second->GetBounds().width,
+                               "nth-of-type width", __FILE__, __LINE__);
+}
+
 XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {
     using XER::UI::Widgets::Event;
     using XER::UI::Widgets::MouseButton;
