@@ -4,6 +4,8 @@
 #include "ui/core/application.h"
 #include "ui/core/window.h"
 #include "ui/widgets/button.h"
+#include "ui/widgets/checkbox.h"
+#include "ui/widgets/slider.h"
 #include "ui/widgets/label.h"
 #include "ui/widgets/widget.h"
 
@@ -91,6 +93,16 @@ int main() {
     serif->AddStyleClass("serif-demo");
     root->AddChild(serif);
 
+    auto underline = std::make_shared<Widgets::Label>();
+    underline->SetText("text-decoration: underline");
+    underline->AddStyleClass("under-demo");
+    root->AddChild(underline);
+
+    auto strike = std::make_shared<Widgets::Label>();
+    strike->SetText("text-decoration: line-through");
+    strike->AddStyleClass("strike-demo");
+    root->AddChild(strike);
+
     auto centered = std::make_shared<Widgets::Label>();
     centered->SetText("text-align: center");
     centered->AddStyleClass("centered");
@@ -100,6 +112,18 @@ int main() {
     responsive->SetText("shrink the window under 480px — I turn red (@media)");
     responsive->AddStyleClass("responsive");
     root->AddChild(responsive);
+
+    auto upper = std::make_shared<Widgets::Button>("text-transform uppercase");
+    upper->AddStyleClass("upper-demo");
+    root->AddChild(upper);
+
+    auto check = std::make_shared<Widgets::Checkbox>(true);
+    check->AddStyleClass("teal-accent");
+    root->AddChild(check);
+
+    auto slider = std::make_shared<Widgets::Slider>();
+    slider->AddStyleClass("teal-accent");
+    root->AddChild(slider);
 
     window->SetContent(root);
 
@@ -167,6 +191,24 @@ int main() {
             margin: 6px 12px;
             font-size: 13px;
             color: #166534;
+        }
+        .upper-demo {
+            text-transform: uppercase;
+            font-weight: 700;
+        }
+        .under-demo {
+            text-decoration: underline;
+            margin: 6px 12px;
+            color: #1d4ed8;
+        }
+        .strike-demo {
+            text-decoration-line: line-through;
+            margin: 6px 12px;
+            color: #9f1239;
+        }
+        .teal-accent {
+            accent-color: #0d9488;
+            margin: 6px 12px;
         }
         @media (max-width: 480px) {
             .responsive {
