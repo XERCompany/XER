@@ -116,18 +116,25 @@ if(XER_YA_DLLS)
         INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}
                  ${CMAKE_CURRENT_SOURCE_DIR}/..)
 else()
-    # Create UI core library — src/content/css joins so Widget and
-    # style/ resolve their XER::Content::CSS references statically.
+    # Static layout: the CSS engine is its own archive (the static
+    # counterpart of the YA.DesginCSS module) so non-UI consumers —
+    # media/content smoke tests, headless style resolution — link it
+    # without pulling the widget tree. XER_UI_Core re-exports it.
     file(GLOB _css_content_sources
         "${CMAKE_SOURCE_DIR}/src/content/css/*.cc")
-    add_library(XER_UI_Core STATIC ${UI_SOURCES} ${UI_HEADERS}
-        ${_css_content_sources})
+    add_library(XER_ContentCSS STATIC ${_css_content_sources})
+    target_include_directories(XER_ContentCSS
+        PUBLIC ${CMAKE_SOURCE_DIR}/src)
+    target_compile_features(XER_ContentCSS PUBLIC cxx_std_23)
+
+    add_library(XER_UI_Core STATIC ${UI_SOURCES} ${UI_HEADERS})
     target_include_directories(XER_UI_Core
         PUBLIC
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/..
     )
-    target_link_libraries(XER_UI_Core PUBLIC ${_ui_public_deps})
+    target_link_libraries(XER_UI_Core PUBLIC ${_ui_public_deps}
+        XER_ContentCSS)
 endif()
 
 if(XER_YA_DLLS)

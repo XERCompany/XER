@@ -53,9 +53,11 @@ struct CssVisualOverrides {
     // end collapse onto the default so theme behavior survives.
     std::optional<int> text_align;
     std::optional<std::string> font_family;  // font-family (first face)
+    std::optional<int> font_weight;          // font-weight 100..900
     bool any() const {
         return fill || stroke || text || radius || stroke_width ||
-               font_size || padding || text_align || font_family;
+               font_size || padding || text_align || font_family ||
+               font_weight;
     }
 };
 // Reads the visual properties understood by widgets. Absent/unparsable

@@ -324,6 +324,15 @@ find_package(unofficial-sqlite3 CONFIG REQUIRED)
 find_package(zstd CONFIG REQUIRED)
 find_package(unofficial-brotli CONFIG REQUIRED)
 find_package(OpenSSL REQUIRED)
+# Static libcrypto uses winsock2 + crypt32 but CMake's FindOpenSSL does
+# not carry them on the imported interface — consumers then fail to
+# link unless they happen to pull ws2_32 transitively (the test targets
+# did not). These are system libs, so attaching them here is correct
+# for every consumer.
+if(WIN32 AND TARGET OpenSSL::Crypto)
+    set_property(TARGET OpenSSL::Crypto APPEND PROPERTY
+        INTERFACE_LINK_LIBRARIES ws2_32 crypt32)
+endif()
 find_package(CURL REQUIRED)
 find_package(unofficial-pthreadpool CONFIG REQUIRED)
 find_package(unofficial-fxdiv CONFIG REQUIRED) 

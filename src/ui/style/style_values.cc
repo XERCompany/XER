@@ -237,6 +237,19 @@ CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                  first != "system-ui")
             out.font_family = first;
     }
+    if (const std::string* v = style.Get("font-weight")) {
+        // Numeric weights pass through clamped to the DirectWrite range;
+        // keywords map onto the CSS standard values.
+        if (*v == "normal") out.font_weight = 400;
+        else if (*v == "bold") out.font_weight = 700;
+        else if (*v == "lighter") out.font_weight = 300;
+        else if (*v == "bolder") out.font_weight = 600;
+        else {
+            try {
+                out.font_weight = std::clamp(std::stoi(*v), 1, 999);
+            } catch (...) {}
+        }
+    }
     return out;
 }
 

@@ -354,10 +354,12 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     // recalculated this widget's style for :hover/:active/:focus.
     float css_stroke_width = 1.0f;
     float css_font_size = tokens.font_body;
+    int css_font_weight = 500;
     std::string css_font_family;
     if (const auto computed = GetComputedStyle()) {
         const auto css = CSS::ReadCssVisuals(*computed);
         if (css.font_family) css_font_family = *css.font_family;
+        if (css.font_weight) css_font_weight = *css.font_weight;
         if (css.fill) {
             fill_color = *css.fill;
             has_fill = true;
@@ -406,7 +408,7 @@ void Button::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
             tokens.focus, 1.0f, radius + 2.0f);
     }
 
-    Rendering::TextStyle style{text_color, css_font_size, 500};
+    Rendering::TextStyle style{text_color, css_font_size, css_font_weight};
     style.family = css_font_family;
     const bool has_chevron = HasMenu();
     if (loading_) {
