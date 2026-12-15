@@ -1,4 +1,5 @@
 #include "select.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <memory>
@@ -398,12 +399,28 @@ void Select::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     renderer.StrokeRect(bounds, stroke, IsFocused() || open_ ? 1.5f : 1.0f, tokens.radius_medium);
 
     const bool has_value = selected_index_ >= 0 && selected_index_ < static_cast<int>(options_.size());
-    const Rendering::TextStyle text_style{
-        !enabled ? tokens.disabled
-                 : (has_value ? tokens.foreground : tokens.muted),
-        tokens.font_body,
-        400
+    Theme::Color text_color = !enabled ? tokens.disabled
+                 : (has_value ? tokens.foreground : tokens.muted);
+    float font_size = tokens.font_body;
+    int font_weight = 400;
+    std::string font_family;
+    // CSS bridge: color/font properties win over theme state colors,
+    // matching the consumption contract of label/button/text_input.
+    // Placeholder keeps the muted color even under CSS so empty and
+    // filled states stay distinguishable.
+    if (const auto computed = GetComputedStyle()) {
+        const auto css = CSS::ReadCssVisuals(*computed);
+        if (css.text && enabled && has_value) text_color = *css.text;
+        if (css.font_size) font_size = *css.font_size;
+        if (css.font_weight) font_weight = *css.font_weight;
+        if (css.font_family) font_family = *css.font_family;
+    }
+    Rendering::TextStyle text_style{
+        text_color,
+        font_size,
+        font_weight
     };
+    text_style.family = font_family;
     const std::string& label = has_value ? options_[static_cast<std::size_t>(selected_index_)] : placeholder_;
     const auto sample = label.empty() ? std::string_view("Ag") : std::string_view(label);
     const float text_h = renderer.MeasureText(sample, text_style).height;
