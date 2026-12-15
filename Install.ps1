@@ -170,6 +170,23 @@ if (-not (Test-Path (Join-Path $nasmDir 'nasm.exe'))) {
 }
 Write-Host "ok        nasm          $nasmDir"
 
+
+# ---------------------------------------------------------- pkg-config ----
+# pkg-config-lite prebuilt — ffmpeg/configure probes resolve prefix libs.
+$pkgDir = Join-Path $ToolchainRoot 'pkgconfig'
+if (-not (Test-Path (Join-Path $pkgDir 'pkg-config.exe'))) {
+    Write-Host '=== pkg-config-lite ==='
+    $zip = Join-Path $Dl 'pkg-config-lite.zip'
+    Get-File 'https://sourceforge.net/projects/pkgconfiglite/files/0.28-1/pkg-config-lite-0.28-1_bin-win32.zip/download' $zip
+    $pstage = Join-Path $Dl 'pkgcfg-stage'
+    Remove-Item -Recurse -Force $pstage -ErrorAction SilentlyContinue
+    Expand-ZipFile $zip $pstage
+    New-Item -ItemType Directory -Force $pkgDir | Out-Null
+    Copy-Item (Join-Path (Join-Path $pstage 'pkg-config-lite-0.28-1/bin') 'pkg-config.exe') (Join-Path $pkgDir 'pkg-config.exe')
+    Remove-Item -Recurse -Force $pstage
+}
+Write-Host "ok        pkg-config    $pkgDir"
+
 Write-Host ''
 Write-Host 'Toolchain ready. Configure deps superbuild with:'
 Write-Host '  cmake -S tools/build-deps -B third_party/.build-deps -G Ninja `' -NoNewline
