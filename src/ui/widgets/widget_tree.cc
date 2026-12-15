@@ -680,11 +680,17 @@ void WidgetTree::RenderSubtree(
                     anim.target = target;
                     anim.elapsed = 0.0f;
                 }
-                if (anim.elapsed < *css.transition_duration &&
+                const float total = *css.transition_duration +
+                                    css.transition_delay;
+                if (anim.elapsed < total &&
                     anim.current != target && last_tick_dt_ > 0.0) {
                     anim.elapsed += static_cast<float>(last_tick_dt_);
                     const float dur = *css.transition_duration;
-                    const float p = std::clamp(anim.elapsed / dur, 0.0f, 1.0f);
+                    // transition-delay: the clock runs but progress
+                    // stays zero until the delay elapses.
+                    const float p = std::clamp(
+                        (anim.elapsed - css.transition_delay) / dur,
+                        0.0f, 1.0f);
                     // linear or smoothstep - the standard cheap
                     // ease-in-out approximation.
                     const float eased = css.transition_ease == 0
@@ -791,11 +797,13 @@ void WidgetTree::RenderSubtree(
                             anim.target = paint_fill;
                             anim.elapsed = 0.0f;
                         }
-                        if (anim.elapsed < *css.transition_duration) {
+                        if (anim.elapsed < *css.transition_duration +
+                                           css.transition_delay) {
                             anim.elapsed += static_cast<float>(last_tick_dt_);
                             const float dur = *css.transition_duration;
-                            const float p =
-                                std::clamp(anim.elapsed / dur, 0.0f, 1.0f);
+                            const float p = std::clamp(
+                                (anim.elapsed - css.transition_delay) / dur,
+                                0.0f, 1.0f);
                             const float eased = css.transition_ease == 0
                                 ? p
                                 : p * p * (3.0f - 2.0f * p);

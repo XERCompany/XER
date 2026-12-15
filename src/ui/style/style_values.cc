@@ -502,6 +502,19 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
             out.transition_duration = std::stof(first) * mult;
         } catch (...) {}
     }
+    if (const std::string* v = style.Get("transition-delay")) {
+        std::string first = v->substr(0, v->find(','));
+        float mult = 1.0f;
+        if (first.size() > 2 && first.substr(first.size() - 2) == "ms") {
+            mult = 0.001f;
+            first = first.substr(0, first.size() - 2);
+        } else if (!first.empty() && first.back() == 's') {
+            first.pop_back();
+        }
+        try {
+            out.transition_delay = std::stof(first) * mult;
+        } catch (...) {}
+    }
     if (const std::string* v = style.Get("transition-property")) {
         out.transition_opacity =
             v->find("opacity") != std::string::npos ||
@@ -521,8 +534,9 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     // transition shorthand: duration is the FIRST time value; the
     // property keyword may precede it.
     if (const std::string* v = style.Get("transition")) {
-        if (!out.transition_duration) {
+        {
             std::size_t pos = 0;
+            bool shorthand_duration_taken = false;
             while (pos < v->size()) {
                 while (pos < v->size() && (*v)[pos] == ' ') ++pos;
                 std::size_t end = pos;
@@ -547,7 +561,19 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                         num.pop_back();
                     }
                     try {
-                        out.transition_duration = std::stof(num) * mult;
+                        // Spec: the first time value is the duration,
+                        // the second is the delay.
+                        if (!shorthand_duration_taken) {
+                            // First time is always the duration slot -
+                            // consumed even when a longhand already won.
+                            shorthand_duration_taken = true;
+                            if (!out.transition_duration) {
+                                out.transition_duration =
+                                    std::stof(num) * mult;
+                            }
+                        } else {
+                            out.transition_delay = std::stof(num) * mult;
+                        }
                     } catch (...) {}
                 }
             }
