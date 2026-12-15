@@ -146,6 +146,7 @@ struct CssVisualOverrides {
     // chase-interpolates per channel with the same timing as opacity.
     bool transition_fill = false;
     bool transition_transform = false;
+    bool transition_border = false;
     int transition_ease = 1;  // 4 = XER spring() physics timing
     // spring(stiffness damping) parameters, mass normalized to 1.
     // Defaults match a snappy but settled UI spring.

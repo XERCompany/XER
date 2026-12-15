@@ -1272,9 +1272,58 @@ void WidgetTree::RenderSubtree(
                 }
             }
             if (css.stroke && css.stroke->a > 0.0f) {
+                Theme::Color paint_stroke = *css.stroke;
+                // border-color transition: same chase/interpolate/erase
+                // discipline as the fill channel.
+                if (css.transition_border && css.transition_duration &&
+                    *css.transition_duration > 0.0f && last_tick_dt_ > 0.0) {
+                    auto it = transition_border_.find(widget.get());
+                    if (it == transition_border_.end()) {
+                        transition_border_[widget.get()] = {paint_stroke,
+                            paint_stroke, 0.0f, paint_stroke};
+                    } else {
+                        auto& anim = it->second;
+                        if (anim.target.r != paint_stroke.r ||
+                            anim.target.g != paint_stroke.g ||
+                            anim.target.b != paint_stroke.b ||
+                            anim.target.a != paint_stroke.a) {
+                            anim.start = anim.current;
+                            anim.target = paint_stroke;
+                            anim.elapsed = 0.0f;
+                        }
+                        if (anim.elapsed < *css.transition_duration +
+                                           css.transition_delay) {
+                            anim.elapsed += static_cast<float>(last_tick_dt_);
+                            const float p = std::clamp(
+                                (anim.elapsed - css.transition_delay) /
+                                    *css.transition_duration,
+                                0.0f, 1.0f);
+                            const float eased = EvalTransitionEase(css, p);
+                            auto mix = [&](float a, float b) {
+                                return a + (b - a) * eased;
+                            };
+                            anim.current = {
+                                mix(anim.start.r, anim.target.r),
+                                mix(anim.start.g, anim.target.g),
+                                mix(anim.start.b, anim.target.b),
+                                mix(anim.start.a, anim.target.a)};
+                            paint_stroke = anim.current;
+                            if (p < 1.0f) {
+                                if (const auto parent = widget->GetParent()) {
+                                    parent->Invalidate();
+                                } else {
+                                    widget->Invalidate();
+                                }
+                            } else {
+                                paint_stroke = anim.target;
+                                transition_border_.erase(it);
+                            }
+                        }
+                    }
+                }
                 const float bw = css.stroke_width.value_or(1.0f);
                 if (bw > 0.0f) {
-                    renderer.StrokeRectDashed(widget->bounds_, *css.stroke,
+                    renderer.StrokeRectDashed(widget->bounds_, paint_stroke,
                                               bw, css.radius.value_or(0.0f),
                                               css.stroke_dash.value_or(0));
                 }

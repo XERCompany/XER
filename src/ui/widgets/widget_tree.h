@@ -279,6 +279,8 @@ private:
     };
     mutable std::unordered_map<const Widget*, TransformTransition>
         transition_transform_;
+    mutable std::unordered_map<const Widget*, FillTransition>
+        transition_border_;
 
     // @keyframes animation clocks per widget (elapsed seconds since
     // binding first painted). Entries erase when a finite animation
