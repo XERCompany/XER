@@ -98,6 +98,30 @@ inline float EvalTransitionEase(const CssT& css, float p) {
         return CubicBezierEase(css.bezier[0], css.bezier[1],
                                css.bezier[2], css.bezier[3], p);
     }
+    if (css.transition_ease == 4) {
+        // XER spring(): step response of a unit-mass damped harmonic
+        // oscillator. Time is progress scaled by the transition
+        // duration so the physics track the authored timeline; the
+        // value overshoots 1.0 on underdamped springs (the signature
+        // bounce) and the caller's clamp handles channel bounds.
+        const float dur = css.transition_duration.value_or(0.3f);
+        const float time = p * dur;
+        const float k = css.spring_stiffness;
+        const float c = css.spring_damping;
+        const float w = std::sqrt(k);           // natural frequency
+        const float zeta = c / (2.0f * w);      // damping ratio
+        float x;
+        if (zeta < 1.0f) {
+            const float wd = w * std::sqrt(1.0f - zeta * zeta);
+            const float env = std::exp(-zeta * w * time);
+            x = 1.0f - env * (std::cos(wd * time) +
+                              (zeta * w / wd) * std::sin(wd * time));
+        } else {
+            // critically/over damped: no overshoot, exponential settle.
+            x = 1.0f - std::exp(-w * time) * (1.0f + w * time);
+        }
+        return x;
+    }
     return p * p * (3.0f - 2.0f * p);
 }
 

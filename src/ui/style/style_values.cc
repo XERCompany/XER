@@ -768,6 +768,25 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                     out.transition_ease = 2;
                 }
             }
+        } else if (v->rfind("spring", 0) == 0) {
+            // XER signature timing: spring([stiffness] [damping]) —
+            // physics-based damped oscillator browsers do not have.
+            out.transition_ease = 4;
+            const auto open = v->find('(');
+            const auto close = v->rfind(')');
+            if (open != std::string::npos && close > open) {
+                std::string inner = v->substr(open + 1, close - open - 1);
+                std::replace(inner.begin(), inner.end(), ',', ' ');
+                const char* bp = inner.c_str();
+                char* bend = nullptr;
+                const float k = std::strtof(bp, &bend);
+                if (bend != bp) {
+                    out.spring_stiffness = k;
+                    bp = bend;
+                    const float c = std::strtof(bp, &bend);
+                    if (bend != bp) out.spring_damping = c;
+                }
+            }
         } else {
             out.transition_ease = 1;  // ease + unknown keywords
         }
@@ -886,6 +905,25 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
                         out.bezier[2] = 0.58f; out.bezier[3] = 1.0f;
                     }
                     out.transition_ease = 2;
+                }
+                else if (tok.rfind("spring", 0) == 0) {
+                    out.transition_ease = 4;
+                    const auto open = tok.find('(');
+                    const auto close = tok.rfind(')');
+                    if (open != std::string::npos && close > open) {
+                        std::string inner =
+                            tok.substr(open + 1, close - open - 1);
+                        std::replace(inner.begin(), inner.end(), ',', ' ');
+                        const char* bp = inner.c_str();
+                        char* bend = nullptr;
+                        const float k = std::strtof(bp, &bend);
+                        if (bend != bp) {
+                            out.spring_stiffness = k;
+                            bp = bend;
+                            const float c = std::strtof(bp, &bend);
+                            if (bend != bp) out.spring_damping = c;
+                        }
+                    }
                 }
                 else if (tok.rfind("cubic-bezier(", 0) == 0 ||
                          tok.rfind("steps(", 0) == 0) {

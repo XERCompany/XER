@@ -118,7 +118,11 @@ struct CssVisualOverrides {
     // transition-property names background-color (or "all"): the fill
     // chase-interpolates per channel with the same timing as opacity.
     bool transition_fill = false;
-    int transition_ease = 1;
+    int transition_ease = 1;  // 4 = XER spring() physics timing
+    // spring(stiffness damping) parameters, mass normalized to 1.
+    // Defaults match a snappy but settled UI spring.
+    float spring_stiffness = 170.0f;
+    float spring_damping = 20.0f;
     // transition-timing-function as cubic-bezier control points
     // (x1,y1,x2,y2); the ease presets resolve to their spec curves.
     float bezier[4] = {0.25f, 0.1f, 0.25f, 1.0f};
