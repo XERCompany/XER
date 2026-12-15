@@ -1,4 +1,5 @@
 #include "field.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -41,16 +42,20 @@ void Field::Render(Rendering::Renderer& renderer,
     float y = bounds.y;
 
     if (!label_.empty()) {
-        const Rendering::TextStyle style{tokens.foreground, tokens.font_small, 500};
+        Rendering::TextStyle style{tokens.foreground, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(label_, {bounds.x, y, bounds.width, label_h}, style);
         y += label_h + tokens.spacing_small * 0.5f;
     }
 
     const std::string& footer = !error_.empty() ? error_ : description_;
     if (!footer.empty()) {
-        const Rendering::TextStyle style{
+        Rendering::TextStyle style{
             !error_.empty() ? tokens.danger : tokens.muted,
             tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(footer,
                           {bounds.x, bounds.y + bounds.height - footer_h,
                            bounds.width, footer_h},

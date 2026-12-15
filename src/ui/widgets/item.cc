@@ -1,4 +1,5 @@
 #include "item.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -81,12 +82,16 @@ void Item::Render(Rendering::Renderer& renderer,
 
     float y = bounds.y + tokens.spacing_small;
     if (!title_.empty()) {
-        const Rendering::TextStyle style{tokens.foreground, tokens.font_body, 500};
+        Rendering::TextStyle style{tokens.foreground, tokens.font_body, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(title_, {text_x, y, text_w, tokens.font_body * 1.4f}, style);
         y += tokens.font_body * 1.4f;
     }
     if (!description_.empty()) {
-        const Rendering::TextStyle style{tokens.muted, tokens.font_small, 400};
+        Rendering::TextStyle style{tokens.muted, tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(description_,
                           {text_x, y, text_w, tokens.font_small * 1.4f}, style);
     }

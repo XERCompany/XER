@@ -1,4 +1,5 @@
 #include "sheet.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -119,8 +120,10 @@ void Sheet::Render(Rendering::Renderer& renderer,
     const float pad = 16.0f;
     close_rect_ = {p.x + p.width - 36.0f, p.y + 10.0f, 26.0f, 26.0f};
     if (!title_.empty()) {
-        const Rendering::TextStyle style{tokens.foreground,
+        Rendering::TextStyle style{tokens.foreground,
                                          tokens.font_title, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         Layout::Rect tr{p.x + pad, p.y + 12.0f, p.width - pad * 2.0f - 40.0f,
                         tokens.font_title * 1.4f};
         renderer.DrawText(title_, tr, style);

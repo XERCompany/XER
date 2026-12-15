@@ -1,4 +1,5 @@
 #include "message.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -85,8 +86,10 @@ void Message::Render(Rendering::Renderer& renderer,
             lead < 0x80 ? 1 : (lead < 0xE0 ? 2 : (lead < 0xF0 ? 3 : 4));
         const std::string initial = sender_.substr(
             0, std::min(len, sender_.size()));
-        const Rendering::TextStyle style{tokens.foreground,
+        Rendering::TextStyle style{tokens.foreground,
                                          tokens.font_small, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto ts = renderer.MeasureText(initial, style);
         Layout::Rect tr;
         tr.x = avatar.x + (avatar_d - ts.width) * 0.5f;
@@ -103,8 +106,10 @@ void Message::Render(Rendering::Renderer& renderer,
         (own ? avatar.x - gap : bounds.x + bounds.width) - text_x - 4.0f;
 
     if (!sender_.empty() || !time_.empty()) {
-        const Rendering::TextStyle name_style{tokens.muted,
+        Rendering::TextStyle name_style{tokens.muted,
                                               tokens.font_small * 0.85f, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &name_style);
         std::string meta;
         if (!sender_.empty()) meta += sender_;
         if (!time_.empty()) {
@@ -150,7 +155,9 @@ void Message::Render(Rendering::Renderer& renderer,
 
     const float pad_x = 12.0f;
     const float pad_y = 8.0f;
-    const Rendering::TextStyle style{text_color, tokens.font_body, 400};
+    Rendering::TextStyle style{text_color, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     Layout::Rect text_rect;
     text_rect.x = bubble.x + pad_x;
     text_rect.y = bubble.y + pad_y;

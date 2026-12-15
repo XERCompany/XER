@@ -100,8 +100,6 @@ void Textarea::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
     if (const auto xer_css_computed = GetComputedStyle())
         CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     Rendering::TextStyle placeholder_style{tokens.muted, tokens.font_body, 400};
-    if (const auto xer_css_computed = GetComputedStyle())
-        CSS::ApplyCssTextOverrides(*xer_css_computed, &placeholder_style);
     // Cache the metrics event-time code (click resolution, CaretRect)
     // uses, so clicks land where text was actually painted.
     pad_ = tokens.spacing_small;

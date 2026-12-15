@@ -1,4 +1,5 @@
 #include "sidebar.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -109,8 +110,10 @@ void Sidebar::Render(Rendering::Renderer& renderer,
     // Header: section label, not a page title — font_title (30px) does not
     // fit the 26px band and was being clipped.
     if (!header_.empty() && !icon_only) {
-        const Rendering::TextStyle hs{tokens.muted,
+        Rendering::TextStyle hs{tokens.muted,
                                       tokens.font_small, 700};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &hs);
         const float hh = renderer.MeasureText(header_, hs).height;
         Layout::Rect hr{b.x + 14.0f,
                         b.y + 10.0f + std::max(0.0f, (26.0f - hh) * 0.5f),
@@ -143,7 +146,9 @@ void Sidebar::Render(Rendering::Renderer& renderer,
             !item.enabled ? tokens.muted
                           : (act ? tokens.accent_foreground
                                  : tokens.foreground);
-        const Rendering::TextStyle item_style{tc, tokens.font_small, 500};
+        Rendering::TextStyle item_style{tc, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &item_style);
 
         // Icon slot — a resolved bitmap icon wins over the text glyph.
         const auto draw_icon = [&](const Layout::Rect& box) {
@@ -155,8 +160,10 @@ void Sidebar::Render(Rendering::Renderer& renderer,
                 }
             }
             if (item.icon.empty()) return;
-            const Rendering::TextStyle icon_s{tc, tokens.font_small,
+            Rendering::TextStyle icon_s{tc, tokens.font_small,
                                               600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &icon_s);
             const auto ts = renderer.MeasureText(item.icon, icon_s);
             // Center the glyph inside the slot rather than drawing from
             // the slot's left edge — 1-2 char rail glyphs read centered.

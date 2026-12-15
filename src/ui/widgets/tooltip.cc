@@ -1,4 +1,5 @@
 #include "tooltip.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 
@@ -55,7 +56,9 @@ void Tooltip::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens)
     // Inverted shadcn tooltip: foreground surface, background text.
     Theme::Color text_color = tokens.background;
     text_color.a *= p;
-    const Rendering::TextStyle style{text_color, tokens.font_small, 500};
+    Rendering::TextStyle style{text_color, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     auto text_size = renderer.MeasureText(text_, style);
     const float max_text_w = std::max(40.0f, bounds.width - kPadX * 2.0f - 16.0f);
     const float bubble_w = std::min(kMaxWidth, text_size.width + kPadX * 2.0f);

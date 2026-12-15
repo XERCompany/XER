@@ -1,4 +1,5 @@
 #include "kbd.h"
+#include "style/style_values.h"
 
 #include <utility>
 
@@ -33,7 +34,9 @@ void Kbd::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     const auto bounds = GetBounds();
     renderer.FillRect(bounds, tokens.surface, tokens.radius_small);
     renderer.StrokeRect(bounds, tokens.border, 1.0f, tokens.radius_small);
-    const Rendering::TextStyle style{tokens.foreground, tokens.font_small, 500};
+    Rendering::TextStyle style{tokens.foreground, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const auto text_size = renderer.MeasureText(text_, style);
     Layout::Rect text_rect;
     text_rect.x = bounds.x + (bounds.width - text_size.width) * 0.5f;

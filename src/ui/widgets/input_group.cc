@@ -1,4 +1,5 @@
 #include "input_group.h"
+#include "style/style_values.h"
 
 #include <utility>
 
@@ -42,7 +43,9 @@ void InputGroup::Render(Rendering::Renderer& renderer,
     renderer.FillRect(bounds, tokens.surface, tokens.radius_medium);
     renderer.StrokeRect(bounds, tokens.border, 1.0f, tokens.radius_medium);
 
-    const Rendering::TextStyle style{tokens.muted, tokens.font_body, 400};
+    Rendering::TextStyle style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const float pad = tokens.spacing_medium;
     if (!prefix_.empty()) {
         renderer.DrawText(prefix_,

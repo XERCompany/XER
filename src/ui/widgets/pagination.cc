@@ -1,4 +1,5 @@
 #include "pagination.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -95,7 +96,9 @@ void Pagination::Render(Rendering::Renderer& renderer, const Theme::Tokens& toke
         } else {
             label = std::to_string(page + 1);
         }
-        const Rendering::TextStyle style{text_color, tokens.font_small, active ? 600 : 500};
+        Rendering::TextStyle style{text_color, tokens.font_small, active ? 600 : 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         renderer.DrawText(label, rect, style);
     }
     (void)bounds;

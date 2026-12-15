@@ -53,8 +53,6 @@ void Alert::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
 
     // Status glyph: ! for destructive, i for default.
     Rendering::TextStyle glyph_style{border_color, tokens.font_body, 700};
-    if (const auto xer_css_computed = GetComputedStyle())
-        CSS::ApplyCssTextOverrides(*xer_css_computed, &glyph_style);
     const std::string glyph = destructive ? "!" : "i";
     const float glyph_h = renderer.MeasureText(glyph, glyph_style).height;
     renderer.DrawText(

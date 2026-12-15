@@ -1,4 +1,5 @@
 #include "empty.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -39,7 +40,9 @@ void Empty::Render(Rendering::Renderer& renderer,
     }
 
     if (!title_.empty()) {
-        const Rendering::TextStyle style{tokens.foreground, tokens.font_title, 600};
+        Rendering::TextStyle style{tokens.foreground, tokens.font_title, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto size = renderer.MeasureText(title_, style);
         Layout::Rect rect;
         rect.x = bounds.x + (bounds.width - size.width) * 0.5f;
@@ -50,7 +53,9 @@ void Empty::Render(Rendering::Renderer& renderer,
         y += size.height + tokens.spacing_small;
     }
     if (!description_.empty()) {
-        const Rendering::TextStyle style{tokens.muted, tokens.font_body, 400};
+        Rendering::TextStyle style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto size = renderer.MeasureText(description_, style);
         Layout::Rect rect;
         rect.x = bounds.x + (bounds.width - size.width) * 0.5f;

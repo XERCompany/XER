@@ -1,4 +1,5 @@
 #include "dialog.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -221,13 +222,17 @@ void Dialog::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
     // separated from content by a hairline.
     const float header_cy = panel.y + kHeaderHeight * 0.5f;
     Rendering::TextStyle title_style{tokens.foreground, 16.0f, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
     renderer.DrawText(
         title_,
         Layout::Rect{panel.x + kPadding, header_cy - 10.0f,
                      panel.width - 2.0f * kPadding - 44.0f, 20.0f},
         title_style
     );
-    const Rendering::TextStyle close_style{tokens.muted, tokens.font_body, 400};
+    Rendering::TextStyle close_style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &close_style);
     const auto close_measure = renderer.MeasureText("×", close_style);
     renderer.DrawText(
         "×",
@@ -253,7 +258,9 @@ void Dialog::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) 
         if (stroke) {
             renderer.StrokeRect(rect, tokens.border, 1.0f, tokens.radius_medium);
         }
-        const Rendering::TextStyle s{text, tokens.font_body, 500};
+        Rendering::TextStyle s{text, tokens.font_body, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &s);
         const auto sz = renderer.MeasureText(
             label.empty() ? std::string_view("Ag") : std::string_view(label), s);
         const float lw = label.empty() ? 0.0f : sz.width;

@@ -36,8 +36,6 @@ void Breadcrumb::SetOnNavigate(std::function<void(int)> callback) {
 void Breadcrumb::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     const auto bounds = GetBounds();
     Rendering::TextStyle muted_style{tokens.muted, tokens.font_body, 400};
-    if (const auto xer_css_computed = GetComputedStyle())
-        CSS::ApplyCssTextOverrides(*xer_css_computed, &muted_style);
     Rendering::TextStyle active_style{tokens.foreground, tokens.font_body, 500};
     if (const auto xer_css_computed = GetComputedStyle())
         CSS::ApplyCssTextOverrides(*xer_css_computed, &active_style);
