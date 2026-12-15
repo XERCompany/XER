@@ -539,6 +539,8 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
     if (css.ellipsis) text_style->ellipsis = true;
     if (css.line_height) text_style->line_height = *css.line_height;
     if (css.rtl) text_style->rtl = true;
+    if (css.text_indent != 0.0f) text_style->text_indent = css.text_indent;
+    if (css.nowrap) text_style->nowrap = true;
     if (!css.text_shadows.empty()) {
         for (const auto& s : css.text_shadows) {
             text_style->shadows.push_back({s.color, s.x, s.y, s.blur});
@@ -631,6 +633,15 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         // "normal" is zero spacing; lengths parse through the usual path.
         if (*v == "normal") out.letter_spacing = 0.0f;
         else if (const auto l = ParseLength(*v)) out.letter_spacing = *l;
+    }
+    if (const std::string* v = style.Get("text-indent")) {
+        if (const auto l = ParseLength(*v)) out.text_indent = *l;
+    }
+    if (const std::string* v = style.Get("white-space")) {
+        // nowrap and pre both suppress wrapping for this single-line
+        // toolkit text path; pre collapses to nowrap since the widgets
+        // do not emit newline-bearing content anyway.
+        out.nowrap = (*v == "nowrap" || *v == "pre" || *v == "pre-wrap");
     }
     if (const std::string* v = style.Get("line-height")) {
         if (*v != "normal") {

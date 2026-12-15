@@ -211,6 +211,9 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     cache_key.append(reinterpret_cast<const char*>(&style.line_height),
                      sizeof(style.line_height));
     cache_key.push_back(style.rtl ? 'R' : '-');
+    cache_key.push_back(style.nowrap ? 'N' : '-');
+    cache_key.append(reinterpret_cast<const char*>(&style.text_indent),
+                     sizeof(style.text_indent));
 
     // Layout reuse across DrawTextLayout calls provokes an access
     // violation inside d2d1.dll on this driver/OS build (verified
@@ -235,7 +238,7 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
                 wide_text.data(),
                 static_cast<UINT32>(wide_text.size()),
                 format.Get(),
-                std::max(rect.width, 0.0f),
+                std::max(rect.width - style.text_indent, 0.0f),
                 std::max(rect.height, 0.0f),
                 layout.GetAddressOf()
             ),
@@ -257,6 +260,9 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
         if (style.rtl) {
             layout->SetReadingDirection(
                 DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+        }
+        if (style.nowrap) {
+            layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         }
         if (style.ellipsis) {
             // text-overflow: ellipsis - trimming needs no-wrap so long
@@ -280,7 +286,7 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     for (auto it = style.shadows.rbegin(); it != style.shadows.rend(); ++it) {
         brush->SetColor(ToColor(it->color));
         dc_->DrawTextLayout(
-            D2D1::Point2F(rect.x + it->x, rect.y + it->y),
+            D2D1::Point2F(rect.x + style.text_indent + it->x, rect.y + it->y),
             layout.Get(),
             brush,
             D2D1_DRAW_TEXT_OPTIONS_NONE
@@ -291,7 +297,7 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
     // axis-aligned clip stack it sends D2D down a glyph-clip path that
     // access-violates inside D2D1InvertMatrix on some driver builds.
     dc_->DrawTextLayout(
-        D2D1::Point2F(rect.x, rect.y),
+        D2D1::Point2F(rect.x + style.text_indent, rect.y),
         layout.Get(),
         brush,
         D2D1_DRAW_TEXT_OPTIONS_NONE
@@ -315,6 +321,9 @@ Layout::Size D2D_CLASS::MeasureText(std::string_view text, TextStyle style) cons
     cache_key.append(reinterpret_cast<const char*>(&style.line_height),
                      sizeof(style.line_height));
     cache_key.push_back(style.rtl ? 'R' : '-');
+    cache_key.push_back(style.nowrap ? 'N' : '-');
+    cache_key.append(reinterpret_cast<const char*>(&style.text_indent),
+                     sizeof(style.text_indent));
     cache_key.push_back('\x1f');
     cache_key.append(text);
     if (auto* cached = LruGet(measure_cache_, measure_lru_, cache_key);
@@ -342,6 +351,9 @@ Layout::Size D2D_CLASS::MeasureText(std::string_view text, TextStyle style) cons
     if (style.rtl) {
         layout->SetReadingDirection(
             DWRITE_READING_DIRECTION_RIGHT_TO_LEFT);
+    }
+    if (style.nowrap) {
+        layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }
     DWRITE_TEXT_METRICS metrics{};
     ThrowIfFailed(layout->GetMetrics(&metrics), "IDWriteTextLayout::GetMetrics");

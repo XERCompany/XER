@@ -50,6 +50,8 @@ struct TextStyle {
     std::vector<TextShadow> shadows;
     // direction: rtl — right-to-left reading order.
     bool rtl = false;
+    float text_indent = 0.0f;   // first-line indent in px
+    bool nowrap = false;
     bool underline = false;
     bool strikethrough = false;
     // CSS font-style: italic/oblique both map onto the DirectWrite

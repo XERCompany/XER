@@ -92,6 +92,8 @@ struct CssVisualOverrides {
     int outline_dash = 0;
     // direction: rtl.
     bool rtl = false;
+    float text_indent = 0.0f;   // first-line indent, px (0 = none)
+    bool nowrap = false;
     // cursor: 0=default(auto), 1=pointer, 2=text, 3=grab, 4=move,
     // 5=not-allowed, 6=crosshair, 7=ew-resize, 8=ns-resize. Read by
     // the window's WM_SETCURSOR handler through the hovered widget's
