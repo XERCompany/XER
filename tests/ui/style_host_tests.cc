@@ -481,6 +481,33 @@ XER_UI_TEST(Keyframes_ParseAndSample) {
                               __FILE__, __LINE__);
 }
 
+XER_UI_TEST(XerEnvironment_SetGetAndSystem) {
+    const auto sheet = XER::Content::CSS::ParseStyleSheet(
+        "@environment set(BRAND, #112233);"
+        "@environment set(PAD, 18px);"
+        "button { background-color: get(BRAND); width: get(PAD);"
+        "  outline-color: system(accent); }");
+    XER::UI::Test::ExpectEqual(2, static_cast<int>(sheet.environment.size()),
+                               "two environment entries", __FILE__, __LINE__);
+    const auto& decls = sheet.rules.front().declarations;
+    std::string bg, width, outline;
+    for (const auto& d : decls) {
+        if (d.property == "background-color") bg = d.value;
+        if (d.property == "width") width = d.value;
+        if (d.property == "outline-color") outline = d.value;
+    }
+    XER::UI::Test::ExpectEqual(std::string("#112233"), bg,
+                               "get() substitutes the env value",
+                               __FILE__, __LINE__);
+    XER::UI::Test::ExpectEqual(std::string("18px"), width,
+                               "get() substitutes lengths too",
+                               __FILE__, __LINE__);
+    // system(accent) resolves to a hex color on Windows.
+    XER::UI::Test::ExpectEqual(true, !outline.empty() && outline[0] == '#',
+                               "system(accent) resolves to a color",
+                               __FILE__, __LINE__);
+}
+
 XER_UI_TEST(WidgetTree_PointerEventsNoneSkipsHit) {
     using XER::UI::Widgets::Event;
     using XER::UI::Widgets::MouseButton;

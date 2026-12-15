@@ -36,6 +36,11 @@ struct StyleSheet {
     std::vector<StyleRule> rules;
     // @keyframes tables by animation name; stops sorted by offset.
     std::map<std::string, std::vector<KeyframeStop>> keyframes;
+    // XER @environment: sheet-global named values set through
+    // "@environment set(NAME, value);" and substituted wherever a
+    // declaration value uses get(NAME). Unlike CSS custom properties
+    // these are globals — not element-scoped inheritance.
+    std::map<std::string, std::string> environment;
 };
 
 // RuleData: rule + where it sits in the cascade.

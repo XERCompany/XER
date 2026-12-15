@@ -1,3 +1,7 @@
+#ifdef _WIN32
+#include <cstdio>
+#include <windows.h>
+#endif
 #include <algorithm>
 #include "content/css/stylesheet_parser.h"
 
@@ -175,6 +179,100 @@ std::size_t MatchBrace(const std::string& css, std::size_t open) {
     return std::string::npos;
 }
 
+// XER system(NAME): OS-provided values resolved at sheet parse time.
+// theme -> "dark"/"light" keyword; accent -> #rrggbb of the OS accent
+// color. Unknown names resolve to the empty string.
+inline std::string ResolveSystemValue(const std::string& name) {
+#ifdef _WIN32
+    if (name == "accent") {
+        // DWM colorization color: ABGR in the registry.
+        HKEY key = nullptr;
+        if (RegOpenKeyExA(HKEY_CURRENT_USER,
+                          "Software\\Microsoft\\Windows\\DWM", 0,
+                          KEY_READ, &key) == ERROR_SUCCESS) {
+            DWORD value = 0;
+            DWORD size = sizeof(value);
+            DWORD type = 0;
+            if (RegQueryValueExA(key, "ColorizationColor", nullptr, &type,
+                                 reinterpret_cast<LPBYTE>(&value),
+                                 &size) == ERROR_SUCCESS &&
+                type == REG_DWORD) {
+                RegCloseKey(key);
+                char hex[8];
+                std::snprintf(hex, sizeof(hex), "%02x%02x%02x",
+                              value & 0xFF, (value >> 8) & 0xFF,
+                              (value >> 16) & 0xFF);
+                return std::string("#") + hex;
+            }
+            RegCloseKey(key);
+        }
+        return "#0078d4";  // the default Windows accent
+    }
+    if (name == "theme") {
+        HKEY key = nullptr;
+        if (RegOpenKeyExA(HKEY_CURRENT_USER,
+                          "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                          0, KEY_READ, &key) == ERROR_SUCCESS) {
+            DWORD value = 1;
+            DWORD size = sizeof(value);
+            DWORD type = 0;
+            if (RegQueryValueExA(key, "AppsUseLightTheme", nullptr, &type,
+                                 reinterpret_cast<LPBYTE>(&value),
+                                 &size) == ERROR_SUCCESS &&
+                type == REG_DWORD) {
+                RegCloseKey(key);
+                return value == 0 ? "dark" : "light";
+            }
+            RegCloseKey(key);
+        }
+        return "light";
+    }
+#endif
+    if (name == "theme") return "light";
+    return {};
+}
+
+// Substitutes XER value functions in a declaration value:
+//   get(NAME)     — the sheet environment value of NAME
+//   system(NAME)  — the OS-provided value
+// Substitution is textual and single-pass; unknown names leave the
+// token intact so a misspelled get() degrades to an invalid value
+// rather than vanishing silently.
+inline std::string SubstituteXerFunctions(const std::string& value,
+                                          const StyleSheet& sheet) {
+    std::string out;
+    std::size_t i = 0;
+    while (i < value.size()) {
+        const bool is_get = value.compare(i, 4, "get(") == 0;
+        const bool is_sys = value.compare(i, 7, "system(") == 0;
+        if (!is_get && !is_sys) {
+            out.push_back(value[i++]);
+            continue;
+        }
+        const std::size_t open = i + (is_get ? 3 : 6);
+        const std::size_t close = value.find(')', open);
+        if (close == std::string::npos) {
+            out += value.substr(i);
+            break;
+        }
+        const std::string name = Trim(value.substr(open + 1, close - open - 1));
+        std::string replacement;
+        if (is_get) {
+            const auto it = sheet.environment.find(name);
+            if (it != sheet.environment.end()) replacement = it->second;
+        } else {
+            replacement = ResolveSystemValue(name);
+        }
+        if (replacement.empty()) {
+            out += value.substr(i, close - i + 1);  // keep the token
+        } else {
+            out += replacement;
+        }
+        i = close + 1;
+    }
+    return out;
+}
+
 void ParseRulesInto(const std::string& css, const std::string& media,
                     StyleSheet* sheet);
 
@@ -190,8 +288,33 @@ void ParseMediaBlock(const std::string& query, const std::string& body,
     ParseRulesInto(body, composed, sheet);
 }
 
-void ParseRulesInto(const std::string& css, const std::string& media,
+void ParseRulesInto(const std::string& css_in, const std::string& media,
                     StyleSheet* sheet) {
+    // XER @environment statements are brace-less at-rules:
+    //   @environment set(NAME, value);
+    // Extract them before the rule scanner (which is brace-driven),
+    // removing them from the CSS text so they cannot corrupt the
+    // following rule's selector text.
+    std::string css = css_in;
+    for (;;) {
+        const std::size_t at = css.find("@environment");
+        if (at == std::string::npos) break;
+        const std::size_t semi = css.find(';', at);
+        if (semi == std::string::npos) break;
+        const std::string stmt = css.substr(at, semi - at);
+        css.erase(at, semi - at + 1);
+        const auto open = stmt.find('(');
+        const auto close = stmt.rfind(')');
+        if (open == std::string::npos || close <= open) continue;
+        if (stmt.find("set") == std::string::npos) continue;
+        const std::string inner = stmt.substr(open + 1, close - open - 1);
+        const auto comma = inner.find(',');
+        if (comma == std::string::npos) continue;
+        const std::string name = Trim(inner.substr(0, comma));
+        const std::string value = Trim(inner.substr(comma + 1));
+        if (!name.empty() && !value.empty())
+            sheet->environment[name] = value;
+    }
     std::size_t i = 0;
     while (i < css.size()) {
         const std::size_t open = css.find('{', i);
@@ -310,9 +433,11 @@ void ParseRulesInto(const std::string& css, const std::string& media,
                     }
                 }
             }
-            if (!prop.empty() && !val.empty())
+            if (!prop.empty() && !val.empty()) {
+                val = SubstituteXerFunctions(val, *sheet);
                 decls.push_back(
                     {std::move(prop), std::move(val), important});
+            }
         }
         if (decls.empty()) continue;
         ExpandShorthands(&decls);
