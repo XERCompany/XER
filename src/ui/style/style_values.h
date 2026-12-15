@@ -120,6 +120,12 @@ struct CssVisualOverrides {
     // only with filter animations; XER applies it as a first-class
     // paint-time color transform.
     float hue_shift_rate = 0.0f;
+    // XER signature: -xer-shimmer <period-seconds> — a light band
+    // sweeping across the widget once per period; 0 = off. The
+    // signature loading/premium effect, wall-clock synchronized.
+    float shimmer_period = 0.0f;
+    // -xer-shimmer-color override; default soft white.
+    std::optional<Theme::Color> shimmer_color;
     // CSS transitions (bounded v1: opacity only). transition_duration
     // seconds; transition_opacity true when the property list names
     // opacity or "all"; transition_ease 0=linear 1=ease(smoothstep).

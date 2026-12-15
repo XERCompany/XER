@@ -1156,6 +1156,21 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         } catch (...) {
         }
     }
+    if (const std::string* v = style.Get("-xer-shimmer")) {
+        // -xer-shimmer: <seconds> | <seconds>s — sweep period.
+        std::string num = *v;
+        if (!num.empty() && num.back() == 's' &&
+            !(num.size() >= 2 && num[num.size() - 2] == 'm')) {
+            num.pop_back();
+        }
+        try {
+            out.shimmer_period = std::stof(num);
+        } catch (...) {
+        }
+    }
+    if (const std::string* v = style.Get("-xer-shimmer-color")) {
+        if (const auto c = resolve_color(*v)) out.shimmer_color = *c;
+    }
     if (const std::string* v = style.Get("accent-color")) {
         if (*v != "auto") {
             if (const auto c = resolve_color(*v)) out.accent = *c;

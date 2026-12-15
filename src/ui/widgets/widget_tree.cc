@@ -1128,6 +1128,55 @@ void WidgetTree::RenderSubtree(
                 renderer.FillRect(widget->bounds_, paint_fill,
                                   css.radius.value_or(0.0f));
             }
+            // XER signature shimmer: a soft light band sweeping left to
+            // right once per period, wall-clock synced across widgets.
+            // Three alpha-graded bands approximate a gaussian falloff
+            // without needing gradient primitives.
+            if (css.shimmer_period > 0.0f) {
+                const auto& b = widget->bounds_;
+                if (b.width > 0.0f) {
+                    const float secs =
+                        std::chrono::duration<float>(
+                            std::chrono::steady_clock::now()
+                                .time_since_epoch()).count();
+                    const float phase =
+                        std::fmod(secs, css.shimmer_period) /
+                        css.shimmer_period;
+                    const float band_w = b.width * 0.25f;
+                    // sweep range extended by the band on both sides so
+                    // the shimmer fully enters and exits the widget.
+                    const float cx = b.x - band_w +
+                        phase * (b.width + 2.0f * band_w);
+                    Theme::Color sc = css.shimmer_color.value_or(
+                        Theme::Color{1.0f, 1.0f, 1.0f, 0.28f});
+                    const float radius = css.radius.value_or(0.0f);
+                    // core band + soft edges at third width each
+                    const float third = band_w / 3.0f;
+                    Theme::Color edge = sc;
+                    edge.a *= 0.35f;
+                    Theme::Color mid = sc;
+                    mid.a *= 0.7f;
+                    // Bands are clipped to the widget's own box: the
+                    // sweep slides in from and out to the edges, but a
+                    // shimmer must never paint outside its element.
+                    auto clamp_band = [&](float bx) {
+                        const float x0 = std::max(bx, b.x);
+                        const float x1 = std::min(bx + third, b.x + b.width);
+                        return Layout::Rect{x0, b.y,
+                                            std::max(0.0f, x1 - x0),
+                                            b.height};
+                    };
+                    renderer.FillRect(clamp_band(cx), edge, radius);
+                    renderer.FillRect(clamp_band(cx + third), mid, radius);
+                    renderer.FillRect(clamp_band(cx + 2.0f * third), sc,
+                                      radius);
+                    if (const auto parent = widget->GetParent()) {
+                        parent->Invalidate();
+                    } else {
+                        widget->Invalidate();
+                    }
+                }
+            }
             if (css.stroke && css.stroke->a > 0.0f) {
                 const float bw = css.stroke_width.value_or(1.0f);
                 if (bw > 0.0f) {
