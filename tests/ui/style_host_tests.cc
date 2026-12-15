@@ -179,6 +179,29 @@ XER_UI_TEST(StyleValues_ParseColorAndLength) {
     const auto l2 = ParseLength("12pt");
     XER::UI::Test::Expect(l2 && *l2 == 16.0f, "pt→px", __FILE__,
                           __LINE__);
+    // calc(): arithmetic with unit conversion, operator precedence,
+    // parentheses and nested calc; division by zero rejects.
+    const auto k1 = ParseLength("calc(10px + 4px)");
+    XER::UI::Test::Expect(k1 && *k1 == 14.0f, "calc add", __FILE__,
+                          __LINE__);
+    const auto k2 = ParseLength("calc(2px * 3 + 4px)");
+    XER::UI::Test::Expect(k2 && *k2 == 10.0f, "calc precedence",
+                          __FILE__, __LINE__);
+    const auto k3 = ParseLength("calc((10px - 4px) / 2)");
+    XER::UI::Test::Expect(k3 && *k3 == 3.0f, "calc parens", __FILE__,
+                          __LINE__);
+    const auto k4 = ParseLength("calc(12pt + calc(2px * 2))");
+    XER::UI::Test::Expect(k4 && *k4 == 20.0f, "calc nested+units",
+                          __FILE__, __LINE__);
+    XER::UI::Test::Expect(!ParseLength("calc(4px / 0)"), "calc div0",
+                          __FILE__, __LINE__);
+    // hsl(): hue wrap-around, percent s/l.
+    const auto h1 = ParseColor("hsl(0, 100%, 50%)");
+    XER::UI::Test::Expect(h1 && h1->r == 1.0f && h1->g == 0.0f,
+                          "hsl red", __FILE__, __LINE__);
+    const auto h2 = ParseColor("hsl(480, 100%, 50%)");
+    XER::UI::Test::Expect(h2 && h2->g == 1.0f && h2->r == 0.0f,
+                          "hsl hue wrap", __FILE__, __LINE__);
 }
 
 XER_UI_TEST(WidgetTree_AutoStyleOnLayoutRender) {
