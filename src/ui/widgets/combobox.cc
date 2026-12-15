@@ -1,4 +1,5 @@
 #include "combobox.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cctype>
@@ -223,7 +224,9 @@ void Combobox::Render(Rendering::Renderer& renderer,
     const Theme::Color text_color = !enabled
         ? tokens.disabled
         : (text_.empty() ? tokens.muted : tokens.foreground);
-    const Rendering::TextStyle style{text_color, tokens.font_body, 400};
+    Rendering::TextStyle style{text_color, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     const std::string& shown = text_.empty() ? placeholder_ : text_;
     const auto sample = shown.empty()
         ? std::string_view("Ag") : std::string_view(shown);
@@ -274,8 +277,10 @@ void Combobox::Render(Rendering::Renderer& renderer,
     renderer.StrokeRect(d, tokens.border, 1.0f, tokens.radius_medium);
 
     if (filtered_.empty() && !ShouldShowCreate()) {
-        const Rendering::TextStyle empty_style{tokens.muted,
+        Rendering::TextStyle empty_style{tokens.muted,
                                                tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &empty_style);
         const auto empty_tr = Layout::Rect{d.x + 12.0f, d.y + 4.0f,
                                            d.width - 24.0f, kItemHeight};
         renderer.DrawText("No matches", empty_tr, empty_style);
@@ -301,15 +306,19 @@ void Combobox::Render(Rendering::Renderer& renderer,
         }
         float text_x = row.x + 10.0f;
         if (is_selected) {
-            const Rendering::TextStyle check_style{tokens.accent,
+            Rendering::TextStyle check_style{tokens.accent,
                                                    tokens.font_small, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &check_style);
             renderer.DrawText("✓", Layout::Rect{row.x + 4.0f, iy + 4.0f,
                                                 14.0f, kItemHeight - 8.0f},
                               check_style);
             text_x += 16.0f;
         }
-        const Rendering::TextStyle is{tokens.foreground, tokens.font_small,
+        Rendering::TextStyle is{tokens.foreground, tokens.font_small,
                                       is_selected ? 600 : 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &is);
         const auto sample = opt.label.empty()
             ? std::string_view("Ag") : std::string_view(opt.label);
         const float text_h = renderer.MeasureText(sample, is).height;
@@ -341,8 +350,10 @@ void Combobox::Render(Rendering::Renderer& renderer,
                               tokens.accent, 1.6f);
             renderer.DrawLine({gx, gy - 3.5f}, {gx, gy + 3.5f},
                               tokens.accent, 1.6f);
-            const Rendering::TextStyle cs{tokens.foreground,
+            Rendering::TextStyle cs{tokens.foreground,
                                           tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &cs);
             std::string trimmed = text_;
             const auto first = trimmed.find_first_not_of(" \t");
             if (first != std::string::npos) {

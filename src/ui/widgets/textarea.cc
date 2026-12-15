@@ -1,4 +1,5 @@
 #include "textarea.h"
+#include "style/style_values.h"
 #include "ui/widgets/text_utf8.h"
 
 #include <algorithm>
@@ -93,10 +94,14 @@ void Textarea::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens
                       tokens.radius_medium);
     renderer.StrokeRect(bounds, stroke, IsFocused() ? 1.5f : 1.0f, tokens.radius_medium);
 
-    const Rendering::TextStyle style{
+    Rendering::TextStyle style{
         IsEnabled() ? tokens.foreground : tokens.disabled,
         tokens.font_body, 400};
-    const Rendering::TextStyle placeholder_style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
+    Rendering::TextStyle placeholder_style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &placeholder_style);
     // Cache the metrics event-time code (click resolution, CaretRect)
     // uses, so clicks land where text was actually painted.
     pad_ = tokens.spacing_small;

@@ -1,4 +1,5 @@
 #include "badge.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -104,7 +105,9 @@ void Badge::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     if (has_stroke) {
         renderer.StrokeRect(bounds, stroke_color, 1.0f, chip_radius);
     }
-    const Rendering::TextStyle style{text_color, tokens.font_small, 500};
+    Rendering::TextStyle style{text_color, tokens.font_small, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
     renderer.DrawText(
         text_,
         CenteredTextRect(renderer, text_, style, tokens.spacing_small),

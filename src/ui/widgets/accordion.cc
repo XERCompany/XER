@@ -1,4 +1,5 @@
 #include "accordion.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -84,7 +85,9 @@ void Accordion::Render(Rendering::Renderer& renderer, const Theme::Tokens& token
             1.0f
         );
 
-        const Rendering::TextStyle style{tokens.foreground, tokens.font_body, 500};
+        Rendering::TextStyle style{tokens.foreground, tokens.font_body, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const float text_height = renderer.MeasureText(items_[i].title, style).height;
         renderer.DrawText(
             items_[i].title,

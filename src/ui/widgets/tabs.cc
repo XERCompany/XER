@@ -1,4 +1,5 @@
 #include "tabs.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -259,8 +260,10 @@ void Tabs::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
             }
             // Resolver declined — fall through to the text label.
         }
-        const Rendering::TextStyle style{text_color, tokens.font_body,
+        Rendering::TextStyle style{text_color, tokens.font_body,
                                          active ? 500 : 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &style);
         const auto ts = renderer.MeasureText(labels_[i], style);
         // Compressed cells (Layout shrank them to fit the strip)
         // ellipsize the label instead of bleeding into the next cell.

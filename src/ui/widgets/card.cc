@@ -1,4 +1,5 @@
 #include "card.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -248,7 +249,9 @@ void Card::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     float text_y = bounds.y + media_h + pad;
     if (header_ == nullptr) {
         if (!title_.empty()) {
-            const Rendering::TextStyle ts{tokens.foreground, 16.0f, 600};
+            Rendering::TextStyle ts{tokens.foreground, 16.0f, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ts);
             renderer.DrawText(
                 title_, Layout::Rect{header_x, text_y, header_w,
                                      kTitleHeight},
@@ -256,8 +259,10 @@ void Card::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
             text_y += kTitleHeight + kTitleDescGap;
         }
         if (!description_.empty()) {
-            const Rendering::TextStyle ds{tokens.muted,
+            Rendering::TextStyle ds{tokens.muted,
                                           tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &ds);
             renderer.DrawText(
                 description_,
                 Layout::Rect{header_x, text_y, header_w,

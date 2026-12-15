@@ -1,4 +1,5 @@
 #include "table.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <cmath>
@@ -206,8 +207,10 @@ void Table::Render(Rendering::Renderer& renderer,
         for (const auto& c : columns_) explicit_w += c.width;
         const float auto_w = (total - explicit_w) /
                              static_cast<float>(columns_.size());
-        const Rendering::TextStyle hs{tokens.muted,
+        Rendering::TextStyle hs{tokens.muted,
                                       tokens.font_small, 600};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &hs);
         for (size_t i = 0; i < columns_.size(); ++i) {
             // auto_w can go negative when explicit columns overflow
             // the widget; the cell rect must never go negative.
@@ -267,8 +270,10 @@ void Table::Render(Rendering::Renderer& renderer,
                                  ? 0.0f
                                  : (total - explicit_w) /
                                        static_cast<float>(columns_.size());
-        const Rendering::TextStyle cs{tokens.foreground,
+        Rendering::TextStyle cs{tokens.foreground,
                                       tokens.font_small, sel ? 600 : 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &cs);
         for (size_t c = 0; c < rows_[r].size() &&
                            c < columns_.size(); ++c) {
             const float w = std::max(0.0f, columns_[c].width > 0.0f

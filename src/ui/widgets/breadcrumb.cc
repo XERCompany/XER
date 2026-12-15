@@ -1,4 +1,5 @@
 #include "breadcrumb.h"
+#include "style/style_values.h"
 
 #include <algorithm>
 #include <utility>
@@ -34,9 +35,15 @@ void Breadcrumb::SetOnNavigate(std::function<void(int)> callback) {
 
 void Breadcrumb::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     const auto bounds = GetBounds();
-    const Rendering::TextStyle muted_style{tokens.muted, tokens.font_body, 400};
-    const Rendering::TextStyle active_style{tokens.foreground, tokens.font_body, 500};
-    const Rendering::TextStyle chevron_style{tokens.muted, tokens.font_body, 400};
+    Rendering::TextStyle muted_style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &muted_style);
+    Rendering::TextStyle active_style{tokens.foreground, tokens.font_body, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &active_style);
+    Rendering::TextStyle chevron_style{tokens.muted, tokens.font_body, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &chevron_style);
 
     float x = bounds.x;
     const float cy = bounds.y + bounds.height * 0.5f;

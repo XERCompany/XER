@@ -1,4 +1,5 @@
 #include "alert.h"
+#include "style/style_values.h"
 
 #include <utility>
 
@@ -51,7 +52,9 @@ void Alert::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     renderer.StrokeRect(bounds, border_color, 1.0f, tokens.radius_medium);
 
     // Status glyph: ! for destructive, i for default.
-    const Rendering::TextStyle glyph_style{border_color, tokens.font_body, 700};
+    Rendering::TextStyle glyph_style{border_color, tokens.font_body, 700};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &glyph_style);
     const std::string glyph = destructive ? "!" : "i";
     const float glyph_h = renderer.MeasureText(glyph, glyph_style).height;
     renderer.DrawText(
@@ -66,7 +69,9 @@ void Alert::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     );
 
     const float text_x = bounds.x + tokens.spacing_medium + glyph_h * 1.5f + tokens.spacing_small;
-    const Rendering::TextStyle title_style{title_color, tokens.font_body, 500};
+    Rendering::TextStyle title_style{title_color, tokens.font_body, 500};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &title_style);
     const float title_h = renderer.MeasureText(title_, title_style).height;
     renderer.DrawText(
         title_,
@@ -75,7 +80,9 @@ void Alert::Render(Rendering::Renderer& renderer, const Theme::Tokens& tokens) {
     );
 
     if (!description_.empty()) {
-        const Rendering::TextStyle desc_style{tokens.muted, tokens.font_small, 400};
+        Rendering::TextStyle desc_style{tokens.muted, tokens.font_small, 400};
+    if (const auto xer_css_computed = GetComputedStyle())
+        CSS::ApplyCssTextOverrides(*xer_css_computed, &desc_style);
         const float desc_h = renderer.MeasureText(description_, desc_style).height;
         renderer.DrawText(
             description_,

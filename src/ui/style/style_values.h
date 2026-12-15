@@ -7,6 +7,7 @@
 
 #include "theme/color.h"
 #include "theme/tokens.h"
+#include "rendering/renderer.h"
 
 namespace XER::Content::CSS {
 class ComputedStyle;
@@ -86,6 +87,13 @@ struct CssVisualOverrides {
 // values stay nullopt so theme colors survive.
 CssVisualOverrides ReadCssVisuals(const Content::CSS::ComputedStyle& style);
 
+// One-call text consumption for widgets: overlays every text-ish CSS
+// property (color/font-size/weight/family/decoration/italic) onto an
+// already-constructed TextStyle. Widgets keep their theme defaults as
+// the base and call this once - the batch alternative to hand-rolling
+// the same six if-statements in 90+ widgets.
+void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
+                           Rendering::TextStyle* text_style);
 // Applies a parsed text-transform value (see CssVisualOverrides) to a
 // string; ASCII-fast, multi-byte UTF-8 passes through unchanged since
 // toupper/tolower only touch single-byte range characters.

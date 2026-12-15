@@ -191,6 +191,21 @@ void ApplyComputedToTokens(const Content::CSS::ComputedStyle& style,
     len("font-title", &tokens->font_title);
 }
 
+void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
+                           Rendering::TextStyle* text_style) {
+    if (text_style == nullptr) return;
+    const auto css = ReadCssVisuals(style);
+    if (css.text) text_style->color = *css.text;
+    if (css.font_size) text_style->size = *css.font_size;
+    if (css.font_weight) text_style->weight = *css.font_weight;
+    if (css.font_family) text_style->family = *css.font_family;
+    if (css.text_decoration) {
+        text_style->underline = (*css.text_decoration & 1) != 0;
+        text_style->strikethrough = (*css.text_decoration & 2) != 0;
+    }
+    if (css.italic) text_style->italic = *css.italic;
+}
+
 std::string ApplyTextTransform(std::string_view text, int transform) {
     if (transform <= 0 || text.empty()) return std::string(text);
     std::string out(text);
