@@ -99,6 +99,8 @@ function(ep_automake name)
     file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/posix" _posix)
     file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvmbin)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _xwin_fw)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/pkgconfig/pkg-config.exe" _pkgconf_fw)
+    file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
     # configure scripts probe toolchains by executing them; clang-cl needs
     # llvm/bin on PATH for lld-link, busybox applets cover sed/awk/grep/...
     set(_env
@@ -115,7 +117,7 @@ function(ep_automake name)
     # steps source — quoting Windows paths inline is a losing game.
     set(_envsh "${CMAKE_BINARY_DIR}/ep/${name}-env.sh")
     file(WRITE "${_envsh}"
-        "export PATH='${_posix}':'${_llvmbin}':\"$PATH\"
+        "export PATH='${_posix}';'${_llvmbin}';$PATH
 "
         "export CC=clang-cl
 "
@@ -127,8 +129,13 @@ function(ep_automake name)
 "
         "export CXXFLAGS='/winsysroot ${_xwin_fw}'
 "
+        "export PKG_CONFIG='${_pkgconf_fw}'
+"
+        "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig'
+"
+        "export PKG_CONFIG_LIBDIR='${_prefix_fw}/lib/pkgconfig'
+"
     )
-    file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
     string(REPLACE ";" " " _conf "${E_CONF}")
     set(_cfg "${CMAKE_BINARY_DIR}/ep/${name}-configure.sh")
     file(WRITE "${_cfg}"
@@ -156,6 +163,28 @@ function(ep_automake name)
         BUILD_IN_SOURCE TRUE
     )
 endfunction()
+
+# ffmpeg — autotools with native msvc support. Static split av* archives,
+# no programs/tests/docs; system codec libraries from the prefix.
+ep_automake(ffmpeg
+    GIT https://github.com/FFmpeg/FFmpeg.git
+    TAG n7.1.1
+    CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
+         --enable-cross-compile
+         --enable-static --disable-shared
+         --disable-programs --disable-doc --disable-htmlpages
+         --disable-manpages --disable-podpages --disable-txtpages
+         --disable-ffplay --disable-ffprobe --disable-ffmpeg
+         --enable-avutil --enable-avcodec --enable-avformat
+         --enable-avdevice --enable-avfilter --enable-swscale --enable-swresample
+         --enable-zlib --enable-libxml2
+         --enable-libx265
+         --enable-libopus --enable-libvorbis
+         --enable-libwebp
+         --enable-gpl --enable-version3 --enable-nonfree
+)
+ExternalProject_Add_StepDependencies(ffmpeg configure
+    zlib libxml2 x265 opus libogg libvorbis libwebp)
 
 # ---------------------------------------------------------------------------
 # Base libraries — everything else depends on these. Order matters only for
@@ -274,6 +303,7 @@ ep_cmake(openexr
     TAG v3.3.3
     DEFINES BUILD_TESTING=OFF OPENEXR_BUILD_TOOLS=OFF OPENEXR_BUILD_EXAMPLES=OFF
             BUILD_SHARED_LIBS=OFF OPENEXR_BUILD_PYTHON=OFF
+            "CMAKE_C_FLAGS=/arch:AVX2" "CMAKE_CXX_FLAGS=/arch:AVX2"
 )
 
 ep_cmake(freetype
@@ -323,22 +353,27 @@ ep_cmake(libvorbis
 )
 ExternalProject_Add_StepDependencies(libvorbis configure libogg)
 
-# x264 — first automake validation (msvc-capable configure since 2022:
-# clang-cl + llvm-lib produce a real x264.lib, nasm assembly enabled).
-ep_automake(x264
+# x264 — hand-written cmake build (cmake/deps/x264 overlaid onto the
+# upstream tree): static 8+10-bit libx264 with nasm assembly, no posix shell.
+ep_cmake(x264
     GIT https://code.videolan.org/videolan/x264.git
     TAG master
-    CONF --enable-static --disable-cli --disable-opencl
-         --enable-strip --disable-avs --disable-swscale --disable-lavf
-         --disable-ffms --disable-gpac --disable-lsmash
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/x264/CMakeLists.txt"
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/x264/config.h"
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/x264/x264_config.h"
+            "<SOURCE_DIR>/"
+    DEFINES "NASM_EXECUTABLE=${XER_TOOLCHAINS}/nasm/nasm.exe"
 )
 
-# lame — mp3 encoder for ffmpeg's libmp3lame
-ep_automake(lame
+# lame — hand-written cmake build (cmake/deps/lame overlaid): static
+# libmp3lame, no autoconf/libtool anywhere.
+ep_cmake(lame
     GIT https://github.com/lameproject/lame.git
     TAG master
-    CONF --enable-static --disable-shared --disable-frontend
-         --disable-decoder --disable-gtktest
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/lame/CMakeLists.txt"
+            "<SOURCE_DIR>/"
 )
 
 # --- wave 4: imaging/media/infrastructure libraries ---
