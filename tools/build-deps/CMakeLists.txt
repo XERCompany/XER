@@ -1130,10 +1130,11 @@ ep_cmake(ggml
 
 # mupdf — pdf/xps/cbz renderer for content/pdf. Bundled thirdparty +
 # hand-written overlay cmake (upstream has no usable cmake build).
+# release tarball: git tags lack thirdparty/ submodules and the pre-generated
+# resources (cmaps, icc, fonts) the overlay needs; the -source tarball ships
+# them all (the old submodule SHA is unreachable from the official repo).
 ep_cmake(mupdf
-    GIT https://github.com/ArtifexSoftware/mupdf.git
-    TAG 7f3c92087882f781e7f399e751ea44cac26704c5
-    NO_SUBMODULES
+    URL https://mupdf.com/downloads/archive/mupdf-1.25.6-source.tar.gz
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/mupdf/CMakeLists.txt"
             "<SOURCE_DIR>/"
