@@ -67,7 +67,7 @@ else()
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_link_libraries(XER_GpuVideo
-        PUBLIC ${_gpv_deps} XER_Video)
+        PUBLIC ${_gpv_deps} XER_Video XER_Flux_Core)
     if(TARGET yuv)
         target_compile_definitions(XER_GpuVideo PUBLIC XER_GPV_HAS_LIBYUV=1)
     endif()

@@ -27,6 +27,7 @@ if(TARGET CEF::libcef)
     target_compile_definitions(XER_Cef PUBLIC XER_HAS_CEF=1)
     target_link_libraries(XER_Cef PUBLIC
         CEF::libcef CEF::libcef_dll_wrapper
+        XER_Flux_Core     # LogDebug logging hook
         XER_Tz            # xer-ext:// serves members from TZ archives
         XER_NetClient     # shell_commands net.* built-ins
         XER_JsonCpp)      # args/result marshaling

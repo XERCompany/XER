@@ -55,6 +55,7 @@ set(_ui_public_deps
     XER_AsyncIO
     XER_SecurityFlash
     XER_Helper
+    XER_Flux_Core
     XER_ContentPasswordGen
     unofficial::skia::skia)
 

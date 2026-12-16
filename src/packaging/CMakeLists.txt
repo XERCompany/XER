@@ -74,6 +74,8 @@ if(WIN32 AND TARGET XER_UI_Core)
     target_link_libraries(xer_packager PRIVATE
         xer_packaging
         XER_UI_Core
+        XER_Flux_Core
+        absl::str_format
         comdlg32    # GetOpenFileNameW pickers
         shell32     # SHBrowseForFolderW folder picker
         ole32       # CoInitializeEx/CoTaskMemFree for the picker

@@ -24,7 +24,8 @@ if(XER_YA_DLLS AND XER_FFMPEG_API_ARCHIVES)
     # already points at this target for every consumer.
     add_library(XER_FFmpeg_impl STATIC ${_ffmpeg_bridge_srcs})
     target_include_directories(XER_FFmpeg_impl PUBLIC ${_ffmpeg_bridge_includes})
-    target_link_libraries(XER_FFmpeg_impl PUBLIC absl::strings XER_Helper)
+    target_link_libraries(XER_FFmpeg_impl PUBLIC absl::strings XER_Helper
+        XER_Flux_Core)
     target_compile_features(XER_FFmpeg_impl PUBLIC cxx_std_23)
     # The bridge implementation itself is gated on these macros — the
     # INTERFACE copies on XER_FFmpeg below only reach consumers, so
@@ -90,7 +91,7 @@ else()
         ENGINE_HAS_FFMPEG_AVDEVICE)
     target_compile_features(XER_FFmpeg PUBLIC cxx_std_23)
     target_link_libraries(XER_FFmpeg PUBLIC
-        ${FFMPEG_LIBRARIES} absl::strings yuv XER_Helper)
+        ${FFMPEG_LIBRARIES} absl::strings yuv XER_Helper XER_Flux_Core)
     target_link_directories(XER_FFmpeg PUBLIC ${FFMPEG_LIBRARY_DIRS})
 endif()
 

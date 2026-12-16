@@ -27,6 +27,7 @@ if(TARGET unofficial::libffi::libffi)
             fmt::fmt
             XER_AsyncIO
             XER_Helper
+            XER_Flux_Core
     )
 
     target_compile_definitions(XER_Native PUBLIC XER_NATIVE_HAS_LIBFFI=1)

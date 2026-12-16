@@ -17,6 +17,7 @@ set(_helper_public_deps
     range-v3::range-v3
     ZLIB::ZLIB
     XER_JsonCpp
+    XER_Flux_Core
     ICU::uc
     ICU::i18n
     XER_AsyncIO)
