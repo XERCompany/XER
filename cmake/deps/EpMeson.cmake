@@ -36,6 +36,7 @@ execute_process(
         --prefix "${INSTALL_PREFIX}"
         --default-library static
         --buildtype release
+        -Db_vscrt=mt
         --libdir lib
         --wrap-mode=nofallback
         ${reconfigure_flag}

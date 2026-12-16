@@ -104,7 +104,7 @@ endfunction()
 # the clang-cl native file; the whole meson pipeline runs in the configure
 # step, build/install steps are no-ops.
 function(ep_meson name)
-    cmake_parse_arguments(E "" "TAG" "GIT;OPTIONS" ${ARGN})
+    cmake_parse_arguments(E "" "TAG" "GIT;OPTIONS;PATCH" ${ARGN})
     set(_opts_file "${CMAKE_BINARY_DIR}/ep/${name}-mesonopts.cmake")
     string(REPLACE ";" "
 " _opt_lines "${E_OPTIONS}")
@@ -116,6 +116,7 @@ function(ep_meson name)
         GIT_PROGRESS TRUE
         PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
         INSTALL_DIR "${XER_PREFIX}"
+        PATCH_COMMAND ${E_PATCH}
         CONFIGURE_COMMAND "${CMAKE_COMMAND}"
             "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
             "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
@@ -624,6 +625,7 @@ ep_meson(cairo
     GIT https://gitlab.freedesktop.org/cairo/cairo.git
     TAG 1.18.2
     OPTIONS -Dtests=disabled -Dspectre=disabled -Dsymbol-lookup=disabled -Dgtk_doc=false -Dxlib=disabled -Dxcb=disabled
+    PATCH "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/CairoNoUtils.cmake"
 )
 ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontconfig pixman)
 
@@ -668,11 +670,19 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
 
 # pkg-config metadata for the hand-written codec builds — ffmpeg detection
 # relies on .pc files the upstreams would have generated themselves.
-foreach(pc_name x264 lame)
+foreach(pc_name x264 lame zlib libpng libpng16)
     if(pc_name STREQUAL x264)
         set(pc_lib x264)
         set(pc_desc "H.264 encoder")
         set(pc_ver "0.165")
+    elseif(pc_name STREQUAL zlib)
+        set(pc_lib zlibstatic)
+        set(pc_desc "compression library")
+        set(pc_ver "1.3.1")
+    elseif(pc_name MATCHES "^libpng")
+        set(pc_lib libpng16_static)
+        set(pc_desc "PNG reference library")
+        set(pc_ver "1.6.44")
     else()
         set(pc_lib mp3lame)
         set(pc_desc "MP3 encoder")
