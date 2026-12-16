@@ -89,14 +89,19 @@ static int sock_write_all(XerSocket *s, const void *data, size_t len)
 
 static int sock_read_more(XerSocket *s)
 {
+#if XER_SOCK_WINSOCK
+    int n;
+#else
+    ssize_t n;
+#endif
     if (s->pending_len >= sizeof(s->pending))
         return -2; /* protocol garbage */
 #if XER_SOCK_WINSOCK
-    int n = recv(s->fd, s->pending + s->pending_len,
-                 (int)(sizeof(s->pending) - s->pending_len), 0);
+    n = recv(s->fd, s->pending + s->pending_len,
+             (int)(sizeof(s->pending) - s->pending_len), 0);
 #else
-    ssize_t n = recv(s->fd, s->pending + s->pending_len,
-                     sizeof(s->pending) - s->pending_len, 0);
+    n = recv(s->fd, s->pending + s->pending_len,
+             sizeof(s->pending) - s->pending_len, 0);
 #endif
     if (n <= 0)
         return -1;
@@ -146,11 +151,12 @@ static int send_line(XerSocket *s, const char *fmt, ...)
 {
     char line[1024];
     va_list ap;
+    int n;
     va_start(ap, fmt);
-    int n = vsnprintf(line, sizeof(line) - 1, fmt, ap);
+    n = vsnprintf(line, sizeof(line) - 1, fmt, ap);
     va_end(ap);
-    if (n <= 0)
-        return -1;
+    if (n <= 0 || n >= (int)sizeof(line) - 1)
+        return -1; /* formatting failed or command exceeds the line buffer */
     line[n] = '\n';
     return sock_write_all(s, line, (size_t)n + 1);
 }

@@ -1,3 +1,4 @@
+include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # Downloads the self-contained gperf release tarball, overlays the
 # hand-written cmake build, compiles and installs into the prefix.
 if(NOT EXISTS "${WORK}/gperf.tar.gz")
@@ -15,7 +16,7 @@ if(NOT EXISTS "${WORK}/src/configure")
     file(COPY "${OVERLAY}" DESTINATION "${WORK}/src")
 endif()
 if(NOT EXISTS "${WORK}/build/gperf.exe")
-    set(ENV{PATH} "${LLVM_BIN};$ENV{PATH}")
+    set(ENV{PATH} "${LLVM_BIN};${XER_EP_PATH_TAIL}")
     execute_process(
         COMMAND cmake -G Ninja -S "${WORK}/src" -B "${WORK}/build"
             -DCMAKE_SYSTEM_VERSION=10.0

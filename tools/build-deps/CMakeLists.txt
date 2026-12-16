@@ -30,10 +30,48 @@ include(ToolchainAutomake)
 
 file(MAKE_DIRECTORY "${XER_PREFIX}/include" "${XER_PREFIX}/lib")
 
+# --- bootstrap: xer_up_expand_path ----------------------------------------
+# The caller's PATH can carry literal %VAR% entries (REG_EXPAND_SZ values
+# like "%SystemDrive%\..."). POSIX tools then create a literal directory
+# named "%SystemDrive%" in the working dir. Build the tiny Win32
+# expander first and route PATH through it once, here at configure time.
+set(XER_EXPAND_PATH_EXE "${CMAKE_BINARY_DIR}/bin/xer_up_expand_path.exe")
+if(NOT EXISTS "${XER_EXPAND_PATH_EXE}")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+    set(ENV{PATH} "${XER_TOOLCHAINS}/llvm-project/bin;$ENV{PATH}")
+    execute_process(
+        COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/clang-cl.exe"
+                /nologo /EHsc /O2 /MT /std:c++17 -fuse-ld=lld
+                /winsysroot "${XER_TOOLCHAINS}/xwin"
+                "/Fe${XER_EXPAND_PATH_EXE}"
+                "${XER_REPO}/tools/xer_up_expand_path/xer_up_expand_path.cc"
+                /link "shlwapi.lib"
+        RESULT_VARIABLE _xup_rc
+        OUTPUT_VARIABLE _xup_out ERROR_VARIABLE _xup_err)
+    if(NOT _xup_rc EQUAL 0)
+        message(WARNING
+            "xer_up_expand_path bootstrap compile failed (${_xup_rc}):\n"
+            "${_xup_out}${_xup_err}")
+    endif()
+endif()
+
+set(XER_SANITIZED_PATH "$ENV{PATH}")
+if(EXISTS "${XER_EXPAND_PATH_EXE}")
+    execute_process(
+        COMMAND "${XER_EXPAND_PATH_EXE}" --list "$ENV{PATH}"
+        OUTPUT_VARIABLE _xup_clean_path
+        OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(_xup_clean_path)
+        set(XER_SANITIZED_PATH "${_xup_clean_path}")
+    endif()
+endif()
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ep")
+file(WRITE "${CMAKE_BINARY_DIR}/ep/clean_path.txt" "${XER_SANITIZED_PATH}\n")
+
 # Ninja + clang must be resolvable for every sub-build.
 file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/ninja" _ninja_dir)
 file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvm_bin)
-set(XER_BUILD_ENV "PATH=${_ninja_dir};${_llvm_bin};$ENV{PATH}")
+set(XER_BUILD_ENV "PATH=${_ninja_dir};${_llvm_bin};${XER_SANITIZED_PATH}")
 
 set(_ninja_exe "${XER_TOOLCHAINS}/ninja/ninja.exe")
 if(NOT EXISTS "${_ninja_exe}")
@@ -151,7 +189,7 @@ set(XER_MAKE "${XER_TOOLCHAINS}/posix/make.exe")
 
 function(ep_automake name)
     file(MAKE_DIRECTORY "C:/tmp")
-    cmake_parse_arguments(E "FULL_CLONE" "TAG" "GIT;DIR;CONF;PATCH" ${ARGN})
+    cmake_parse_arguments(E "FULL_CLONE" "TAG;MAKE" "GIT;DIR;CONF;PATCH;ENV;PATH_PREPEND" ${ARGN})
     if(E_FULL_CLONE)
         set(_shallow FALSE)
     else()
@@ -179,11 +217,18 @@ function(ep_automake name)
 " _env_lines "${_env}")
     # write per-dep env as a posix-shell export script the configure/make
     # steps source — quoting Windows paths inline is a losing game.
+    set(_path_prepend "")
+    foreach(_pp IN LISTS E_PATH_PREPEND)
+        file(TO_CMAKE_PATH "${_pp}" _pp_fw)
+        string(APPEND _path_prepend "${_pp_fw};")
+    endforeach()
     set(_envsh "${CMAKE_BINARY_DIR}/ep/${name}-env.sh")
     file(WRITE "${_envsh}"
-        "export PATH='${_posix};${_llvmbin};${_nasm};${_pkgconf_dir};${_cuda_bin};C:/Windows/System32'
+        "export PATH='${_path_prepend}${_posix};${_llvmbin};${_nasm};${_pkgconf_dir};${_cuda_bin};C:/Windows/System32'
 "
         "export CC=clang-cl
+"
+        "export CXX=clang-cl
 "
         "export AR=llvm-lib
 "
@@ -208,6 +253,16 @@ function(ep_automake name)
         "export PKG_CONFIG_LIBDIR='${_prefix_fw}/lib/pkgconfig'
 "
     )
+    foreach(_ev IN LISTS E_ENV)
+        file(APPEND "${_envsh}" "export ${_ev}
+"
+        )
+    endforeach()
+    if(E_MAKE)
+        set(_make "${E_MAKE}")
+    else()
+        set(_make "${XER_MAKE}")
+    endif()
     string(REPLACE ";" " " _conf "${E_CONF}")
     set(_cfg "${CMAKE_BINARY_DIR}/ep/${name}-configure.sh")
     file(WRITE "${_cfg}"
@@ -229,8 +284,8 @@ function(ep_automake name)
         INSTALL_DIR "${XER_PREFIX}"
         PATCH_COMMAND ${E_PATCH}
         CONFIGURE_COMMAND "${XER_SH}" "${_cfg}" <SOURCE_DIR>
-        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${XER_MAKE}' -j8"
-        INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${XER_MAKE}' install"
+        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' -j4"
+        INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' install"
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
         USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
         BUILD_IN_SOURCE TRUE
@@ -851,6 +906,12 @@ ep_automake(icu
     GIT https://github.com/unicode-org/icu.git
     TAG release-77-1
     DIR icu4c/source
+    MAKE ${XER_TOOLCHAINS}/perl/c/bin/gmake.exe
+    PATH_PREPEND "${XER_TOOLCHAINS}/posix" "${XER_TOOLCHAINS}/llvm-project/bin" "${XER_TOOLCHAINS}/gbash/usr/bin"
+    ENV "SED='${XER_TOOLCHAINS}/gbash/usr/bin/sed.exe'"
+        "AWK='${XER_TOOLCHAINS}/gbash/usr/bin/gawk.exe'"
+        "SHELL='${XER_TOOLCHAINS}/posix/sh.exe'"
+        "CXXFLAGS='/winsysroot ${XER_TOOLCHAINS}/xwin /MT -fuse-ld=lld -std:c++17'"
     CONF --build=x86_64-pc-mingw32 --host=x86_64-pc-mingw32
          --enable-static --disable-shared
          --disable-tests --disable-samples --disable-extras
@@ -880,12 +941,18 @@ ExternalProject_Add(v8
         "-DOUT=${_v8_out}"
         "-DGN=${XER_TOOLCHAINS}/gn/gn.exe"
         "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
-        "-DXWIN=${XER_TOOLCHAINS}/xwin"
+        "-DMSVC_RT=${XER_TOOLCHAINS}/msvcrt"
+        "-DSDK=${XER_TOOLCHAINS}/win10sdk"
+        "-DSDK_VER=10.0.22621"
+        "-DPREFIX=${XER_PREFIX}"
+        "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
         -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Gen.cmake"
-    BUILD_COMMAND "${CMAKE_COMMAND}" -E env
-        "PATH=${XER_TOOLCHAINS}/llvm-project/bin;$ENV{PATH}"
-        "TMP=C:/tmp" "TEMP=C:/tmp"
-        "${XER_TOOLCHAINS}/ninja/ninja.exe" -C "${_v8_out}" v8_monolith
+    BUILD_COMMAND "${CMAKE_COMMAND}"
+        "-DOUT=${_v8_out}"
+        "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
+        "-DNINJA=${XER_TOOLCHAINS}/ninja/ninja.exe"
+        "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Build.cmake"
     INSTALL_COMMAND "${CMAKE_COMMAND}"
         "-DV8_SRC=${_v8_work}/v8"
         "-DOUT=${_v8_out}"
@@ -896,3 +963,226 @@ ExternalProject_Add(v8
     BUILD_BYPRODUCTS "${_v8_out}/obj/v8_monolith.lib"
 )
 set_target_properties(v8 PROPERTIES EXCLUDE_FROM_ALL TRUE)
+
+# Header-only C++ ranges library — installed into the shared prefix.
+ep_cmake(range-v3
+    GIT https://github.com/ericniebler/range-v3.git
+    TAG 0.12.0
+    NO_SUBMODULES
+    DEFINES RANGE_V3_TESTS=OFF RANGE_V3_EXAMPLES=OFF RANGE_V3_DOCS=OFF
+            RANGE_V3_PERF=OFF RANGE_V3_HEADER_CHECKS=OFF
+)
+
+# RE2 needs abseil from the shared prefix (CMAKE_PREFIX_PATH reaches it).
+ep_cmake(re2
+    GIT https://github.com/google/re2.git
+    TAG 2024-07-02
+    NO_SUBMODULES
+    DEFINES RE2_BUILD_TESTING=OFF BUILD_SHARED_LIBS=OFF
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+ExternalProject_Add_StepDependencies(re2 configure abseil)
+
+# OpenSSL — perl Configure emits an nmake makefile for VC-WIN64A; the
+# wrapper pins compiler/linker/archiver to the project clang toolchain,
+# INCLUDE/LIB to the toolchain sysroots, /MD to /MT.
+set(_ossl_env
+    "-DPERL_DIR=${XER_TOOLCHAINS}/perl/perl/bin"
+    "-DNMAKE_DIR=${XER_TOOLCHAINS}/nmake"
+    "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+    "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
+    "-DMSVC_RT=${XER_TOOLCHAINS}/msvcrt"
+    "-DSDK=${XER_TOOLCHAINS}/win10sdk"
+    "-DSDK_VER=10.0.22621"
+    "-DPREFIX=${XER_PREFIX}")
+ExternalProject_Add(openssl
+    GIT_REPOSITORY https://github.com/openssl/openssl.git
+    GIT_TAG openssl-3.5.1
+    GIT_SHALLOW TRUE GIT_PROGRESS TRUE
+    PREFIX "${CMAKE_BINARY_DIR}/ep/openssl"
+    INSTALL_DIR "${XER_PREFIX}"
+    UPDATE_COMMAND ""
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}" ${_ossl_env}
+        "-DSRC=<SOURCE_DIR>" "-DSTEP=configure"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpOpenSSL.cmake"
+    BUILD_COMMAND "${CMAKE_COMMAND}" ${_ossl_env}
+        "-DSRC=<SOURCE_DIR>" "-DSTEP=build"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpOpenSSL.cmake"
+    INSTALL_COMMAND "${CMAKE_COMMAND}" ${_ossl_env}
+        "-DSRC=<SOURCE_DIR>" "-DSTEP=install"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpOpenSSL.cmake"
+    LOG_DOWNLOAD TRUE LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+    USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_BUILD TRUE
+    BUILD_BYPRODUCTS "<SOURCE_DIR>/libssl.lib"
+)
+
+# --- wave 6: application-facing deps required by root find_package ---
+
+# sqlite3 — amalgamation zip + overlay cmake (no upstream build system).
+ep_cmake(sqlite3
+    URL https://www.sqlite.org/2024/sqlite-amalgamation-3460100.zip
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/sqlite3/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# fxdiv / fp16 — header-only math helpers (overlay = install includes only).
+ep_cmake(fxdiv
+    GIT https://github.com/Maratyszcza/FXdiv.git
+    TAG master
+    NO_SUBMODULES
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/fxdiv/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+ep_cmake(fp16
+    GIT https://github.com/Maratyszcza/FP16.git
+    TAG master
+    NO_SUBMODULES
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/fp16/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# pthreadpool — overlay cmake (upstream is confu-style, fetches deps itself);
+# fxdiv comes from the prefix.
+ep_cmake(pthreadpool
+    GIT https://github.com/google/pthreadpool.git
+    # Last commit with a native Windows backend (src/windows.c); the
+    # executor refactor on main broke Windows (cacheline static_assert).
+    TAG 39958dbee7f992bcf37ced23b3adaeeb162a7d54
+    NO_SUBMODULES
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/pthreadpool/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+    DEFINES "XER_DEPS_PREFIX=${XER_PREFIX}"
+)
+ExternalProject_Add_StepDependencies(pthreadpool configure fxdiv)
+
+# Eigen3 — header-only linear algebra (config-mode package).
+ep_cmake(eigen3
+    GIT https://gitlab.com/libeigen/eigen.git
+    TAG 3.4.0
+    NO_SUBMODULES
+    DEFINES CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+# cereal — header-only serialization; JUST_INSTALL_CEREAL skips the
+# portability-test configure-time compiles.
+ep_cmake(cereal
+    GIT https://github.com/USCiLab/cereal.git
+    TAG v1.3.2
+    NO_SUBMODULES
+    DEFINES JUST_INSTALL_CEREAL=ON CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+# mimalloc — allocator used by async/allocator paths.
+ep_cmake(mimalloc
+    GIT https://github.com/microsoft/mimalloc.git
+    TAG v2.2.4
+    NO_SUBMODULES
+    DEFINES MI_BUILD_SHARED=OFF MI_BUILD_OBJECT=OFF MI_BUILD_TESTS=OFF
+            MI_OVERRIDE=OFF MI_PADDING=OFF
+)
+
+# libarchive — tar/zip reader for content/archive.
+ep_cmake(libarchive
+    GIT https://github.com/libarchive/libarchive.git
+    TAG v3.8.1
+    NO_SUBMODULES
+    DEFINES ENABLE_TEST=OFF ENABLE_CPIO=OFF ENABLE_CAT=OFF ENABLE_TAR=ON
+            ENABLE_WERROR=OFF ENABLE_OPENSSL=OFF ENABLE_MBEDTLS=OFF
+            ENABLE_NETTLE=OFF ENABLE_ICONV=OFF ENABLE_ACL=OFF
+            ENABLE_XATTR=OFF "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+
+# pugixml — XML parser for content/s3.
+ep_cmake(pugixml
+    GIT https://github.com/zeux/pugixml.git
+    TAG v1.15
+    NO_SUBMODULES
+)
+
+# curl — HTTP client; schannel TLS (no openssl ABI leak), prefix zlib/brotli.
+ep_cmake(curl
+    GIT https://github.com/curl/curl.git
+    TAG curl-8_11_1
+    NO_SUBMODULES
+    DEFINES BUILD_CURL_EXE=OFF CURL_USE_SCHANNEL=ON CURL_USE_LIBPSL=OFF
+            CURL_DISABLE_LDAP=ON CURL_DISABLE_LDAPS=ON ENABLE_UNICODE=ON
+            USE_NGHTTP2=OFF CURL_USE_LIBSSH2=OFF
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+
+# ggml — tensor backend for content/ai. CPU backend only, no dl-loading,
+# no OpenMP — links clean against the static CRT toolchain.
+ep_cmake(ggml
+    GIT https://github.com/ggml-org/ggml.git
+    TAG v0.9.4
+    NO_SUBMODULES
+    DEFINES GGML_BUILD_TESTS=OFF GGML_BUILD_EXAMPLES=OFF GGML_NATIVE=OFF
+            GGML_BACKEND_DL=OFF GGML_OPENMP=OFF GGML_AVX2=ON
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+
+# --- wave 7: heavyweight gn/custom builds ---
+
+# mupdf — pdf/xps/cbz renderer for content/pdf. Bundled thirdparty +
+# hand-written overlay cmake (upstream has no usable cmake build).
+ep_cmake(mupdf
+    GIT https://github.com/ArtifexSoftware/mupdf.git
+    TAG 7f3c92087882f781e7f399e751ea44cac26704c5
+    NO_SUBMODULES
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/mupdf/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+# skia — 2D graphics for src/ui (ganesh D3D + skottie/svg/pdf modules).
+# gn gen pins the project clang-cl toolchain through skia's own args;
+# fauxvs/fauxsdk are junction views giving gn the classic VS layout.
+set(_skia_work "${CMAKE_BINARY_DIR}/ep/skia/work")
+set(_skia_out "${_skia_work}/skia/out/xer")
+set(_skia_env
+    "-DSKIA_SRC=${_skia_work}/skia"
+    "-DOUT=${_skia_out}"
+    "-DGN=${XER_TOOLCHAINS}/gn/gn.exe"
+    "-DNINJA=${XER_TOOLCHAINS}/ninja/ninja.exe"
+    "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
+    "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+    "-DFAUX_VS=${XER_TOOLCHAINS}/fauxvs"
+    "-DVC_VER=14.44.35207"
+    "-DFAUX_SDK=${XER_TOOLCHAINS}/fauxsdk"
+    "-DSDK_VER=10.0.22621"
+    "-DPREFIX=${XER_PREFIX}")
+ExternalProject_Add(skia
+    PREFIX "${CMAKE_BINARY_DIR}/ep/skia"
+    INSTALL_DIR "${XER_PREFIX}"
+    SOURCE_DIR "${_skia_work}/skia"
+    DOWNLOAD_COMMAND
+        "${CMAKE_COMMAND}" -E make_directory "${_skia_work}/skia"
+    COMMAND
+        git -C "${_skia_work}/skia" init
+    COMMAND
+        git -C "${_skia_work}/skia" remote add origin
+            https://skia.googlesource.com/skia.git
+    COMMAND
+        git -C "${_skia_work}/skia" fetch --depth 1 origin
+            fe4aaabb3deae04881f91bbd0141f91537411ee1
+    COMMAND
+        git -C "${_skia_work}/skia" checkout FETCH_HEAD
+    UPDATE_COMMAND ""
+    PATCH_COMMAND ""
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}" ${_skia_env}
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpSkiaGen.cmake"
+    BUILD_COMMAND "${CMAKE_COMMAND}" ${_skia_env}
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpSkiaBuild.cmake"
+    INSTALL_COMMAND "${CMAKE_COMMAND}" ${_skia_env}
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpSkiaInstall.cmake"
+    LOG_DOWNLOAD TRUE LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+    USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_CONFIGURE TRUE
+    USES_TERMINAL_BUILD TRUE
+    BUILD_BYPRODUCTS "${_skia_out}/skia.lib"
+    EXCLUDE_FROM_ALL TRUE
+)

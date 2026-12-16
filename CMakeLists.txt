@@ -359,6 +359,26 @@ find_package(FFTW3f CONFIG REQUIRED)
 set(XER_VST3SDK_USE_VCPKG ON)
 include(cmake/vst3sdk.cmake)
 
+# Bootstrap build tools — these are needed by the rest of the build, so
+# they are configured (and scheduled) before every component:
+#   xer_up_expand_path  — sanitizes %-style env vars out of PATH lists
+#                         (a literal "%SystemDrive%" dir in the repo
+#                         root is what happens without it);
+#   xer_pe_deps         — PE import scanner behind
+#                         xer_stage_runtime_dlls(TARGET ...);
+#   analysis_source_file — clang AST analyzer used by codegen steps.
+# All three link LLVM/Clang out of XER_TOOLCHAINS/llvm-project only.
+add_subdirectory(tools/xer_up_expand_path)
+add_subdirectory(tools/pe_deps)
+add_subdirectory(tools/analysis_source_file)
+add_custom_target(xer_bootstrap_tools
+    DEPENDS xer_up_expand_path)
+foreach(_xer_bootstrap_tgt xer_pe_deps analysis_source_file)
+    if(TARGET ${_xer_bootstrap_tgt})
+        add_dependencies(xer_bootstrap_tools ${_xer_bootstrap_tgt})
+    endif()
+endforeach()
+
 add_subdirectory(src/flux)
 add_subdirectory(src/cache)
 add_subdirectory(src/wrapper/ffmpeg)
@@ -877,10 +897,9 @@ if(XER_BUILD_NODE_ADDON)
     add_subdirectory(addon)
 endif()
 
-# xer_pe_deps — build-time PE import/delay-import scanner used by
-# xer_stage_runtime_dlls(TARGET ...). Must be defined before the tool
-# subdirectories that attach its POST_BUILD staging.
-add_subdirectory(tools/pe_deps)
+# xer_pe_deps lives at the top of the build (bootstrap tools); the
+# subdirectories below attach its POST_BUILD staging via
+# xer_stage_runtime_dlls(TARGET ...).
 add_subdirectory(tools/rtmp_streamer)
 
 # VideoEditor (XER Studio Phase 1) — headless core lib; the exe lands in
@@ -891,8 +910,7 @@ add_subdirectory(tools/video_editor)
 # video_editor; shells out to ztzmake/VE.ExtensionsRuntime siblings).
 add_subdirectory(tools/ide_xejso)
 
-# analysis_source_file — clang C++ AST analyzer, JSON report (jsoncpp).
-add_subdirectory(tools/analysis_source_file)
+# analysis_source_file lives at the top of the build (bootstrap tools).
 
 # src/packaging — xer_packaging bundler core + xer_packager app-builder
 # tool (PE dep scan, staging tree, manifest, zip). Placed after

@@ -9,6 +9,8 @@
 get_filename_component(_xer_repo_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 set(XER_DEPS_PREFIX "${_xer_repo_root}/third_party/prefix"
     CACHE PATH "build-deps dependency prefix")
+set(XER_TOOLCHAINS "${_xer_repo_root}/third_party/toolchains"
+    CACHE PATH "Install.ps1-provisioned toolchain root (llvm-project, xwin, ...)")
 
 if(NOT IS_DIRECTORY "${XER_DEPS_PREFIX}")
     message(WARNING

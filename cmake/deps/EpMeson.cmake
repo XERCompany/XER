@@ -1,10 +1,11 @@
+include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # ep_meson configure+build wrapper: meson build with the clang-cl toolchain
 # through a generated native file. Toolchain bin dirs go into PATH so meson
 # finds clang-cl/ninja/nasm and python.
 # cmake must be reachable too — meson falls back to the cmake dependency
 # method for libs that ship a config package but no .pc file (expat).
 get_filename_component(_cmake_dir "${CMAKE_COMMAND}" DIRECTORY)
-set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PKGCONFIG_DIR};${_cmake_dir};$ENV{PATH}")
+set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PKGCONFIG_DIR};${_cmake_dir};${XER_EP_PATH_TAIL}")
 # system dependencies come from the shared prefix only — never let meson
 # fetch wrap subprojects
 set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig")

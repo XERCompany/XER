@@ -1,8 +1,9 @@
+include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # ep_cmake configure wrapper: injects toolchain bin dirs into PATH so
 # find_program-based detection (nasm for libaom et al) works, then runs the
 # real cmake configure. Per-dep defines arrive as a file path in DEFINES to
 # dodge semicolon splitting inside ExternalProject command lines.
-set(ENV{PATH} "${NASM_DIR};${NINJA_DIR};${LLVM_BIN};$ENV{PATH}")
+set(ENV{PATH} "${NASM_DIR};${NINJA_DIR};${LLVM_BIN};${XER_EP_PATH_TAIL}")
 
 # INCLUDE/LIB env vars survive even when a dep clobbers CMAKE_*_FLAGS via
 # its own -D defines (opus passes CMAKE_C_FLAGS=/arch:AVX2 which wipes the

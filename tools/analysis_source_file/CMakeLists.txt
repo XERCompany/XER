@@ -1,8 +1,20 @@
 # analysis_source_file — clang C++ API (libtooling/AST) source analyzer.
-# Requires clang dev headers/libs (clang-cpp + LLVM). These come from
-# the bundled llvm-project toolchain build; llvm-mingw
-# itself ships no clang dev headers. When the dev package is absent
-# the tool is skipped entirely instead of breaking the build.
+# Requires clang dev headers/libs. Preferred source is the provisioned
+# toolchain prefix third_party/toolchains/llvm-project (static
+# clang*.lib + LLVM*.lib and their CMake package configs); other
+# layouts fall back to shared libclang-cpp / libLLVM. When the dev
+# package is absent the tool is skipped entirely instead of breaking
+# the build.
+
+# Resolve the toolchain llvm-project first so ClangConfig.cmake lands
+# on ours, not on whatever LLVM happens to be on PATH.
+if(DEFINED XER_TOOLCHAINS AND
+   EXISTS "${XER_TOOLCHAINS}/llvm-project/lib/cmake/clang/ClangConfig.cmake")
+    set(LLVM_DIR "${XER_TOOLCHAINS}/llvm-project/lib/cmake/llvm"
+        CACHE PATH "LLVM package dir (toolchain)" FORCE)
+    set(Clang_DIR "${XER_TOOLCHAINS}/llvm-project/lib/cmake/clang"
+        CACHE PATH "Clang package dir (toolchain)" FORCE)
+endif()
 find_package(Clang CONFIG QUIET)
 set(_asf_have_clang FALSE)
 if(Clang_FOUND)
@@ -36,10 +48,15 @@ else()
     target_link_libraries(analysis_source_file PRIVATE ${XER_JSONCPP_LIB})
 endif()
 
-if(WIN32)
+if(TARGET clangTooling)
+    # Static clang libraries from the toolchain prefix — the exported
+    # Clang/LLVM CMake targets carry the full transitive closure.
+    target_link_libraries(analysis_source_file PRIVATE
+        clangTooling clangFrontend clangParse clangSema clangAST
+        clangLex clangBasic clangDriver clangSerialization clangSupport)
+elseif(WIN32)
     # MSYS2 clang64 ships shared libclang-cpp; LLVM/Clang CMake packages
     # point at the toolchain prefix.
-    find_package(Clang CONFIG QUIET)
     if(Clang_FOUND)
         get_filename_component(_asf_prefix "${Clang_DIR}/../../.." REALPATH)
         target_include_directories(analysis_source_file PRIVATE "${_asf_prefix}/include")

@@ -15,9 +15,20 @@
 get_filename_component(_pd_tc_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
 get_filename_component(_pd_tc_root "${_pd_tc_bin}/.." ABSOLUTE)
 
+# LLVM dev headers/libs come from the provisioned toolchain prefix
+# (third_party/toolchains/llvm-project); the compiler's own prefix is
+# the fallback for non-XER toolchains.
+set(_pd_llvm_roots "")
+if(DEFINED XER_TOOLCHAINS AND IS_DIRECTORY "${XER_TOOLCHAINS}/llvm-project")
+    list(APPEND _pd_llvm_roots "${XER_TOOLCHAINS}/llvm-project")
+endif()
+list(APPEND _pd_llvm_roots "${_pd_tc_root}")
+list(REMOVE_DUPLICATES _pd_llvm_roots)
+
 find_path(XER_PEDEPS_LLVM_INCLUDE_DIR
     NAMES llvm/Object/COFF.h
-    PATHS "${_pd_tc_root}/include"
+    PATHS ${_pd_llvm_roots}
+    PATH_SUFFIXES include
     NO_DEFAULT_PATH)
 
 set(_pd_llvm_libs "")
@@ -34,9 +45,11 @@ foreach(_pd_lib LLVMObject LLVMTextAPI LLVMMCParser LLVMIRReader
                 LLVMBitReader LLVMCore LLVMRemarks LLVMBinaryFormat
                 LLVMTargetParser LLVMBitstreamReader LLVMSupport
                 LLVMDemangle)
+    unset(XER_PEDEPS_${_pd_lib}_LIBRARY CACHE)
     find_library(XER_PEDEPS_${_pd_lib}_LIBRARY
         NAMES ${_pd_lib}
-        PATHS "${_pd_tc_root}/lib"
+        PATHS ${_pd_llvm_roots}
+        PATH_SUFFIXES lib
         NO_DEFAULT_PATH)
     if(XER_PEDEPS_${_pd_lib}_LIBRARY)
         list(APPEND _pd_llvm_libs "${XER_PEDEPS_${_pd_lib}_LIBRARY}")
@@ -45,24 +58,47 @@ foreach(_pd_lib LLVMObject LLVMTextAPI LLVMMCParser LLVMIRReader
     endif()
 endforeach()
 # Static compression/xml archives — resolve by explicit filename so a
-# sibling .dll.a can never win the lookup.
-foreach(_pd_lib z zstd xml2)
-    find_library(XER_PEDEPS_${_pd_lib}_STATIC
-        NAMES lib${_pd_lib}.a
-        PATHS "${_pd_tc_root}/lib"
-        NO_DEFAULT_PATH)
-    if(XER_PEDEPS_${_pd_lib}_STATIC)
-        list(APPEND _pd_llvm_libs "${XER_PEDEPS_${_pd_lib}_STATIC}")
+# sibling .dll.a / implib can never win the lookup. Names cover both
+# conventions: libz.a (mingw) and zlibstatic.lib/zstd_static.lib/
+# libxml2s.lib (prefix build).
+set(_pd_static_hints "")
+if(DEFINED XER_DEPS_PREFIX)
+    list(APPEND _pd_static_hints "${XER_DEPS_PREFIX}/lib")
+endif()
+list(APPEND _pd_static_hints "${_pd_tc_root}/lib")
+foreach(_pd_root ${_pd_llvm_roots})
+    list(APPEND _pd_static_hints "${_pd_root}/lib")
+endforeach()
+find_library(XER_PEDEPS_z_STATIC
+    NAMES libz.a zlibstatic zlib
+    PATHS ${_pd_static_hints} NO_DEFAULT_PATH)
+find_library(XER_PEDEPS_zstd_STATIC
+    NAMES libzstd.a zstd_static zstd
+    PATHS ${_pd_static_hints} NO_DEFAULT_PATH)
+find_library(XER_PEDEPS_xml2_STATIC
+    NAMES libxml2.a libxml2s xml2
+    PATHS ${_pd_static_hints} NO_DEFAULT_PATH)
+foreach(_pd_var z zstd xml2)
+    if(XER_PEDEPS_${_pd_var}_STATIC)
+        list(APPEND _pd_llvm_libs "${XER_PEDEPS_${_pd_var}_STATIC}")
     else()
-        list(APPEND _pd_missing "lib${_pd_lib}.a")
+        list(APPEND _pd_missing "${_pd_var} (static)")
     endif()
 endforeach()
-# MinGW import libs for the Win32 APIs Support calls. These are
+# Win32 import libs for the OS APIs Support calls — xwin SDK um/x64
+# dir on the clang-cl toolchain, mingw dirs otherwise. These are
 # import stubs into OS DLLs, not runtime deps.
+set(_pd_winsdk_libdirs "")
+if(DEFINED XER_TOOLCHAINS)
+    file(GLOB _pd_winsdk_libdirs
+        "${XER_TOOLCHAINS}/xwin/Windows Kits/10/lib/*/um/x64")
+endif()
 foreach(_pd_lib ntdll ole32 uuid psapi shell32 advapi32 ws2_32)
+    unset(XER_PEDEPS_${_pd_lib}_LIBRARY CACHE)
     find_library(XER_PEDEPS_${_pd_lib}_LIBRARY
         NAMES ${_pd_lib}
-        PATHS "${_pd_tc_root}/lib"
+        PATHS ${_pd_winsdk_libdirs}
+             "${_pd_tc_root}/lib"
              "${_pd_tc_root}/x86_64-w64-mingw32/lib"
         NO_DEFAULT_PATH)
     if(XER_PEDEPS_${_pd_lib}_LIBRARY)

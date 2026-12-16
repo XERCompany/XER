@@ -223,6 +223,35 @@ if (-not (Test-Path "$winappDir\Tools")) {
 }
 Write-Host "ok        winappsdk     $winappDir"
 
+# ------------------------------------------------------------- perl ---------
+# Strawberry Perl portable — OpenSSL's Configure needs a full perl (the
+# git-for-windows perl lacks Locale::Maketext::Simple et al).
+$perlDir = Join-Path $ToolchainRoot 'perl'
+if (-not (Test-Path (Join-Path $perlDir 'perl/bin/perl.exe'))) {
+    Write-Host '=== perl ==='
+    $zip = Join-Path $Dl 'strawberry-perl-5.42.3.1-64bit-portable.zip'
+    Get-File 'https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-portable.zip' $zip
+    Expand-ZipFile $zip $perlDir
+}
+Write-Host "ok        perl          $perlDir"
+
+# ------------------------------------------------------------ nmake ---------
+# nmake.exe is self-contained — mirrored from the local VS BuildTools install
+# (OpenSSL's generated makefile needs it; clang-cl covers compile/link).
+$nmakeDir = Join-Path $ToolchainRoot 'nmake'
+if (-not (Test-Path (Join-Path $nmakeDir 'nmake.exe'))) {
+    $msvcBin = Get-ChildItem "$env:ProgramFiles(x86)/Microsoft Visual Studio/2022/*/VC/Tools/MSVC/*/bin/Hostx64/x64/nmake.exe" -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if ($msvcBin) {
+        Write-Host '=== nmake ==='
+        New-Item -ItemType Directory -Force -Path $nmakeDir | Out-Null
+        Copy-Item $msvcBin.FullName $nmakeDir
+    } else {
+        Write-Host 'skip      nmake (VS BuildTools nao encontrado)'
+    }
+}
+Write-Host "ok        nmake         $nmakeDir"
+
 Write-Host ''
 Write-Host 'Toolchain ready. Configure deps superbuild with:'
 Write-Host '  cmake -S tools/build-deps -B third_party/.build-deps -G Ninja `' -NoNewline

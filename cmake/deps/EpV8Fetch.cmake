@@ -1,3 +1,4 @@
+include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # EpV8Fetch.cmake — download stage for the v8 ExternalProject.
 #
 #   cmake -DWORK=<gclient root>
@@ -81,7 +82,15 @@ set(ENV{VPYTHON_BYPASS} "manually managed python not supported")
 set(ENV{PYTHONDONTWRITEBYTECODE} "1")
 set(ENV{TMP} "C:/tmp")
 set(ENV{TEMP} "C:/tmp")
-set(ENV{PATH} "${DEPOT_TOOLS};${WORK}/shim;${PYTHON_DIR};${PWSH_DIR};C:/Windows/System32;$ENV{PATH}")
+set(ENV{PATH} "${DEPOT_TOOLS};${WORK}/shim;${PYTHON_DIR};${PWSH_DIR};C:/Windows/System32;${XER_EP_PATH_TAIL}")
+
+# Already synced? Skip — EpV8Gen mutates the checkout (gn shims, BUILD.gn
+# patches), so gclient sync always fails on the dirty tree afterwards.
+# To refetch, delete ${WORK}/v8.
+if(EXISTS "${WORK}/v8/BUILD.gn")
+    message(STATUS "EpV8Fetch: v8 sources already present, skipping sync")
+    return()
+endif()
 
 message(STATUS "EpV8Fetch: gclient sync (long — ~10GB on first run)")
 execute_process(

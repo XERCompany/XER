@@ -167,24 +167,52 @@ function(xer_resolve_compat_package package_name)
             HEADERS tinyexr.h)
 
     elseif(package_name STREQUAL "ICU")
-        # The deps ICU build merges all modules into one archive
-        # (libXER-icu.a); every requested component maps onto it.
+        # The deps ICU build installs the static MSVC-named archives
+        # (sicuuc/sicuin/sicuio/sicudt/sicutu); older merged libXER-icu.a
+        # and shared icuuc/libicuuc names stay as fallbacks. Components
+        # map onto their own archives with the right link order.
         unset(_xer_compat_icu CACHE)
         unset(_xer_compat_icu)
         find_library(_xer_compat_icu
-            NAMES XER-icu icuuc libicuuc
+            NAMES XER-icu sicuuc icuuc libicuuc
             PATHS "${XER_DEPS_PREFIX}/lib"
             NO_DEFAULT_PATH)
         if(_xer_compat_icu)
-            foreach(_comp uc i18n io data)
+            foreach(_comp uc i18n io data tu)
+                unset(_xer_compat_icu_${_comp} CACHE)
+                if(_comp STREQUAL "uc")
+                    set(_comp_names sicuuc icuuc libicuuc XER-icu)
+                elseif(_comp STREQUAL "i18n")
+                    set(_comp_names sicuin icuin icui18n libicuin libicui18n XER-icu)
+                elseif(_comp STREQUAL "io")
+                    set(_comp_names sicuio icuio libicuio XER-icu)
+                elseif(_comp STREQUAL "tu")
+                    set(_comp_names sicutu icutu libicutu XER-icu)
+                else()
+                    set(_comp_names sicudt icudt icudata libicudt XER-icu)
+                endif()
+                find_library(_xer_compat_icu_${_comp}
+                    NAMES ${_comp_names}
+                    PATHS "${XER_DEPS_PREFIX}/lib"
+                    NO_DEFAULT_PATH)
+                if(NOT _xer_compat_icu_${_comp})
+                    set(_xer_compat_icu_${_comp} "${_xer_compat_icu}")
+                endif()
                 if(NOT TARGET ICU::${_comp})
                     add_library(ICU::${_comp} UNKNOWN IMPORTED GLOBAL)
                     set_target_properties(ICU::${_comp} PROPERTIES
-                        IMPORTED_LOCATION "${_xer_compat_icu}"
+                        IMPORTED_LOCATION "${_xer_compat_icu_${_comp}}"
                         INTERFACE_INCLUDE_DIRECTORIES "${XER_DEPS_PREFIX}/include"
                         INTERFACE_COMPILE_DEFINITIONS "U_STATIC_IMPLEMENTATION")
                 endif()
             endforeach()
+            # Static link order: i18n/io/tu need uc+data after them.
+            set_target_properties(ICU::i18n PROPERTIES
+                INTERFACE_LINK_LIBRARIES "ICU::uc;ICU::data")
+            set_target_properties(ICU::io PROPERTIES
+                INTERFACE_LINK_LIBRARIES "ICU::i18n;ICU::uc;ICU::data")
+            set_target_properties(ICU::tu PROPERTIES
+                INTERFACE_LINK_LIBRARIES "ICU::i18n;ICU::uc;ICU::data")
             set(ICU_INCLUDE_DIR "${XER_DEPS_PREFIX}/include"
                 CACHE PATH "deps icu")
             set(ICU_LIBRARY "${_xer_compat_icu}" CACHE FILEPATH "deps icu")

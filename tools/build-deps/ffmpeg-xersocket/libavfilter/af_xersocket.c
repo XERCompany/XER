@@ -11,6 +11,7 @@
 #include "libavutil/audio_fifo.h"
 #include "libavutil/avstring.h"
 #include "libavutil/channel_layout.h"
+#include "libavutil/mem.h"
 #include "libavutil/opt.h"
 #include "libavutil/samplefmt.h"
 
@@ -154,9 +155,18 @@ static AVFrame *run_ops_and_pull(AVFilterContext *ctx, XerSocket *sock,
             ret = AVERROR(ENOMEM);
             goto fail;
         }
-        for (int64_t i = 0; i < out_frames; i++)
-            for (int c = 0; c < out->ch_layout.nb_channels; c++)
-                ((float **)out->data)[c][i] = pulled[i * out->ch_layout.nb_channels + c];
+        if (out_ch != out->ch_layout.nb_channels)
+            av_log(ctx, AV_LOG_WARNING,
+                   "xersocket: server returned %d channels, link negotiated %d"
+                   " — copying min()\n", out_ch, out->ch_layout.nb_channels);
+        {
+            const int copy_ch = out_ch < out->ch_layout.nb_channels
+                                ? out_ch : out->ch_layout.nb_channels;
+            for (int64_t i = 0; i < out_frames; i++)
+                for (int c = 0; c < copy_ch; c++)
+                    ((float **)out->data)[c][i] = pulled[i * out_ch + c];
+        }
+        out->sample_rate = out_rate;
         out->pts = s->first_pts;
     }
 

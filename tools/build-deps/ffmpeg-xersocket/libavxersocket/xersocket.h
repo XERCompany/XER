@@ -27,6 +27,13 @@
 typedef struct XerSocket XerSocket;
 
 /**
+ * Library version / build info (mirrors the other FFmpeg libraries).
+ */
+unsigned avxersocket_version(void);
+const char *avxersocket_configuration(void);
+const char *avxersocket_license(void);
+
+/**
  * Connect to a ServerAudio instance. Returns NULL on error (errbuf set).
  */
 XerSocket *av_xersocket_connect(const char *host, int port,
