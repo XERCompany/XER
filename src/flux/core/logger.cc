@@ -5,6 +5,8 @@
 #include <sstream>
 #include <string>
 
+#include "absl/strings/str_cat.h"
+
 #include "flux/terminal/terminal_output_renderer.h"
 #include "flux/terminal/terminal_styles.h"
 
@@ -68,16 +70,15 @@ void Logger::Log(LogLevel level, std::string_view component, std::string_view me
 	if (!ShouldLog(level)) {
 		return;
 	}
-	std::ostringstream output;
-	output << "[" << config_.application_name << "][" << ToString(level) << "]";
+	std::string line = absl::StrCat("[", config_.application_name, "][",
+	                                ToString(level), "]");
 	if (config_.timestamps) {
-		output << "[" << BuildTimestamp() << "]";
+		absl::StrAppend(&line, "[", BuildTimestamp(), "]");
 	}
 	if (!component.empty()) {
-		output << "[" << component << "]";
+		absl::StrAppend(&line, "[", component, "]");
 	}
-	output << " " << message;
-	std::string line = output.str();
+	absl::StrAppend(&line, " ", message);
 	if (config_.colors) {
 		line = XER::Flux::Terminal::ApplyStyle(line, StyleForLevel(level));
 	}

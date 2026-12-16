@@ -3,6 +3,10 @@
 #include "helper/env_utils.h"
 #include "flux/core/flux_log.h"
 
+#include <range/v3/algorithm/for_each.hpp>
+#include <range/v3/view/counted.hpp>
+#include <range/v3/view/zip.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -207,9 +211,13 @@ void SdModelRuntime::PredictNoiseCfg(
     unet_.Forward(latent, h, w, ctx_u, ctx_len, ctx_dim, t_float,
                   eps_uncond.data());
 
-    for (size_t i = 0; i < need; ++i) {
-        latent[i] = eps_uncond[i] + g * (eps_cond[i] - eps_uncond[i]);
-    }
+    ranges::for_each(
+        ranges::views::zip(ranges::views::counted(latent, need), eps_uncond,
+                           eps_cond),
+        [g](auto&& item) {
+            auto&& [out, u, c] = item;
+            out = u + g * (c - u);
+        });
     if (!XER::Helper::GetEnv("SD_DEBUG_EPS").empty() && need > 0) {
         XER::Flux::Core::LogDebug("sd", "eps %.5f %.5f %.5f %.5f",
                                   eps_cond[0], eps_cond[1], eps_uncond[0],

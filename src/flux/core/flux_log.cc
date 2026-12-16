@@ -3,9 +3,7 @@
 #include <cstdio>
 #include <string>
 
-#include "absl/strings/str_cat.h"
-#include "absl/strings/str_format.h"
-#include "absl/strings/strip.h"
+#include "absl/strings/string_view.h"
 
 namespace XER::Flux::Core {
 namespace {
@@ -46,7 +44,12 @@ void VLogFormat(LogLevel level, std::string_view component, const char* format,
 	}
 	std::string message(static_cast<size_t>(needed) + 1, '\0');
 	std::vsnprintf(message.data(), message.size(), format, args);
-	LogMessage(level, component, absl::StripAsciiWhitespace(message));
+	while (!message.empty() &&
+	       (message.back() == '\0' || message.back() == '\n' ||
+	        message.back() == '\r')) {
+		message.pop_back();
+	}
+	LogMessage(level, component, message);
 }
 
 void LogFormat(LogLevel level, std::string_view component, const char* format,
