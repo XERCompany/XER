@@ -28,6 +28,9 @@ float TabWidth(const std::string& label) {
 
 // Narrowest cell that still reads as an icon tab.
 constexpr float kIconCellW = 30.0f;
+// Below this equal-share cell width a text label degrades to an
+// unreadable fragment — the strip drops to icon-only mode instead.
+constexpr float kMinLabelCellW = 52.0f;
 // Icon glyph box edge inside an icon-mode cell.
 constexpr float kIconPx = 16.0f;
 
@@ -328,11 +331,10 @@ void Tabs::Layout(const Layout::Rect& bounds) {
         total > bounds.width && total > 0.0f
             ? std::max(0.0f, bounds.width) / total
             : 1.0f;
-    // Icon-only fallback: when labels can't fit at full width, every
-    // tab has an icon, an icon resolver is installed, and the icon
-    // cells themselves fit, the strip drops to a Resolve-style icon
-    // row rather than a row of clipped fragments. Cells share the
-    // strip evenly so the row still spans the dock's full width.
+    // Icon-only fallback: compressed labels stay readable down to a
+    // minimum cell width — only when the equal-share cell drops below
+    // it does the strip fall back to a Resolve-style icon row (every
+    // tab needs an icon + a resolver, and the icon cells must fit).
     icon_mode_ = false;
     const std::size_t count = labels_.size();
     if (scale < 1.0f && count > 0 && g_tab_icon_resolver) {
@@ -346,7 +348,7 @@ void Tabs::Layout(const Layout::Rect& bounds) {
             }
         }
         const float cell = bounds.width / static_cast<float>(count);
-        if (all_icons && cell >= kIconCellW) {
+        if (all_icons && cell < kMinLabelCellW && cell >= kIconCellW) {
             icon_mode_ = true;
         }
     }

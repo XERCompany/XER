@@ -286,7 +286,7 @@ void LevelMeter::RenderChannel(Rendering::Renderer& renderer,
                     seg.x = x0;
                     seg.width = std::max(0.0f, x1 - x0);
                 }
-                renderer.FillRect(seg, WithAlpha(base, 0.14f), 0.0f);
+                renderer.FillRect(seg, WithAlpha(base, 0.09f), 0.0f);
             }
             const float lit = std::min(level_f, z_hi);
             if (lit <= z_lo) {

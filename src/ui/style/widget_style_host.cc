@@ -282,11 +282,11 @@ void ApplyUniversalStyle(
 // desktop layout owns sizing. Everything here is UA-origin, so any
 // author rule wins over it; users customize by simply writing CSS.
 static const char kUserAgentSheet[] = R"ua(
-/* XER user-agent stylesheet: the default visual identity for every
-   widget, in the spirit of a modern zinc-palette design system. It
-   sits in the user-agent cascade tier, so any author or user CSS
-   overrides it — the stylesheet only supplies defaults, never policy.
-   Cosmetics only: no dimensions or margins, those belong to layout. */
+/* XER user-agent stylesheet: only the --xer-* custom properties author
+   CSS can reference. Widget chrome itself is token-driven — every
+   widget paints from Theme::Tokens (variant or a Window::SetTokens
+   custom set), so paint-level rules here would silently override
+   ButtonStyle/TextInput styling and stomp custom token sets. */
 :root {
     --xer-primary: #18181b;
     --xer-primary-fg: #fafafa;
@@ -294,7 +294,6 @@ static const char kUserAgentSheet[] = R"ua(
     --xer-muted-fg: #71717a;
     --xer-ring: #18181b;
     --xer-destructive: #ef4444;
-    accent-color: #18181b;
 }
 @media (prefers-color-scheme: dark) {
     :root {
@@ -303,41 +302,7 @@ static const char kUserAgentSheet[] = R"ua(
         --xer-border: #27272a;
         --xer-muted-fg: #a1a1aa;
         --xer-ring: #d4d4d8;
-        accent-color: #fafafa;
     }
-}
-button {
-    background-color: var(--xer-primary);
-    color: var(--xer-primary-fg);
-    border-radius: 8px;
-    font-size: 14px;
-    transition: opacity 0.15s;
-}
-button:hover { opacity: 0.88; }
-button:active { opacity: 0.76; }
-button:disabled { opacity: 0.5; }
-button:focus {
-    outline-width: 2px;
-    outline-color: var(--xer-ring);
-    outline-offset: 2px;
-}
-textinput {
-    border-width: 1px;
-    border-style: solid;
-    border-color: var(--xer-border);
-    border-radius: 8px;
-    font-size: 14px;
-}
-textinput:focus {
-    outline-width: 2px;
-    outline-color: var(--xer-ring);
-    outline-offset: 1px;
-}
-label {
-    font-size: 14px;
-}
-checkbox, radiobutton, switch, slider, progressbar {
-    accent-color: var(--xer-primary);
 }
 )ua";
 
