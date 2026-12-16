@@ -28,6 +28,8 @@
 
 #include "cef_runtime.h"
 #include "shell_commands.h"
+
+#include "flux/core/flux_log.h"
 #endif
 
 namespace XER::Cef {
@@ -51,18 +53,17 @@ void CreateBrowserOnUI(CefRefPtr<CefClient> client,
     CefWindowInfo info;
     info.SetAsChild(static_cast<HWND>(parent), rect);
     if (DbgLog()) {
-        std::fprintf(stderr,
-                     "[xb] create parent=%p bounds=%d,%d %dx%d url=%s\n",
-                     parent, rect.x, rect.y, rect.width, rect.height,
-                     url.ToString().c_str());
+        XER::Flux::Core::LogDebug(
+            "cef", "create parent=%p bounds=%d,%d %dx%d url=%s", parent,
+            rect.x, rect.y, rect.width, rect.height, url.ToString().c_str());
     }
     CefBrowserSettings bs;
     bs.background_color = CefColorSetARGB(255, 24, 24, 28);   // dark
     CefRefPtr<CefBrowser> b = CefBrowserHost::CreateBrowserSync(
         info, client, url, bs, nullptr, nullptr);
     if (DbgLog() && b != nullptr) {
-        std::fprintf(stderr, "[xb] created hwnd=%p\n",
-                     (void*)b->GetHost()->GetWindowHandle());
+        XER::Flux::Core::LogDebug("cef", "created hwnd=%p",
+                                  (void*)b->GetHost()->GetWindowHandle());
     }
     {
         std::lock_guard<std::mutex> lk(*m);
@@ -120,8 +121,8 @@ public:
     // otherwise Chromium would keep routing audio to the OS anyway and a
     // bare handler would just add capture overhead.
     CefRefPtr<CefAudioHandler> GetAudioHandler() override {
-        std::fprintf(stderr, "[dbg] GetAudioHandler on_packet=%d\n",
-                     events_.on_audio_packet ? 1 : 0);
+        XER::Flux::Core::LogDebug("cef", "GetAudioHandler on_packet=%d",
+                                  events_.on_audio_packet ? 1 : 0);
         return events_.on_audio_packet ? this : nullptr;
     }
 
@@ -142,8 +143,8 @@ public:
     void OnAudioStreamStarted(CefRefPtr<CefBrowser>,
                               const CefAudioParameters& params,
                               int channels) override {
-        std::fprintf(stderr, "[dbg] audio started rate=%d ch=%d\n",
-                     params.sample_rate, channels);
+        XER::Flux::Core::LogDebug("cef", "audio started rate=%d ch=%d",
+                                  params.sample_rate, channels);
         audio_channels_.store(channels);
         if (events_.on_audio_started) {
             events_.on_audio_started(params.sample_rate, channels);
@@ -153,7 +154,7 @@ public:
                              int frames, int64_t pts) override {
         static std::atomic<int> dbg{0};
         if (dbg.fetch_add(1) < 3) {
-            std::fprintf(stderr, "[dbg] packet frames=%d\n", frames);
+            XER::Flux::Core::LogDebug("cef", "packet frames=%d", frames);
         }
         const int channels = audio_channels_.load();
         if (events_.on_audio_packet && channels > 0) {
@@ -302,8 +303,8 @@ void CefHost::Resize(int x, int y, int w, int h) {
     // re-fits it; Chromium repaints itself.
     if (impl_->child != nullptr) {
         if (DbgLog()) {
-            std::fprintf(stderr, "[xb] resize hwnd=%p -> %d,%d %dx%d\n",
-                         (void*)impl_->child, x, y, w, h);
+            XER::Flux::Core::LogDebug("cef", "resize hwnd=%p -> %d,%d %dx%d",
+                                      (void*)impl_->child, x, y, w, h);
         }
         ::SetWindowPos(impl_->child, nullptr, x, y, w, h,
                        SWP_NOZORDER | SWP_NOACTIVATE);
@@ -313,8 +314,8 @@ void CefHost::Resize(int x, int y, int w, int h) {
 void CefHost::Show(bool visible) {
     if (impl_->child != nullptr) {
         if (DbgLog()) {
-            std::fprintf(stderr, "[xb] show hwnd=%p vis=%d\n",
-                         (void*)impl_->child, visible ? 1 : 0);
+            XER::Flux::Core::LogDebug("cef", "show hwnd=%p vis=%d",
+                                      (void*)impl_->child, visible ? 1 : 0);
         }
         ::ShowWindow(impl_->child, visible ? SW_SHOW : SW_HIDE);
     }

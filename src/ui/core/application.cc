@@ -1,4 +1,5 @@
 #include "application.h"
+#include "flux/core/flux_log.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <cstdio>
@@ -39,10 +40,9 @@ public:
         if (!InitCommonControlsEx(&icc)) {
             const DWORD error = GetLastError();
 
-            fprintf(stderr,
-                    "[XER UI] InitCommonControlsEx failed; "
-                    "GetLastError=%lu\n",
-                    static_cast<unsigned long>(error));
+            XER::Flux::Core::LogError(
+                "ui", "InitCommonControlsEx failed; GetLastError=%lu",
+                static_cast<unsigned long>(error));
             return false;
         }
 
@@ -50,10 +50,9 @@ public:
         // other processes the way HIGH_PRIORITY_CLASS would.
         if (!SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS)) {
             const DWORD error = GetLastError();
-            fprintf(stderr,
-                    "[XER UI] SetPriorityClass failed; "
-                    "GetLastError=%lu\n",
-                    static_cast<unsigned long>(error)); 
+            XER::Flux::Core::LogWarning(
+                "ui", "SetPriorityClass failed; GetLastError=%lu",
+                static_cast<unsigned long>(error));
         }
 
         // Pre-spawn the remote render worker pool: several hidden
@@ -76,9 +75,8 @@ public:
         if (workers > 0) {
             std::string err;
             if (!UiRenderHost::Instance().EnsureWorkers(workers, &err)) {
-                fprintf(stderr,
-                        "[XER UI] render workers not spawned: %s\n",
-                        err.c_str());
+                XER::Flux::Core::LogWarning(
+                    "ui", "render workers not spawned: %s", err.c_str());
                 // Not fatal: CreateRemoteRenderer retries on demand.
             }
         }

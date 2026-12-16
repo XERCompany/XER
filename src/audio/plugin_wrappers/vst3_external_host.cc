@@ -11,6 +11,10 @@
 #endif
 #include <windows.h>
 
+#include <range/v3/numeric/fold_left.hpp>
+
+#include "flux/core/flux_log.h"
+
 #include "public.sdk/source/vst/hosting/hostclasses.h"
 #include "vst3_plugin_scanner.h"
 #include "pluginterfaces/base/ibstream.h"
@@ -519,10 +523,9 @@ bool Vst3ExternalHost::Load(const std::string& plugin_path, double sample_rate,
     std::vector<SpeakerArrangement> out_arr(static_cast<size_t>(impl_->num_output_buses),
                                            SpeakerArr::kStereo);
     BusInfo bus_info {};
-    std::fprintf(stderr,
-                 "[vst3] %s: input_buses=%d output_buses=%d\n",
-                 class_info.name, impl_->num_input_buses,
-                 impl_->num_output_buses);
+    XER::Flux::Core::LogDebug("vst3", "%s: input_buses=%d output_buses=%d",
+                              class_info.name, impl_->num_input_buses,
+                              impl_->num_output_buses);
     for (int32 i = 0; i < impl_->num_input_buses + impl_->num_output_buses;
          ++i) {
         const BusDirection dir =
@@ -530,11 +533,11 @@ bool Vst3ExternalHost::Load(const std::string& plugin_path, double sample_rate,
         const int32 bi =
             i < impl_->num_input_buses ? i : i - impl_->num_input_buses;
         if (component->getBusInfo(kAudio, dir, bi, bus_info) == kResultOk) {
-            std::fprintf(stderr,
-                         "[vst3]   %s bus %d: '%s' channels=%d flags=0x%x\n",
-                         dir == kInput ? "in " : "out", bi,
-                         ParamTitle(bus_info.name).c_str(),
-                         bus_info.channelCount, bus_info.flags);
+            XER::Flux::Core::LogDebug(
+                "vst3", "  %s bus %d: '%s' channels=%d flags=0x%x",
+                dir == kInput ? "in " : "out", bi,
+                ParamTitle(bus_info.name).c_str(), bus_info.channelCount,
+                bus_info.flags);
         }
     }
     for (int32 i = 0; i < impl_->num_input_buses; ++i) {
@@ -552,8 +555,8 @@ bool Vst3ExternalHost::Load(const std::string& plugin_path, double sample_rate,
     const tresult arr_res = processor->setBusArrangements(
         in_arr.empty() ? nullptr : in_arr.data(), impl_->num_input_buses,
         out_arr.empty() ? nullptr : out_arr.data(), impl_->num_output_buses);
-    std::fprintf(stderr, "[vst3] setBusArrangements -> 0x%x\n",
-                 static_cast<unsigned>(arr_res));
+    XER::Flux::Core::LogDebug("vst3", "setBusArrangements -> 0x%x",
+                              static_cast<unsigned>(arr_res));
 
     // Preallocate ProcessData plumbing.
     impl_->input_buses.resize(static_cast<size_t>(impl_->num_input_buses));
@@ -613,13 +616,13 @@ bool Vst3ExternalHost::Load(const std::string& plugin_path, double sample_rate,
     impl_->editor = std::move(editor);
     if (impl_->editor != nullptr) {
         const int32 pc = impl_->editor->getParameterCount();
-        std::fprintf(stderr, "[vst3] params=%d\n", pc);
+        XER::Flux::Core::LogDebug("vst3", "params=%d", pc);
         ParameterInfo pi {};
         for (int32 i = 0; i < pc; ++i) {
             if (impl_->editor->getParameterInfo(i, pi) == kResultOk) {
-                std::fprintf(stderr, "[vst3]   param %d: id=%u '%s' def=%.3f\n",
-                    i, pi.id, ParamTitle(pi.title).c_str(),
-                    pi.defaultNormalizedValue);
+                XER::Flux::Core::LogDebug(
+                    "vst3", "  param %d: id=%u '%s' def=%.3f", i, pi.id,
+                    ParamTitle(pi.title).c_str(), pi.defaultNormalizedValue);
             }
         }
     }
@@ -734,13 +737,11 @@ bool Vst3ExternalHost::ProcessChannels(const float* const* inputs,
     static std::atomic<int> dbg{0};
     if (dbg.fetch_add(1) < 5 && !impl_->output_scratch.empty() &&
         !impl_->output_scratch[0].empty()) {
-        float pk = 0.0f;
-        for (float v : impl_->output_scratch[0][0]) {
-            pk = std::max(pk, std::fabs(v));
-        }
-        std::fprintf(stderr,
-                     "[vst3] process -> 0x%x, out peak %.4f\n",
-                     static_cast<unsigned>(pr), pk);
+        const float pk = ranges::fold_left(
+            impl_->output_scratch[0][0], 0.0f,
+            [](float a, float v) { return std::max(a, std::fabs(v)); });
+        XER::Flux::Core::LogDebug("vst3", "process -> 0x%x, out peak %.4f",
+                                  static_cast<unsigned>(pr), pk);
     }
     if (pr != kResultOk) {
         return false;

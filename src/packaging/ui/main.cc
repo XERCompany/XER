@@ -13,6 +13,9 @@
 // second process is involved.
 
 #include "packaging/dependency_scanner.h"
+
+#include "absl/strings/str_format.h"
+#include "flux/terminal/terminal_output_renderer.h"
 #include "packaging/packager.h"
 #include "packaging/ui/packager_widget.h"
 #include "packaging/ui/png_writer.h"
@@ -148,11 +151,13 @@ int RunPack(const std::vector<std::string>& args) {
     const bool ok = PK::Packager::Pack(
         cli.spec, &result, &error,
         [](float f, const std::string& step) {
-            std::fprintf(stderr, "\r[%3.0f%%] %-60s", f * 100.0f,
-                         step.c_str());
+            XER::Flux::Terminal::Write(
+                XER::Flux::Terminal::OutputStream::kStderr,
+                absl::StrFormat("\r[%3.0f%%] %-60s", f * 100.0f, step));
         },
         [](const std::string& line) { std::cerr << line << "\n"; });
-    std::fprintf(stderr, "\n");
+    XER::Flux::Terminal::Write(XER::Flux::Terminal::OutputStream::kStderr,
+                               "\n");
     if (!ok) {
         std::cerr << "pack failed: " << error << "\n";
         return 1;

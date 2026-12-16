@@ -28,6 +28,7 @@ bool Application::Initialize(int argc, char** argv) {
     XER::Flux::Core::FluxConfig config = flux_core_.context().config();
 
     logger_ = &flux_core_.context().logger();
+    XER::Flux::Core::SetGlobalLogger(logger_);
 
     config.application_name = "Editor";
     logger_->ShouldLog(XER::Flux::Core::LogLevel::kInfo);

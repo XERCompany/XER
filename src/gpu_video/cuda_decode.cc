@@ -7,6 +7,8 @@
 // downgrades the session to software decode, never an error of its own.
 #include "gpu_video/cuda_decode.h"
 
+#include "flux/core/flux_log.h"
+
 #include "gpu_video/cuda_runtime.h"
 // Complete AudioFrameInfo — the tap copies fields out of it
 // (CollectTapAudioFrame); the header forward-declares it only.
@@ -248,10 +250,11 @@ struct CudaVideoDecoder::Impl {
     void NoteAudioPacketDrop() {
         if (dropped_audio_packets.fetch_add(
                 1, std::memory_order_relaxed) == 0) {
-            std::fprintf(stderr,
-                         "cuda_decode: audio tap losing packets "
-                         "(queue cap %zu) — decoded audio will gap\n",
-                         kMaxQueuedAudioPackets);
+            XER::Flux::Core::LogWarning(
+                "cuda",
+                "cuda_decode: audio tap losing packets (queue cap %zu) — "
+                "decoded audio will gap",
+                kMaxQueuedAudioPackets);
         }
     }
 

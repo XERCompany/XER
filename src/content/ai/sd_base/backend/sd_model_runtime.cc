@@ -1,6 +1,7 @@
 #include "content/ai/sd_base/backend/sd_model_runtime.h"
 
 #include "helper/env_utils.h"
+#include "flux/core/flux_log.h"
 
 #include <algorithm>
 #include <cmath>
@@ -113,8 +114,8 @@ std::vector<float> SdModelRuntime::EncodeText(const std::string& prompt, uint32_
         auto emb = clip_.Encode(prompt);
         if (!emb.empty()) {
             if (!XER::Helper::GetEnv("SD_DEBUG_EMB").empty() && emb.size() >= 4) {
-                std::fprintf(stderr, "[emb] %.4f %.4f %.4f %.4f\n",
-                             emb[0], emb[1], emb[2], emb[3]);
+                XER::Flux::Core::LogDebug("sd", "emb %.4f %.4f %.4f %.4f",
+                                          emb[0], emb[1], emb[2], emb[3]);
             }
             return emb;
         }
@@ -210,8 +211,9 @@ void SdModelRuntime::PredictNoiseCfg(
         latent[i] = eps_uncond[i] + g * (eps_cond[i] - eps_uncond[i]);
     }
     if (!XER::Helper::GetEnv("SD_DEBUG_EPS").empty() && need > 0) {
-        std::fprintf(stderr, "[eps] %.5f %.5f %.5f %.5f\n",
-                     eps_cond[0], eps_cond[1], eps_uncond[0], latent[0]);
+        XER::Flux::Core::LogDebug("sd", "eps %.5f %.5f %.5f %.5f",
+                                  eps_cond[0], eps_cond[1], eps_uncond[0],
+                                  latent[0]);
     }
     (void)timestep;
 }

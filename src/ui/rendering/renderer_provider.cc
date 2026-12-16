@@ -1,4 +1,5 @@
 #include "rendering/renderer_provider.h"
+#include "flux/core/flux_log.h"
 
 #include <algorithm>
 #include <cctype>
@@ -85,17 +86,18 @@ std::unique_ptr<Renderer> TryProvider(RendererProvider& provider,
     try {
         return provider.Create(native_window);
     } catch (const std::exception& e) {
-        std::fprintf(stderr, "renderer provider %.*s failed: %s\n",
-                     static_cast<int>(
-                         RendererBackendName(provider.Backend()).size()),
-                     RendererBackendName(provider.Backend()).data(),
-                     e.what());
+        XER::Flux::Core::LogError(
+            "renderer", "provider %.*s failed: %s",
+            static_cast<int>(
+                RendererBackendName(provider.Backend()).size()),
+            RendererBackendName(provider.Backend()).data(), e.what());
         return nullptr;
     } catch (...) {
-        std::fprintf(stderr, "renderer provider %.*s failed\n",
-                     static_cast<int>(
-                         RendererBackendName(provider.Backend()).size()),
-                     RendererBackendName(provider.Backend()).data());
+        XER::Flux::Core::LogError(
+            "renderer", "provider %.*s failed",
+            static_cast<int>(
+                RendererBackendName(provider.Backend()).size()),
+            RendererBackendName(provider.Backend()).data());
         return nullptr;
     }
 }
@@ -156,10 +158,11 @@ RendererBackend ResolveRendererBackend(const char* env_value) {
     RendererBackend parsed = RendererBackend::kAuto;
     if (!ParseRendererBackend(env_value, &parsed)) {
         if (env_value[0] != '\0') {
-            std::fprintf(stderr,
-                         "XER_UI_RENDERER: unknown value '%s' — using "
-                         "auto (valid: vulkan|d2d|d3d11|software|auto)\n",
-                         env_value);
+            XER::Flux::Core::LogWarning(
+                "renderer",
+                "XER_UI_RENDERER: unknown value '%s' — using auto "
+                "(valid: vulkan|d2d|d3d11|software|auto)",
+                env_value);
         }
         return RendererBackend::kAuto;
     }

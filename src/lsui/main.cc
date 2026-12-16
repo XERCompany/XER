@@ -16,6 +16,8 @@ extern "C" {
 }
 
 #include "lsui.h"
+#include "flux/core/flux_log.h"
+#include "flux/terminal/terminal_output_renderer.h"
 
 #include <windows.h>
 
@@ -25,10 +27,11 @@ LONG WINAPI CrashFilter(EXCEPTION_POINTERS* ep) {
     const DWORD code = ep->ExceptionRecord->ExceptionCode;
     const void* addr = ep->ExceptionRecord->ExceptionAddress;
     const DWORD_PTR base = reinterpret_cast<DWORD_PTR>(GetModuleHandleW(nullptr));
-    std::fprintf(stderr, "[lsui] CRASH code=0x%08lX addr=%p base=%p rva=0x%llX\n",
-                 code, addr, reinterpret_cast<void*>(base),
-                 static_cast<unsigned long long>(
-                     reinterpret_cast<DWORD_PTR>(addr) - base));
+    XER::Flux::Core::LogError(
+        "lsui", "CRASH code=0x%08lX addr=%p base=%p rva=0x%llX", code, addr,
+        reinterpret_cast<void*>(base),
+        static_cast<unsigned long long>(
+            reinterpret_cast<DWORD_PTR>(addr) - base));
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
@@ -68,20 +71,21 @@ int main(int argc, char** argv) {
     }
     if (argc < 2 || std::strcmp(argv[1], "--help") == 0 ||
         std::strcmp(argv[1], "-h") == 0) {
-        std::fprintf(stderr,
-                     "lsui — Lua UI host\n"
-                     "usage: lsui.exe script.lua [args...]\n"
-                     "script API: ui.window{...}, ui.rect/text/line/...\n"
-                     "             win.on_draw/on_input/on_tick/on_close\n"
-                     "             watch(key, getfn, on_change[, ms])\n"
-                     "             require() for .lua modules\n");
+        XER::Flux::Terminal::Write(
+            XER::Flux::Terminal::OutputStream::kStderr,
+            "lsui — Lua UI host\n"
+            "usage: lsui.exe script.lua [args...]\n"
+            "script API: ui.window{...}, ui.rect/text/line/...\n"
+            "             win.on_draw/on_input/on_tick/on_close\n"
+            "             watch(key, getfn, on_change[, ms])\n"
+            "             require() for .lua modules\n");
         return argc < 2 ? 1 : 0;
     }
 
     const char* script = argv[1];
     lua_State* L = luaL_newstate();
     if (L == nullptr) {
-        std::fprintf(stderr, "lsui: cannot create Lua state\n");
+        XER::Flux::Core::LogError("lsui", "cannot create Lua state");
         return 1;
     }
     luaL_openlibs(L);

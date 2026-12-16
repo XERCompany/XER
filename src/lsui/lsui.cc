@@ -8,6 +8,7 @@
 
 #include "lsui.h"
 #include "helper/string_utils.h"
+#include "flux/core/flux_log.h"
 
 #include <cstdio>
 #include <cstring>
@@ -341,7 +342,8 @@ void CallField(lua_State* L, Win* w, const char* field, int nret, A&&... args) {
     PushWin(L, w);                    // [fn, win]
     (PushArg(L, std::forward<A>(args)), ...);
     if (lua_pcall(L, 1 + static_cast<int>(sizeof...(args)), nret, 0) != LUA_OK) {
-        std::fprintf(stderr, "[lsui] %s: %s\n", field, lua_tostring(L, -1));
+        XER::Flux::Core::LogError("lsui", "%s: %s", field,
+                                  lua_tostring(L, -1));
         lua_pop(L, 1);
     }
 }
@@ -363,7 +365,8 @@ void CallTick(Win* w, double dt_ms) {
     if (lua_isfunction(g_L, -1)) {
         lua_pushnumber(g_L, static_cast<double>(GetTickCount()));
         if (lua_pcall(g_L, 1, 0, 0) != LUA_OK) {
-            std::fprintf(stderr, "[lsui] tick: %s\n", lua_tostring(g_L, -1));
+            XER::Flux::Core::LogError("lsui", "tick: %s",
+                                      lua_tostring(g_L, -1));
             lua_pop(g_L, 1);
         }
     } else {
@@ -870,11 +873,13 @@ int RunLoopImpl();
 int RunScriptImpl(lua_State* L, const char* path) {
     g_L = L;
     if (!LoadHelpersImpl(L)) {
-        std::fprintf(stderr, "[lsui] helpers: %s\n", lua_tostring(L, -1));
+        XER::Flux::Core::LogError("lsui", "helpers: %s",
+                                  lua_tostring(L, -1));
         return 1;
     }
     if (luaL_dofile(L, path) != LUA_OK) {
-        std::fprintf(stderr, "[lsui] %s: %s\n", path, lua_tostring(L, -1));
+        XER::Flux::Core::LogError("lsui", "%s: %s", path,
+                                  lua_tostring(L, -1));
         return 1;
     }
     return RunLoopImpl();

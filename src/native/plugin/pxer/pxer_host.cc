@@ -4,6 +4,7 @@
 #include "native/plugin/pxer/pxer_plugin_api.h"
 
 #include "async_io/io_thread_pool.h"
+#include "flux/core/flux_log.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -480,7 +481,7 @@ bool PluginHost::Unload(uint64_t instance_id, std::string* error_out) {
 			for (const auto& name : to_erase) {
 				map.erase(name);
 				// Логгирование
-				fprintf(stderr, "PXER: erased %s '%s' for instance %llu\n", what, name.c_str(), (unsigned long long)instance_id);
+				XER::Flux::Core::LogDebug("pxer", "erased %s '%s' for instance %llu", what, name.c_str(), (unsigned long long)instance_id);
 			}
 		};
 		erase_by_instance(state.js_module_builders, "js_module");

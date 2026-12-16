@@ -1,4 +1,5 @@
 #include "canvas.h"
+#include "flux/core/flux_log.h"
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -541,8 +542,9 @@ bool Canvas::Impl::PaintGpu(Canvas* owner, HWND hwnd) {
     if (gpu == nullptr && !gpu_tried) {
         gpu_tried = true;
         TryInitGpu(hwnd);
-        std::fprintf(stderr, "[canvas] gpu init: %s\n",
-                     gpu != nullptr ? "D3D12+Ganesh OK" : "FAILED -> raster");
+        XER::Flux::Core::LogInfo("canvas", "gpu init: %s",
+                                 gpu != nullptr ? "D3D12+Ganesh OK"
+                                                : "FAILED -> raster");
     }
     if (gpu == nullptr || gpu->dctx == nullptr || gpu->swap == nullptr ||
         owner->render_callback_ == nullptr) {

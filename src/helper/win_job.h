@@ -20,9 +20,10 @@
 #endif
 #include <windows.h>
 
-#include <cstdio>
 #include <mutex>
 #include <string>
+
+#include "flux/core/flux_log.h"
 
 namespace XER::Helper {
 
@@ -73,13 +74,13 @@ public:
             return true;
         }
         const DWORD err = ::GetLastError();
-        std::fprintf(stderr,
-                     "WinJobGroup: AssignProcessToJobObject failed "
-                     "(error %lu)%s — child left ungrouped\n",
-                     static_cast<unsigned long>(err),
-                     err == ERROR_ACCESS_DENIED
-                         ? " [breakaway-protected child]"
-                         : "");
+        XER::Flux::Core::LogWarning(
+            "win_job",
+            "WinJobGroup: AssignProcessToJobObject failed (error %lu)%s — "
+            "child left ungrouped",
+            static_cast<unsigned long>(err),
+            err == ERROR_ACCESS_DENIED ? " [breakaway-protected child]"
+                                       : "");
         return false;
     }
 
@@ -109,10 +110,11 @@ private:
             std::to_wstring(::GetCurrentProcessId());
         job_ = ::CreateJobObjectW(nullptr, name.c_str());
         if (job_ == nullptr) {
-            std::fprintf(stderr,
-                         "WinJobGroup: CreateJobObject failed "
-                         "(error %lu) — children will run ungrouped\n",
-                         static_cast<unsigned long>(::GetLastError()));
+            XER::Flux::Core::LogWarning(
+                "win_job",
+                "WinJobGroup: CreateJobObject failed (error %lu) — "
+                "children will run ungrouped",
+                static_cast<unsigned long>(::GetLastError()));
             return;
         }
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
@@ -122,10 +124,11 @@ private:
         if (::SetInformationJobObject(
                 job_, JobObjectExtendedLimitInformation, &info,
                 sizeof(info)) == FALSE) {
-            std::fprintf(stderr,
-                         "WinJobGroup: SetInformationJobObject failed "
-                         "(error %lu) — children will run ungrouped\n",
-                         static_cast<unsigned long>(::GetLastError()));
+            XER::Flux::Core::LogWarning(
+                "win_job",
+                "WinJobGroup: SetInformationJobObject failed (error %lu) "
+                "— children will run ungrouped",
+                static_cast<unsigned long>(::GetLastError()));
             ::CloseHandle(job_);
             job_ = nullptr;
         }

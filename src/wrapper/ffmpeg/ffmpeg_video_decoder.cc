@@ -1,4 +1,5 @@
 #include "wrapper/ffmpeg/ffmpeg_video_decoder.h"
+#include "flux/core/flux_log.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 
 #ifndef __STDC_CONSTANT_MACROS
@@ -156,11 +157,11 @@ struct VideoDecoder::Impl {
     void NoteAudioPacketDrop() {
         if (dropped_audio_packets.fetch_add(
                 1, std::memory_order_relaxed) == 0) {
-            std::fprintf(stderr,
-                         "ffmpeg_video_decoder: audio tap losing "
-                         "packets (queue cap %zu) — decoded audio "
-                         "will gap\n",
-                         kMaxQueuedAudioPackets);
+            XER::Flux::Core::LogWarning(
+                "ffmpeg",
+                "ffmpeg_video_decoder: audio tap losing packets "
+                "(queue cap %zu) — decoded audio will gap",
+                kMaxQueuedAudioPackets);
         }
     }
 

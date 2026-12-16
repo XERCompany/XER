@@ -1,4 +1,5 @@
 #include "render_host.h"
+#include "flux/core/flux_log.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -326,8 +327,8 @@ Rendering::RenderStore* UiRenderHost::Store() {
         store_ = Rendering::RenderStore::Create(StoreName(), capacity,
                                                 &err);
         if (!store_) {
-            std::fprintf(stderr, "UiRenderHost: store: %s\n",
-                         err.c_str());
+            XER::Flux::Core::LogError("ui", "UiRenderHost: store: %s",
+                                      err.c_str());
         }
     }
     return store_.get();

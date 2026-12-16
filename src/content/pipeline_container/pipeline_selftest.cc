@@ -7,6 +7,7 @@
  * no network - invoked from host tests or the LSUI console.
  */
 #include "pipeline_container.h"
+#include "flux/core/flux_log.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -21,7 +22,7 @@ int g_failures = 0;
 void Check(bool cond, const char* what) {
     if (!cond) {
         ++g_failures;
-        std::fprintf(stderr, "[pipeline-selftest] FAIL: %s\n", what);
+        XER::Flux::Core::LogError("pipeline", "selftest FAIL: %s", what);
     }
 }
 
@@ -170,7 +171,7 @@ int RunPipelineContainerSelftest() {
     fs::remove_all(tmp, ec);
 
     if (g_failures == 0) {
-        std::fprintf(stderr, "[pipeline-selftest] all checks passed\n");
+        XER::Flux::Core::LogInfo("pipeline", "selftest all checks passed");
     }
     return g_failures;
 }

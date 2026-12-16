@@ -1,4 +1,5 @@
 #include "direct2d_renderer.h"
+#include "flux/core/flux_log.h"
 #include "helper/string_utils.h"
 #include "ui/rendering/windows/direct2d_utils.h"
 
@@ -488,10 +489,9 @@ void Direct2DRenderer::EndFrame() {
         const double present_ms =
             std::chrono::duration<double, std::milli>(
                 present_done - enddraw_done).count();
-        std::fprintf(
-            stderr,
-            "[XER UI phase] wait=%.1fms(%lu) enddraw=%.1fms "
-            "present=%.1fms hr=0x%lx\n",
+        XER::Flux::Core::LogDebug(
+            "ui-phase",
+            "wait=%.1fms(%lu) enddraw=%.1fms present=%.1fms hr=0x%lx",
             last_phase_ms_[0], static_cast<unsigned long>(last_wait_result_),
             enddraw_ms, present_ms,
             static_cast<unsigned long>(present_hr));

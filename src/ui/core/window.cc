@@ -1,4 +1,5 @@
 #include "window.h"
+#include "flux/core/flux_log.h"
 
 #include "../widgets/widget.h"
 #include "../widgets/widget_tree.h"
@@ -61,10 +62,12 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         try {
             return window->HandleNativeMessage(hwnd, msg, wParam, lParam);
         } catch (const std::exception& e) {
-            fprintf(stderr, "WndProc exception msg=%u: %s\n", msg, e.what());
+            XER::Flux::Core::LogError("ui", "WndProc exception msg=%u: %s",
+                                      msg, e.what());
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         } catch (...) {
-            fprintf(stderr, "WndProc exception msg=%u: unknown\n", msg);
+            XER::Flux::Core::LogError("ui", "WndProc exception msg=%u: unknown",
+                                      msg);
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         }
     }
@@ -1284,12 +1287,12 @@ private:
             // Perf log line every 300 frames — lets harnesses verify frame
             // cost from stderr without reading pixels off the HUD.
             if (perf_hud_ && render_stats_.frames % 300 == 0) {
-                std::fprintf(
-                    stderr,
-                    "[XER UI perf] frames=%llu last=%.1fms avg=%.1fms "
+                XER::Flux::Core::LogInfo(
+                    "ui-perf",
+                    "frames=%llu last=%.1fms avg=%.1fms "
                     "render=%.1fms present=%.1fms "
                     "dmg=%.0f%% draws=%u txt=%u img=%u widgets=%u(cull %u) "
-                    "tick=%.1f/%.1f cb=%.1f\n",
+                    "tick=%.1f/%.1f cb=%.1f",
                     static_cast<unsigned long long>(render_stats_.frames),
                     render_stats_.last_frame_ms,
                     render_stats_.avg_frame_ms,
@@ -1320,7 +1323,7 @@ private:
         output += message;
         output += "\n";
         OutputDebugStringA(output.c_str());
-        fprintf(stderr, "[DEBUG-paint] render error: %s\n", message);
+        XER::Flux::Core::LogError("ui", "render error: %s", message);
     }
 
     HWND hwnd_;
