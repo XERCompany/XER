@@ -51,6 +51,9 @@ endif()
 if(TARGET clangTooling)
     # Static clang libraries from the toolchain prefix — the exported
     # Clang/LLVM CMake targets carry the full transitive closure.
+    get_filename_component(_asf_prefix "${Clang_DIR}/../../.." REALPATH)
+    target_include_directories(analysis_source_file SYSTEM PRIVATE
+        "${_asf_prefix}/include")
     target_link_libraries(analysis_source_file PRIVATE
         clangTooling clangFrontend clangParse clangSema clangAST
         clangLex clangBasic clangDriver clangSerialization clangSupport)

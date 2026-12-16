@@ -12,9 +12,12 @@ CacheEntry MakeEntry(absl::string_view scope,
 		     absl::string_view key,
 		     absl::string_view name) {
 	return CacheEntry{
-		XER::Helper::String::CanonicalizeToken(scope),
-		XER::Helper::String::NormalizeUtf8(key),
-		XER::Helper::String::NormalizeUtf8(name),
+		XER::Helper::String::CanonicalizeToken(
+			std::string_view(scope.data(), scope.size())),
+		XER::Helper::String::NormalizeUtf8(
+			std::string_view(key.data(), key.size())),
+		XER::Helper::String::NormalizeUtf8(
+			std::string_view(name.data(), name.size())),
 		/*ttl_seconds=*/0,
 	};
 }

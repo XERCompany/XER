@@ -794,8 +794,13 @@ if(LLVM_FOUND)
         XER_VE_HAS_LLVM=1 ${_ve_llvm_defs})
     if(TARGET LLVM)
         target_link_libraries(VE.ExtensionsRuntime PRIVATE LLVM)
+    elseif(EXISTS "${LLVM_LIBRARY_DIRS}/LLVM-C.lib")
+        # clang-cl toolchain ships the C-API dylib only (no C++-symbol
+        # libLLVM-*.dll) — static-link the Orc JIT component closure.
+        llvm_map_components_to_libnames(_ve_llvm_libs orcjit native)
+        target_link_libraries(VE.ExtensionsRuntime PRIVATE ${_ve_llvm_libs})
     else()
-        # Monolithic dylib without an imported target — link the
+        # MinGW monolithic dylib without an imported target — link the
         # import lib by name (-lLLVM-<major>).
         target_link_directories(VE.ExtensionsRuntime PRIVATE
             ${LLVM_LIBRARY_DIRS})

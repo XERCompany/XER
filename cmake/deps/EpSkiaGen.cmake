@@ -22,7 +22,52 @@ file(TO_CMAKE_PATH "${FAUX_VS}" _fauxvs)
 file(TO_CMAKE_PATH "${FAUX_SDK}" _fauxsdk)
 file(TO_NATIVE_PATH "${LLVM}/bin" _llvmbin)
 
-set(ENV{PATH} "${_llvmbin};${PYTHON_DIR};${XER_EP_PATH_TAIL}")
+# gn/build scripts invoke `python3`; the machine only ships python.exe —
+# shim dir with a real python3.exe copy + .bat fallback (same trick as
+# EpV8Fetch; without it gn resolves the Microsoft Store stub).
+set(_shim "${OUT}/../shim")
+file(MAKE_DIRECTORY "${_shim}")
+if(NOT EXISTS "${_shim}/python3.exe")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy
+        "${PYTHON_DIR}/python.exe" "${_shim}/python3.exe")
+endif()
+string(REPLACE "/" "\\" _py "${PYTHON_DIR}/python.exe")
+file(WRITE "${_shim}/python3.bat"
+"@echo off\r\n\"${_py}\" %*\r\n")
+
+# the :skia.h action calls gn/find_headers.py which subprocess()es
+# <skia>/bin/gn — Windows appends .exe, so drop the toolchain gn there.
+if(NOT EXISTS "${SKIA_SRC}/bin/gn.exe")
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy
+        "${GN}" "${SKIA_SRC}/bin/gn.exe")
+endif()
+
+# the system() third-party groups emit bare `libs` names (png/z/jpeg/
+# freetype/...) that reach real link steps (fiddle_examples.exe etc.).
+# lib_switch="" in skia's win toolchain, and lld-link — unlike link.exe —
+# does NOT append .lib to extensionless inputs, so the files must exist
+# under the bare names. Copy the prefix archives extensionless into a
+# private lib dir and hand it to the linker through extra_ldflags.
+set(_syslibs "${OUT}/../syslibs")
+file(MAKE_DIRECTORY "${_syslibs}")
+foreach(_pair IN ITEMS
+        "png=libpng16_static" "jpeg=jpeg-static" "z=zlibstatic"
+        "webp=libwebp" "webpdecoder=libwebpdecoder"
+        "webpdemux=libwebpdemux" "webpmux=libwebpmux"
+        "freetype=freetype" "expat=libexpatMD"
+        "harfbuzz=harfbuzz" "harfbuzz-subset=harfbuzz-subset")
+    string(REPLACE "=" ";" _kv "${_pair}")
+    list(GET _kv 0 _alias)
+    list(GET _kv 1 _real)
+    if(EXISTS "${PREFIX}/lib/${_real}.lib"
+       AND NOT EXISTS "${_syslibs}/${_alias}")
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E copy
+            "${PREFIX}/lib/${_real}.lib" "${_syslibs}/${_alias}")
+    endif()
+endforeach()
+file(TO_CMAKE_PATH "${_syslibs}" _syslibs_fwd)
+
+set(ENV{PATH} "${_llvmbin};${_shim};${PYTHON_DIR};${XER_EP_PATH_TAIL}")
 set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{MSYS2_ARG_CONV_EXCL} "*")
 set(ENV{TMP} "C:/tmp")
@@ -46,15 +91,16 @@ set(_args
     "is_official_build=true"
     "target_cpu=\"x64\""
     "is_component_build=false"
-    "treat_warnings_as_errors=false"
     "clang_win=\"${_llvm}\""
+    # skip the exec_script(python3) probes in BUILDCONFIG — they also fire
+    # inside `gn desc` (gen/skia.h action) where PATH control is fragile.
+    "clang_win_version=\"21\""
     "win_vc=\"${_fauxvs}/VC\""
     "win_toolchain_version=\"${VC_VER}\""
     "win_sdk=\"${_fauxsdk}/Windows Kits/10\""
     "win_sdk_version=\"${SDK_VER}\""
     "skia_use_partition_alloc=false"
     "skia_use_direct3d=true"
-    "skia_enable_gpu=true"
     "skia_enable_pdf=true"
     "skia_enable_tools=false"
     "skia_enable_skottie=true"
@@ -68,8 +114,30 @@ set(_args
     "skia_enable_skshaper=true"
     "skia_use_harfbuzz=true"
     "skia_use_freetype=true"
-    "extra_cflags=[\"-fms-extensions\"]"
-    "extra_cflags_cc=[\"-fms-extensions\"]"
+    # skia links the shared prefix libraries (like the rest of deps) —
+    # only fonts/icu/... that have no prefix build stay bundled.
+    "skia_use_system_expat=true"
+    "skia_use_system_harfbuzz=true"
+    "skia_use_system_libjpeg_turbo=true"
+    "skia_use_system_libpng=true"
+    "skia_use_system_libwebp=true"
+    "skia_use_system_zlib=true"
+    "skia_use_system_icu=false"
+    # the freetype system() block is the only one honouring path args;
+    # for the rest the include dirs ride extra_cflags below.
+    "skia_use_system_freetype2=true"
+    "skia_system_freetype2_include_path=\"${PREFIX}/include/freetype2\""
+    "skia_system_freetype2_lib=\"freetype\""
+    # system() groups only emit bare `libs` (no include_dirs) — the libs
+    # resolve at the XER link via deps_compat; headers come from the
+    # prefix include tree (harfbuzz keeps its own subdir).
+    "extra_cflags=[\"-fms-extensions\",\"-I${PREFIX}/include\",\"-I${PREFIX}/include/harfbuzz\",\"-I${PREFIX}/include/freetype2\"]"
+    "extra_cflags_cc=[\"-fms-extensions\",\"-I${PREFIX}/include\",\"-I${PREFIX}/include/harfbuzz\",\"-I${PREFIX}/include/freetype2\"]"
+    # resolve the bare `libs` names (png/z/jpeg/webp...) emitted by the
+    # system() third-party groups against the prefix-backed syslibs dir,
+    # plus the transitive deps the prefix archives drag in (webp sse41
+    # helpers, bzip2/brotli inside prefix freetype).
+    "extra_ldflags=[\"/libpath:${_syslibs_fwd}\",\"${PREFIX}/lib/bz2.lib\",\"${PREFIX}/lib/brotlidec.lib\",\"${PREFIX}/lib/brotlicommon.lib\"]"
 )
 string(REPLACE ";" " " _args "${_args}")
 

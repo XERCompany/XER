@@ -12,7 +12,7 @@
 #endif
 #include <windows.h>
 
-#include <range/v3/numeric/fold_left.hpp>
+#include <range/v3/algorithm/fold_left.hpp>
 
 #include "flux/core/flux_log.h"
 

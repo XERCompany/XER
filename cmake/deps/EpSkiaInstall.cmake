@@ -43,13 +43,8 @@ if(NOT EXISTS "${_core}")
 endif()
 file(INSTALL "${_core}" DESTINATION "${PREFIX}/lib" RENAME "skia.lib")
 
-# satellite archives consumers may still reference directly
-file(GLOB _sats "${OUT}/lib*.a" "${OUT}/*.lib")
-foreach(l IN LISTS _sats)
-    get_filename_component(_n "${l}" NAME)
-    if(NOT _n STREQUAL "skia.lib" AND NOT _n STREQUAL "libskia.a")
-        file(INSTALL "${l}" DESTINATION "${PREFIX}/lib")
-    endif()
-endforeach()
+# satellite archives (skottie/sksg/wuffs/...) are already folded into
+# skia.lib by gn — installing them separately only risks shadowing real
+# prefix artifacts, so the core archive is all we export.
 
 message(STATUS "EpSkiaInstall: skia -> ${PREFIX}")

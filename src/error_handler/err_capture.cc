@@ -42,8 +42,8 @@ void InitializeCrashCapture(const CaptureConfiguration& config) {
 
 void UpdateCrashContext(std::string_view script_path, std::string_view dump_dir) {
 	std::lock_guard<std::mutex> lock(CaptureMutex());
-	MutableCaptureConfiguration().script_path = Helper::String::NormalizeUtf8(absl::string_view(script_path.data(), script_path.size()));
-	MutableCaptureConfiguration().dump_dir = Helper::String::DefaultString(absl::string_view(dump_dir.data(), dump_dir.size()), ".");
+	MutableCaptureConfiguration().script_path = Helper::String::NormalizeUtf8(script_path);
+	MutableCaptureConfiguration().dump_dir = Helper::String::DefaultString(dump_dir, ".");
 #ifdef XER_ERROR_HANDLER_HAS_V8
 	if (!MutableCaptureConfiguration().script_path.empty()) {
 		CrashHandler::SetScriptPath(MutableCaptureConfiguration().script_path);

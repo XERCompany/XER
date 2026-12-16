@@ -56,7 +56,8 @@ bool IsBlank(std::string_view text) {
 }
 
 std::string TrimAsciiWhitespaceCopy(std::string_view text) {
-	return std::string(absl::StripAsciiWhitespace(text));
+	return std::string(absl::StripAsciiWhitespace(
+		absl::string_view(text.data(), text.size())));
 }
 
 std::string CanonicalizeToken(std::string_view text) {

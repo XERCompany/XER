@@ -250,6 +250,8 @@ bool LoadScriptFile(const std::filesystem::path& path, std::string* error) {
 	                        path.filename().string(), error);
 }
 
+void Log(const std::string& text);
+
 size_t ScanEffectsDir() {
 	std::error_code ec;
 	if (!std::filesystem::is_directory(g_effects_dir, ec)) return 0;

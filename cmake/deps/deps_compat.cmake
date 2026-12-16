@@ -145,6 +145,30 @@ function(xer_resolve_compat_package package_name)
         xer_import_library(unofficial::skia::skia
             NAMES skia libskia
             HEADERS core/SkCanvas.h)
+        if(TARGET unofficial::skia::skia)
+            # skia is configured with skia_use_system_*=true — the archive
+            # references the prefix freetype/harfbuzz/png/jpeg/webp/zlib/
+            # expat builds; pull them transitively (a static archive
+            # carries no link info of its own).
+            set(_skia_deps)
+            foreach(_dep IN ITEMS
+                    freetype harfbuzz harfbuzz-subset
+                    libpng16_static libpng jpeg-static libjpeg
+                    zlibstatic zlib
+                    libwebp libwebpdecoder libwebpdemux libwebpmux
+                    expat libexpatMD
+                    bz2 brotlidec brotlienc brotlicommon)
+                unset(_xer_skia_dep CACHE)
+                find_library(_xer_skia_dep NAMES ${_dep}
+                    PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
+                if(_xer_skia_dep)
+                    list(APPEND _skia_deps "${_xer_skia_dep}")
+                endif()
+            endforeach()
+            unset(_xer_skia_dep CACHE)
+            target_link_libraries(unofficial::skia::skia
+                INTERFACE ${_skia_deps})
+        endif()
         # skia's Windows font manager calls Uniscribe (ScriptItemize/
         # ScriptShape/ScriptFreeCache) — system import lib, must ride the
         # interface since the static archive carries no transitive info.
@@ -160,6 +184,30 @@ function(xer_resolve_compat_package package_name)
         xer_import_library(unofficial::libmupdf::libmupdf
             NAMES mupdf libmupdf XER-libmupdf
             HEADERS mupdf/fitz.h)
+        # mupdf.lib no longer embeds lcms2 — resolve it so the archive is
+        # pulled transitively.
+        if(NOT TARGET unofficial::lcms2::lcms2)
+            xer_resolve_compat_package(unofficial-lcms2)
+        endif()
+        if(TARGET unofficial::libmupdf::libmupdf AND
+           TARGET unofficial::lcms2::lcms2)
+            set_property(TARGET unofficial::libmupdf::libmupdf APPEND
+                PROPERTY INTERFACE_LINK_LIBRARIES
+                unofficial::lcms2::lcms2)
+        endif()
+
+    elseif(package_name STREQUAL "unofficial-lcms2")
+        # mupdf's bundled lcms2 is the Artifex mt fork — public header is
+        # lcms2mt.h, not upstream lcms2.h.
+        xer_import_library(unofficial::lcms2::lcms2
+            NAMES lcms2 lcms2mt
+            HEADERS lcms2mt.h)
+
+    elseif(package_name STREQUAL "libyuv")
+        # consumers link the bare `yuv` target (libyuv-config layout).
+        xer_import_library(yuv
+            NAMES yuv libyuv
+            HEADERS libyuv.h)
 
     elseif(package_name STREQUAL "unofficial-tinyexr")
         xer_import_library(unofficial::tinyexr::tinyexr
@@ -258,6 +306,8 @@ function(xer_resolve_compat_package package_name)
             set(_compat_target unofficial::skia::skia)
         elseif(package_name STREQUAL "unofficial-libmupdf")
             set(_compat_target unofficial::libmupdf::libmupdf)
+        elseif(package_name STREQUAL "unofficial-lcms2")
+            set(_compat_target unofficial::lcms2::lcms2)
         elseif(package_name STREQUAL "unofficial-tinyexr")
             set(_compat_target unofficial::tinyexr::tinyexr)
         elseif(package_name STREQUAL "FFTW3f")
@@ -322,6 +372,8 @@ set(XER_COMPAT_PACKAGES
     unofficial-shaderc
     unofficial-skia
     unofficial-libmupdf
+    unofficial-lcms2
+    libyuv
     unofficial-tinyexr
     ICU
     Boost

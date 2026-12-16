@@ -18,10 +18,6 @@ std::string EnvString(const char* key, const std::string& fallback = {}) {
 	return raw;
 }
 
-absl::string_view AsAbsl(std::string_view text) {
-	return absl::string_view(text.data(), text.size());
-}
-
 bool EnvBool(const char* key) {
 	const std::string raw = XER::Helper::String::CanonicalizeToken(EnvString(key));
 	return raw == "1" || raw == "true" || raw == "on" || raw == "yes";
@@ -58,7 +54,7 @@ FluxConfig FluxConfigFromEnvironment() {
 }
 
 LogLevel ParseLogLevel(std::string_view text) {
-	const std::string token = XER::Helper::String::CanonicalizeToken(AsAbsl(text));
+	const std::string token = XER::Helper::String::CanonicalizeToken(text);
 	if (token == "debug") {
 		return LogLevel::kDebug;
 	}

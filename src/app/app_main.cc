@@ -9,6 +9,7 @@
 #include "config.h"
 #include "content/network/socket/platform/socket_platform.h"
 #include "cache/cache_manager.h"
+#include "flux/core/flux_log.h"
 
 using XER::AppCommand;
 

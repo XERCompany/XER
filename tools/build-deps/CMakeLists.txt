@@ -55,6 +55,30 @@ if(NOT EXISTS "${XER_EXPAND_PATH_EXE}")
     endif()
 endif()
 
+# ksguid.lib — xwin ships ksguid.h but not the lib (it is GUID tables only,
+# so the superbuild can emit it exactly like the real SDK does).
+set(_ksguid_lib "${XER_TOOLCHAINS}/xwin/Windows Kits/10/lib/10.0.22621/um/x64/ksguid.lib")
+if(NOT EXISTS "${_ksguid_lib}")
+    execute_process(
+        COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/clang-cl.exe"
+                /nologo /MT "/winsysroot${XER_TOOLCHAINS}/xwin" /c
+                "${CMAKE_CURRENT_LIST_DIR}/ksguid_stub.c"
+                "/Fo${CMAKE_BINARY_DIR}/ksguid_stub.obj"
+        RESULT_VARIABLE _ksg_rc
+        OUTPUT_VARIABLE _ksg_out ERROR_VARIABLE _ksg_err)
+    if(_ksg_rc EQUAL 0)
+        execute_process(
+            COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe"
+                    /nologo "/OUT:${_ksguid_lib}"
+                    "${CMAKE_BINARY_DIR}/ksguid_stub.obj"
+            RESULT_VARIABLE _ksg_rc
+            OUTPUT_VARIABLE _ksg_out ERROR_VARIABLE _ksg_err)
+    endif()
+    if(NOT _ksg_rc EQUAL 0)
+        message(WARNING "ksguid.lib generation failed (${_ksg_rc}):\n${_ksg_out}${_ksg_err}")
+    endif()
+endif()
+
 set(XER_SANITIZED_PATH "$ENV{PATH}")
 if(EXISTS "${XER_EXPAND_PATH_EXE}")
     execute_process(
@@ -351,7 +375,7 @@ ep_cmake(abseil
     GIT https://github.com/abseil/abseil-cpp.git
     TAG 20250127.1
     DEFINES ABSL_BUILD_TESTING=OFF ABSL_PROPAGATE_CXX_STD=ON
-            "ABSL_MSVC_STATIC_RUNTIME=OFF"
+            "ABSL_MSVC_STATIC_RUNTIME=ON"
 )
 
 ep_cmake(libuv
@@ -394,6 +418,15 @@ Version: 2.7.1
 Libs: -L\${libdir} -llibexpatMD
 Cflags: -I\${includedir} -DXML_STATIC
 ")
+# expat.lib alias — MSVC consumers (FindEXPAT, libarchive dep scan) look
+# for expat/libexpat names, neither matches libexpatMD.
+if(EXISTS "${XER_PREFIX}/lib/libexpatMD.lib"
+   AND NOT EXISTS "${XER_PREFIX}/lib/expat.lib")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E copy
+                "${XER_PREFIX}/lib/libexpatMD.lib"
+                "${XER_PREFIX}/lib/expat.lib")
+endif()
 
 # m.lib stub — pkg-config --static pulls Libs.private "-lm" entries
 # (harfbuzz et al); MSVC has no separate libm, its math is inside the CRT.
@@ -402,6 +435,16 @@ if(NOT EXISTS "${XER_PREFIX}/lib/m.lib")
     execute_process(
         COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe" /llvmlibempty
                 "/out:${XER_PREFIX}/lib/m.lib")
+endif()
+
+# libjpeg.lib alias — CMake's FindJPEG only searches jpeg/libjpeg names,
+# while libjpeg-turbo installs jpeg-static.lib.
+if(EXISTS "${XER_PREFIX}/lib/jpeg-static.lib"
+   AND NOT EXISTS "${XER_PREFIX}/lib/libjpeg.lib")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E copy
+                "${XER_PREFIX}/lib/jpeg-static.lib"
+                "${XER_PREFIX}/lib/libjpeg.lib")
 endif()
 
 ep_cmake(libxml2
@@ -512,6 +555,16 @@ ep_cmake(x264
     DEFINES "NASM_EXECUTABLE=${XER_TOOLCHAINS}/nasm/nasm.exe"
 )
 
+# libyuv — chromium SIMD YUV<->RGB conversion (cmake/deps/libyuv
+# overlaid: upstream ships no install rules we can rely on).
+ep_cmake(libyuv
+    GIT https://chromium.googlesource.com/libyuv/libyuv
+    TAG main
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/libyuv/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
 # lame — hand-written cmake build (cmake/deps/lame overlaid): static
 # libmp3lame, no autoconf/libtool anywhere.
 ep_cmake(lame
@@ -520,6 +573,24 @@ ep_cmake(lame
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/lame/CMakeLists.txt"
             "<SOURCE_DIR>/"
+)
+
+# mpg123 — static mp3 decode, pulls in with lame (XER_MPG123_LIBRARY).
+# The release tarball ships the autotools-free ports/cmake build.
+ep_cmake(mpg123
+    URL https://www.mpg123.de/download/mpg123-1.32.7.tar.bz2
+    SOURCE_SUBDIR ports/cmake
+    DEFINES BUILD_LIBOUT123=OFF BUILD_PROGRAMS=OFF WITH_AUDIO=OFF
+)
+
+# yaml-cpp — manifest parsing for tools/video_editor (yaml-cpp::yaml-cpp
+# comes from the upstream yaml-cpp-config.cmake export).
+ep_cmake(yaml-cpp
+    GIT https://github.com/jbeder/yaml-cpp.git
+    TAG 0.8.0
+    DEFINES YAML_CPP_BUILD_TESTS=OFF YAML_CPP_BUILD_TOOLS=OFF
+            YAML_CPP_BUILD_CONTRIB=OFF YAML_BUILD_SHARED_LIBS=OFF
+            YAML_CPP_INSTALL=ON CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
 # --- wave 4: imaging/media/infrastructure libraries ---
@@ -546,20 +617,46 @@ ep_cmake(openjph
 )
 
 ep_cmake(fftw3
-    GIT https://github.com/FFTW/fftw3.git
-    TAG fftw-3.3.10
-    DEFINES BUILD_TESTS=OFF DISABLE_FORTRAN=ON ENABLE_AVX2=ON CMAKE_POLICY_VERSION_MINIMUM=3.5
+    URL https://www.fftw.org/fftw-3.3.10.tar.gz
+    DEFINES BUILD_TESTS=OFF DISABLE_FORTRAN=ON ENABLE_AVX2=ON ENABLE_FLOAT=ON CMAKE_POLICY_VERSION_MINIMUM=3.5
     PATCH PATCH_COMMAND "${XER_TOOLCHAINS}/posix/sed.exe" -i -e "s/target_compile_definitions (\${fftw3_lib} PRIVATE .bigobj)/target_compile_options(\${fftw3_lib} PRIVATE -bigobj)/" "<SOURCE_DIR>/CMakeLists.txt"
 )
 
+
+# assimp — 3D model import for XER_ContentModel3D / ContentFormatConv
+ep_cmake(assimp
+    GIT https://github.com/assimp/assimp.git
+    TAG v5.4.3
+    DEFINES ASSIMP_BUILD_TESTS=OFF ASSIMP_BUILD_ASSIMP_TOOLS=OFF
+            ASSIMP_BUILD_SAMPLES=OFF ASSIMP_BUILD_ZLIB=OFF
+            ASSIMP_WARNINGS_AS_ERRORS=OFF BUILD_SHARED_LIBS=OFF
+            ASSIMP_HUNTER_ENABLED=OFF
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}" "ZLIB_ROOT=${XER_PREFIX}"
+    # llvm-rc rejects the non-ASCII © that VER_COPYRIGHT_STR expands to
+    PATCH PATCH_COMMAND "${XER_TOOLCHAINS}/posix/sed.exe" -i
+            "s/\\\\xA9/(C)/g" "<SOURCE_DIR>/include/assimp/revision.h.in"
+)
+ExternalProject_Add_StepDependencies(assimp configure zlib)
+# assimp picks up the prefix pugixml headers (its contrib copy relies on
+# PUGIXML_HEADER_ONLY, which prefix/pugiconfig.hpp does not define), so
+# objects reference the external pugixml lib — append it to the target.
+ExternalProject_Add_Step(assimp fix_config
+    COMMAND "${CMAKE_COMMAND}"
+        "-DCONF=${XER_PREFIX}/lib/cmake/assimp-5.4/assimpConfig.cmake"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpAssimpFixConfig.cmake"
+    DEPENDEES install
+    ALWAYS TRUE)
 
 # vst3sdk — Steinberg VST3 host/plugin SDK (cmake-native)
 ep_cmake(vst3sdk
     GIT https://github.com/steinbergmedia/vst3sdk.git
     TAG v3.8.0_build_66
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DSDK_DIR=<SOURCE_DIR>"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpVst3Install.cmake"
     GIT_SUBMODULES base cmake pluginterfaces public.sdk
     DEFINES SMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF SMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
             SMTG_BUILD_SHARED_LIBS=OFF SMTG_ENABLE_VSTGUI_SUPPORT=OFF
+            SMTG_USE_STATIC_CRT=ON
 )
 
 # libvpl — Intel oneVPL video processing API dispatcher
@@ -589,6 +686,18 @@ ep_cmake(harfbuzz
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
 ExternalProject_Add_StepDependencies(harfbuzz configure freetype zlib libpng bzip2)
+# harfbuzz-subset statically re-compiles a few core objects that harfbuzz.lib
+# already carries (cff1/cff2 tables, hb-number, hb-static); drop those
+# members from the subset archive so linking both libs is not an ODR clash.
+ExternalProject_Add_Step(harfbuzz subset-dedup
+    COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-ar.exe" d
+        "${XER_PREFIX}/lib/harfbuzz-subset.lib"
+        "CMakeFiles\\harfbuzz-subset.dir\\src\\hb-ot-cff2-table.cc.obj"
+        "CMakeFiles\\harfbuzz-subset.dir\\src\\hb-ot-cff1-table.cc.obj"
+        "CMakeFiles\\harfbuzz-subset.dir\\src\\hb-number.cc.obj"
+        "CMakeFiles\\harfbuzz-subset.dir\\src\\hb-static.cc.obj"
+    DEPENDEES install
+    WORKING_DIRECTORY "${XER_PREFIX}/lib")
 
 # vulkan-headers + utility libraries — skia vulkan backend
 ep_cmake(vulkan-headers
@@ -1138,6 +1247,7 @@ ep_cmake(mupdf
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/mupdf/CMakeLists.txt"
             "<SOURCE_DIR>/"
+    DEFINES "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
 
 # skia — 2D graphics for src/ui (ganesh D3D + skottie/svg/pdf modules).

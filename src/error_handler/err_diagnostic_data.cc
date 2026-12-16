@@ -15,9 +15,9 @@ DiagnosticData MakeDiagnosticData(std::string_view level,
 	const auto now = std::chrono::system_clock::now().time_since_epoch();
 	const std::string ticks = std::to_string(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count());
 	return DiagnosticData{
-		Helper::String::CanonicalizeToken(absl::string_view(level.data(), level.size())),
-		Helper::String::DefaultString(absl::string_view(component.data(), component.size()), "error_handler"),
-		Helper::String::NormalizeUtf8(absl::string_view(message.data(), message.size())),
+		Helper::String::CanonicalizeToken(level),
+		Helper::String::DefaultString(component, "error_handler"),
+		Helper::String::NormalizeUtf8(message),
 		ticks,
 		std::string(),
 		std::string(),

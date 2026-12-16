@@ -53,9 +53,10 @@ public:
     explicit AsfPPCallbacks(PPState st) : st_(st) {}
     void InclusionDirective(clang::SourceLocation hash_loc, const clang::Token&,
                             clang::StringRef file_name, bool is_angled,
-                            clang::CharSourceRange, const clang::FileEntry*,
+                            clang::CharSourceRange,
+                            clang::OptionalFileEntryRef,
                             clang::StringRef, clang::StringRef,
-                            const clang::Module*,
+                            const clang::Module*, bool,
                             clang::SrcMgr::CharacteristicKind) override {
         if (!st_.options->want_includes) return;
         if (!st_.options->system_includes && st_.sm &&

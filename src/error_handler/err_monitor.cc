@@ -61,15 +61,12 @@ std::string TimestampPrefix() {
 std::string FormatLine(std::string_view level,
 					 std::string_view component,
 					 std::string_view message) {
-	const absl::string_view level_view(level.data(), level.size());
-	const absl::string_view component_view(component.data(), component.size());
-	const absl::string_view message_view(message.data(), message.size());
 	return absl::StrCat(
 		TimestampPrefix(),
-		"[", level_view, "] ",
-		Helper::String::DefaultString(component_view, "startup"),
+		"[", level, "] ",
+		Helper::String::DefaultString(component, "startup"),
 		": ",
-		Helper::String::NormalizeUtf8(message_view));
+		Helper::String::NormalizeUtf8(message));
 }
 
 DiagnosticData PopulateRuntimeContext(DiagnosticData diagnostic) {

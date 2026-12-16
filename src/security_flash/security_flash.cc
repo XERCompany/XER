@@ -47,7 +47,8 @@ bool IsBlankStr(std::string_view text) {
 }
 
 std::string TrimStr(std::string_view text) {
-	return std::string(absl::StripAsciiWhitespace(text));
+	return std::string(absl::StripAsciiWhitespace(
+		absl::string_view(text.data(), text.size())));
 }
 
 void SetError(std::string* error_out, const std::string& message) {
