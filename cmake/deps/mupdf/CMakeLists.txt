@@ -18,6 +18,12 @@ add_compile_definitions(
     WIN32 _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS
     HAVE_STDINT_H OPJ_STATIC FT2_BUILD_LIBRARY FZ_ENABLE_JS=0)
 
+# deskew_sse.h uses SSE4.1 intrinsics (_mm_cvtepu8_epi32/_mm_mullo_epi32);
+# x64 baseline is SSE2 so the target feature must be enabled explicitly.
+if(WIN32)
+    add_compile_options(-msse4.1)
+endif()
+
 function(mp_set out)
     set(_srcs "")
     foreach(pat IN LISTS ARGN)
