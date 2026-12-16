@@ -19,6 +19,14 @@ endif()
 function(xs_edit relpath match replace)
     set(_f "${SRC}/${relpath}")
     file(READ "${_f}" _c)
+    # idempotency: check the REPLACED text first — anchors that are
+    # substrings of their replacement still match after patching and
+    # would otherwise be applied twice (patch step re-runs freely)
+    string(FIND "${_c}" "${replace}" _rpos)
+    if(NOT _rpos EQUAL -1)
+        message(STATUS "already patched ${relpath}")
+        return()
+    endif()
     string(FIND "${_c}" "${match}" _pos)
     if(_pos EQUAL -1)
         message(FATAL_ERROR "EpFfmpegXerSocket: anchor not found in ${relpath}: ${match}")
@@ -66,28 +74,11 @@ xs_edit("fftools/ffmpeg.h" "int fg_create(FilterGraph **pfg, char *graph_desc, S
         "int fg_create(FilterGraph **pfg, char *graph_desc, Scheduler *sch);\n\nextern const char *xer_connect;\nextern const char *xer_fx_apply;\nextern int xer_postprocess;\nextern int xer_analyze;")
 
 # --- fftools/ffmpeg_mux_init.c: inject xersocket into audio graphs ----------
+# NOTE: the replacement must be ONE string — extra arguments to xs_edit are
+# silently ignored (this bug previously truncated the function body).
 xs_edit("fftools/ffmpeg_mux_init.c"
         "    return *dst ? 0 : AVERROR(ENOMEM);\n}\n\nstatic int parse_matrix_coeffs"
-        "    if (ost->type == AVMEDIA_TYPE_AUDIO && xer_connect && *xer_connect) {\n"
-        "        const char *colon = strrchr(xer_connect, ':');\n"
-        "        char host[128] = \"127.0.0.1\";\n"
-        "        int port = 7450;\n"
-        "        if (colon) {\n"
-        "            snprintf(host, sizeof(host), \"%.*s\", (int)(colon - xer_connect), xer_connect);\n"
-        "            port = atoi(colon + 1);\n"
-        "        } else {\n"
-        "            snprintf(host, sizeof(host), \"%s\", xer_connect);\n"
-        "        }\n"
-        "        char *xer = av_asprintf(\"%s,xersocket=host=%s:port=%d%s%s%s%s\",\n"
-        "                                *dst ? *dst : \"anull\", host, port,\n"
-        "                                xer_fx_apply && *xer_fx_apply ? \":fx='\" : \"\",\n"
-        "                                xer_fx_apply && *xer_fx_apply ? xer_fx_apply : \"\",\n"
-        "                                xer_fx_apply && *xer_fx_apply ? \"'\" : \"\",\n"
-        "                                xer_postprocess ? \":postprocess=1\" : \"\",\n"
-        "                                xer_analyze ? \":analyze=1\" : \"\");\n"
-        "        if (xer) { av_freep(dst); *dst = xer; }\n"
-        "    }\n"
-        "    return *dst ? 0 : AVERROR(ENOMEM);\n}\n\nstatic int parse_matrix_coeffs")
+        "    if (ost->type == AVMEDIA_TYPE_AUDIO && xer_connect && *xer_connect) {\n        const char *colon = strrchr(xer_connect, ':');\n        char host[128] = \"127.0.0.1\";\n        int port = 7450;\n        if (colon) {\n            snprintf(host, sizeof(host), \"%.*s\", (int)(colon - xer_connect), xer_connect);\n            port = atoi(colon + 1);\n        } else {\n            snprintf(host, sizeof(host), \"%s\", xer_connect);\n        }\n        char *xer = av_asprintf(\"%s,xersocket=host=%s:port=%d%s%s%s%s\",\n                                *dst ? *dst : \"anull\", host, port,\n                                xer_fx_apply && *xer_fx_apply ? \":fx='\" : \"\",\n                                xer_fx_apply && *xer_fx_apply ? xer_fx_apply : \"\",\n                                xer_fx_apply && *xer_fx_apply ? \"'\" : \"\",\n                                xer_postprocess ? \":postprocess=1\" : \"\",\n                                xer_analyze ? \":analyze=1\" : \"\");\n        if (xer) { av_freep(dst); *dst = xer; }\n    }\n    return *dst ? 0 : AVERROR(ENOMEM);\n}\n\nstatic int parse_matrix_coeffs")
 
 # --- fftools/ffplay.c --------------------------------------------------------
 xs_edit("fftools/ffplay.c" "static char *afilters = NULL;"
