@@ -45,12 +45,17 @@ set(CMAKE_AR "${XER_LLVM_ROOT}/bin/llvm-lib.exe")
 set(CMAKE_MT "${XER_LLVM_ROOT}/bin/llvm-mt.exe")
 set(CMAKE_RC_COMPILER "${XER_LLVM_ROOT}/bin/llvm-rc.exe")
 set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT Embedded)
+# static CRT everywhere — xwin ucrt.lib lacks import stubs for part of the
+# CRT surface, which makes /MD dllimport references unresolvable at link time.
+# /MT eliminates dllimport CRT references entirely and matches the fully
+# static dependency philosophy.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
 
 # /winsysroot is the single switch wiring BOTH the MSVC CRT and the Windows
 # SDK include+lib trees (xwin splat --use-winsysroot-style). Splat paths
 # carry no spaces, so plain concatenation is safe.
-set(CMAKE_C_FLAGS_INIT "/winsysroot ${XER_XWIN_ROOT}")
-set(CMAKE_CXX_FLAGS_INIT "/winsysroot ${XER_XWIN_ROOT}")
+set(CMAKE_C_FLAGS_INIT "/winsysroot ${XER_XWIN_ROOT} /MT")
+set(CMAKE_CXX_FLAGS_INIT "/winsysroot ${XER_XWIN_ROOT} /MT")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld")
 set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld")
 set(CMAKE_MODULE_LINKER_FLAGS_INIT "-fuse-ld=lld")

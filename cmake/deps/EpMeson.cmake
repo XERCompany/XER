@@ -10,8 +10,8 @@ set(ENV{CMAKE_PREFIX_PATH} "${INSTALL_PREFIX}")
 # meson native file for the clang-cl + xwin cross-none toolchain
 file(WRITE "${BINARY_DIR}/xer-native.ini"
 "[binaries]\n\
-c = ['clang-cl', '/winsysroot', '${XWIN_ROOT}']\n\
-cpp = ['clang-cl', '/winsysroot', '${XWIN_ROOT}']\n\
+c = ['clang-cl', '/winsysroot', '${XWIN_ROOT}', '/MT']\n\
+cpp = ['clang-cl', '/winsysroot', '${XWIN_ROOT}', '/MT']\n\
 c_ld = 'lld-link'\n\
 cpp_ld = 'lld-link'\n\
 ar = 'llvm-lib'\n\

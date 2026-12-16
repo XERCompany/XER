@@ -164,8 +164,8 @@ function(ep_automake name)
         "CC=clang-cl"
         "AR=llvm-lib"
         "LD=lld-link"
-        "CFLAGS=/winsysroot ${_xwin_fw}"
-        "CXXFLAGS=/winsysroot ${_xwin_fw}"
+        "CFLAGS=/winsysroot ${_xwin_fw} /MT"
+        "CXXFLAGS=/winsysroot ${_xwin_fw} /MT"
     )
     string(REPLACE ";" "
 " _env_lines "${_env}")
@@ -181,9 +181,9 @@ function(ep_automake name)
 "
         "export LD=lld-link
 "
-        "export CFLAGS='/winsysroot ${_xwin_fw}'
+        "export CFLAGS='/winsysroot ${_xwin_fw} /MT'
 "
-        "export CXXFLAGS='/winsysroot ${_xwin_fw}'
+        "export CXXFLAGS='/winsysroot ${_xwin_fw} /MT'
 "
         "export PKG_CONFIG='${_pkgconf_fw}'
 "
