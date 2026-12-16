@@ -1,7 +1,7 @@
 # ep_meson configure+build wrapper: meson build with the clang-cl toolchain
 # through a generated native file. Toolchain bin dirs go into PATH so meson
 # finds clang-cl/ninja/nasm and python.
-set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PREFIX_BIN};$ENV{PATH}")
+set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PKGCONFIG_DIR};$ENV{PATH}")
 # system dependencies come from the shared prefix only — never let meson
 # fetch wrap subprojects
 set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig")
@@ -26,20 +26,23 @@ set(opts "")
 if(EXISTS "${MESON_OPTIONS_FILE}")
     file(STRINGS "${MESON_OPTIONS_FILE}" opts)
 endif()
-if(NOT EXISTS "${BINARY_DIR}/build.ninja")
-    execute_process(
-        COMMAND meson setup "${BINARY_DIR}" "${SOURCE_DIR}"
-            --native-file "${BINARY_DIR}/xer-native.ini"
-            --prefix "${INSTALL_PREFIX}"
-            --default-library static
-            --buildtype release
-            --libdir lib
-            --wrap-mode=nofallback
-            ${opts}
-        RESULT_VARIABLE rc)
-    if(NOT rc EQUAL 0)
-        message(FATAL_ERROR "meson setup failed")
-    endif()
+set(reconfigure_flag "")
+if(EXISTS "${BINARY_DIR}/build.ninja")
+    set(reconfigure_flag --reconfigure)
+endif()
+execute_process(
+    COMMAND meson setup "${BINARY_DIR}" "${SOURCE_DIR}"
+        --native-file "${BINARY_DIR}/xer-native.ini"
+        --prefix "${INSTALL_PREFIX}"
+        --default-library static
+        --buildtype release
+        --libdir lib
+        --wrap-mode=nofallback
+        ${reconfigure_flag}
+        ${opts}
+    RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "meson setup failed")
 endif()
 execute_process(COMMAND meson compile -C "${BINARY_DIR}" RESULT_VARIABLE rc)
 if(NOT rc EQUAL 0)
@@ -52,6 +55,19 @@ endif()
 
 # meson misdetects clang-cl as gcc-style clang and emits unix-style lib*.a
 # archives; consumers expect MSVC-style *.lib — rename everything installed.
+# pc_fixup: meson bakes absolute lib*.a paths into .pc files before the
+# rename above — rewrite them to the .lib names actually installed.
+file(GLOB pc_files "${INSTALL_PREFIX}/lib/pkgconfig/*.pc")
+foreach(pc ${pc_files})
+    file(READ "${pc}" pc_content)
+    set(pc_orig "${pc_content}")
+    string(REGEX REPLACE "lib/lib([a-z0-9_+.-]+)\\.a" "lib/\\1.lib" pc_content "${pc_content}")
+    string(REGEX REPLACE "[A-Za-z]:/[^ ;]*/lib/([a-z0-9_+.-]+)\\.lib" "-l\\1" pc_content "${pc_content}")
+    if(NOT pc_content STREQUAL pc_orig)
+        file(WRITE "${pc}" "${pc_content}")
+    endif()
+endforeach()
+
 file(GLOB a_libs "${INSTALL_PREFIX}/lib/lib*.a")
 foreach(a ${a_libs})
     get_filename_component(base "${a}" NAME_WE)

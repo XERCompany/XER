@@ -44,7 +44,7 @@ endif()
 # One-liner for cmake-native deps: static, release, no tests, install to the
 # shared prefix, clang-cl+xwin toolchain.
 function(ep_cmake name)
-    cmake_parse_arguments(E "" "TAG;SOURCE_SUBDIR" "GIT;DEFINES;PATCH;GIT_SUBMODULES" ${ARGN})
+    cmake_parse_arguments(E "NO_SUBMODULES" "TAG;SOURCE_SUBDIR" "GIT;URL;DEFINES;PATCH;GIT_SUBMODULES" ${ARGN})
     set(_subdir_args "")
     set(_configure_source "<SOURCE_DIR>")
     if(E_SOURCE_SUBDIR)
@@ -60,17 +60,21 @@ function(ep_cmake name)
 " _defines_lines "${_defines}")
     file(WRITE "${_defines_file}" "${_defines_lines}")
     set(_submodules_args "")
-    if(E_GIT_SUBMODULES)
-        list(JOIN E_GIT_SUBMODULES " " _subs)
+    if(E_NO_SUBMODULES)
+        # empty string literal = git submodule update is skipped entirely
+        set(_submodules_args GIT_SUBMODULES "")
+    elseif(DEFINED E_GIT_SUBMODULES)
         set(_submodules_args GIT_SUBMODULES ${E_GIT_SUBMODULES})
     endif()
+    if(E_URL)
+        set(_src_args URL "${E_URL}")
+    else()
+        set(_src_args GIT_REPOSITORY "${E_GIT}" GIT_TAG "${E_TAG}"
+            GIT_SHALLOW TRUE GIT_PROGRESS TRUE ${_submodules_args})
+    endif()
     ExternalProject_Add(${name}
-        GIT_REPOSITORY "${E_GIT}"
-        GIT_TAG "${E_TAG}"
-        GIT_SHALLOW TRUE
-        GIT_PROGRESS TRUE
+        ${_src_args}
         ${_subdir_args}
-        ${_submodules_args}
         PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
         INSTALL_DIR "${XER_PREFIX}"
         CMAKE_GENERATOR Ninja
@@ -117,6 +121,7 @@ function(ep_meson name)
             "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
             "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
             "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+            "-DPKGCONFIG_DIR=${XER_TOOLCHAINS}/pkgconfig"
             "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
             "-DINSTALL_PREFIX=${XER_PREFIX}"
             "-DSOURCE_DIR=<SOURCE_DIR>"
@@ -138,9 +143,17 @@ set(XER_MAKE "${XER_TOOLCHAINS}/posix/make.exe")
 
 function(ep_automake name)
     file(MAKE_DIRECTORY "C:/tmp")
-    cmake_parse_arguments(E "" "TAG" "GIT;CONF" ${ARGN})
-    file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/posix" _posix)
-    file(TO_NATIVE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvmbin)
+    cmake_parse_arguments(E "FULL_CLONE" "TAG" "GIT;CONF" ${ARGN})
+    if(E_FULL_CLONE)
+        set(_shallow FALSE)
+    else()
+        set(_shallow TRUE)
+    endif()
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/posix" _posix)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvmbin)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/nasm" _nasm)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/pkgconfig" _pkgconf_dir)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/cuda/bin" _cuda_bin)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _xwin_fw)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/pkgconfig/pkg-config.exe" _pkgconf_fw)
     file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
@@ -160,7 +173,7 @@ function(ep_automake name)
     # steps source — quoting Windows paths inline is a losing game.
     set(_envsh "${CMAKE_BINARY_DIR}/ep/${name}-env.sh")
     file(WRITE "${_envsh}"
-        "export PATH='${_posix}';'${_llvmbin}';$PATH
+        "export PATH='${_posix};${_llvmbin};${_nasm};${_pkgconf_dir};${_cuda_bin};C:/Windows/System32'
 "
         "export CC=clang-cl
 "
@@ -173,6 +186,8 @@ function(ep_automake name)
         "export CXXFLAGS='/winsysroot ${_xwin_fw}'
 "
         "export PKG_CONFIG='${_pkgconf_fw}'
+"
+        "export LIB='${_xwin_fw}/VC/Tools/MSVC/14.44.17.14/lib/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/um/x64'
 "
         "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig'
 "
@@ -194,7 +209,7 @@ function(ep_automake name)
     ExternalProject_Add(${name}
         GIT_REPOSITORY "${E_GIT}"
         GIT_TAG "${E_TAG}"
-        GIT_SHALLOW TRUE
+        GIT_SHALLOW ${_shallow}
         GIT_PROGRESS TRUE
         PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
         INSTALL_DIR "${XER_PREFIX}"
@@ -209,25 +224,6 @@ endfunction()
 
 # ffmpeg — autotools with native msvc support. Static split av* archives,
 # no programs/tests/docs; system codec libraries from the prefix.
-ep_automake(ffmpeg
-    GIT https://github.com/FFmpeg/FFmpeg.git
-    TAG n7.1.1
-    CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
-         --enable-cross-compile
-         --enable-static --disable-shared
-         --disable-programs --disable-doc --disable-htmlpages
-         --disable-manpages --disable-podpages --disable-txtpages
-         --disable-ffplay --disable-ffprobe --disable-ffmpeg
-         --enable-avutil --enable-avcodec --enable-avformat
-         --enable-avdevice --enable-avfilter --enable-swscale --enable-swresample
-         --enable-zlib --enable-libxml2
-         --enable-libx265
-         --enable-libopus --enable-libvorbis
-         --enable-libwebp
-         --enable-gpl --enable-version3 --enable-nonfree
-)
-ExternalProject_Add_StepDependencies(ffmpeg configure
-    zlib libxml2 x265 opus libogg libvorbis libwebp)
 
 # ---------------------------------------------------------------------------
 # Base libraries — everything else depends on these. Order matters only for
@@ -439,7 +435,7 @@ ExternalProject_Add_StepDependencies(openjpeg configure zlib libpng libtiff)
 ep_cmake(openjph
     GIT https://github.com/aous72/OpenJPH.git
     TAG 0.21.4
-    DEFINES OJPH_ENABLE_INTEL_SIMD=ON BUILD_TESTING=OFF OJPH_ENABLE_TIFF_SUPPORT=OFF OJPH_BUILD_EXECUTABLES=OFF
+    DEFINES "CMAKE_CXX_FLAGS=/EHsc -mssse3 -mavx2" OJPH_ENABLE_INTEL_SIMD=ON BUILD_TESTING=OFF OJPH_ENABLE_TIFF_SUPPORT=OFF OJPH_BUILD_EXECUTABLES=OFF
 )
 
 ep_cmake(fftw3
@@ -614,9 +610,146 @@ ExternalProject_Add_StepDependencies(libraw configure zlib libjpeg-turbo libwebp
 ep_meson(fontconfig
     GIT https://gitlab.freedesktop.org/fontconfig/fontconfig.git
     TAG 2.15.0
-    OPTIONS -Dtests=disabled -Ddoc=disabled -Dtools=disabled
+    OPTIONS -Dtests=disabled -Ddoc=disabled -Dtools=disabled -Dc_args=-DXML_STATIC
 )
 ExternalProject_Add_StepDependencies(fontconfig configure freetype expat gperf)
+
+ep_meson(pixman
+    GIT https://gitlab.freedesktop.org/pixman/pixman.git
+    TAG pixman-0.44.2
+    OPTIONS -Dtests=disabled -Ddemos=disabled -Dgtk=disabled
+)
+
+ep_meson(cairo
+    GIT https://gitlab.freedesktop.org/cairo/cairo.git
+    TAG 1.18.2
+    OPTIONS -Dtests=disabled -Dspectre=disabled -Dsymbol-lookup=disabled -Dgtk_doc=false -Dxlib=disabled -Dxcb=disabled
+)
+ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontconfig pixman)
+
+
+string(TIMESTAMP XER_YEAR "%Y")
+string(TIMESTAMP XER_DAY "%j")
+
+ep_automake(ffmpeg
+    GIT https://github.com/FFmpeg/FFmpeg.git
+    TAG n7.1.1
+    FULL_CLONE
+    CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
+         --enable-cross-compile
+         --host-cc=clang-cl
+         "--host-cflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin'"
+         "--host-ldflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin'"
+         "--extra-version=XERBuild-7.1.1-${XER_YEAR}:${XER_DAY}"
+         --nm=llvm-nm --ar=llvm-lib --ranlib=llvm-ranlib
+         --strip=llvm-strip --x86asmexe=nasm
+         --cxx=clang-cl --stdcxx=c++17
+         --windres=llvm-windres
+         --pkg-config=pkg-config
+         --nvcc=C:/Users/alino/repos/XER/third_party/toolchains/cuda/bin/nvcc.exe
+         "--nvccflags='-gencode arch=compute_86,code=sm_86 -O2'" --disable-cuda-nvcc --enable-cuda-llvm
+         --enable-cuvid --enable-d3d11va --enable-d3d12va
+         --enable-dxva2 --enable-ffnvcodec
+         --enable-static --disable-shared
+         --disable-doc --disable-htmlpages
+         --disable-manpages --disable-podpages --disable-txtpages
+         --enable-avutil --enable-avcodec --enable-avformat
+         --enable-avdevice --enable-avfilter --enable-swscale --enable-swresample
+         --enable-zlib --enable-libxml2
+         --enable-libx264 --enable-libx265 --enable-libmp3lame
+         --enable-libopus --enable-libvorbis
+         --enable-libwebp --enable-libaom --enable-libopenjpeg
+         --enable-libfreetype --enable-libfontconfig --enable-libharfbuzz
+         --enable-gpl --enable-version3 --enable-nonfree
+)
+ExternalProject_Add_StepDependencies(ffmpeg configure
+    zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers)
+
+
+# pkg-config metadata for the hand-written codec builds — ffmpeg detection
+# relies on .pc files the upstreams would have generated themselves.
+foreach(pc_name x264 lame)
+    if(pc_name STREQUAL x264)
+        set(pc_lib x264)
+        set(pc_desc "H.264 encoder")
+        set(pc_ver "0.165")
+    else()
+        set(pc_lib mp3lame)
+        set(pc_desc "MP3 encoder")
+        set(pc_ver "3.100")
+    endif()
+    file(WRITE "${XER_PREFIX}/lib/pkgconfig/${pc_name}.pc"
+        "prefix=${XER_PREFIX}
+exec_prefix=\${prefix}
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+
+Name: ${pc_name}
+Description: ${pc_desc}
+Version: ${pc_ver}
+Libs: -L\${libdir} -l${pc_lib}
+Cflags: -I\${includedir}
+")
+endforeach()
+
+ep_cmake(SDL2
+    GIT https://github.com/libsdl-org/SDL.git
+    TAG release-2.30.9
+    DEFINES SDL_SHARED=OFF SDL_STATIC=ON SDL_TEST=OFF
+)
+
+# libtensorflow — prebuilt C API staged into prefix (the C distribution has
+# no buildable upstream; matches the directx-dxc fetch pattern)
+add_custom_target(libtensorflow ALL
+    COMMAND "${CMAKE_COMMAND}"
+        "-DURL=https://storage.googleapis.com/tensorflow/libtensorflow/libtensorflow-cpu-windows-x86_64-2.15.0.zip"
+        "-DDEST=${CMAKE_BINARY_DIR}/ep/libtensorflow"
+        "-DPREFIX=${XER_PREFIX}"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/FetchTensorflow.cmake"
+)
+
+# nv-codec-headers — header-only NVIDIA codec API required by --enable-ffnvcodec
+add_custom_target(nv-codec-headers ALL
+    COMMAND "${CMAKE_COMMAND}"
+        "-DURL=https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n12.2.72.0.zip"
+        "-DDEST=${CMAKE_BINARY_DIR}/ep/nv-codec-headers"
+        "-DPREFIX=${XER_PREFIX}"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/FetchNvCodecHeaders.cmake"
+)
+
+# --- wave 7: dawn dependency chain -----------------------------------------
+
+set(XER_EP_SRC "${CMAKE_BINARY_DIR}/ep")
+
+ep_cmake(spirv-headers
+    GIT https://github.com/KhronosGroup/SPIRV-Headers.git
+    TAG main
+)
+
+ep_cmake(spirv-tools
+    GIT https://github.com/KhronosGroup/SPIRV-Tools.git
+    TAG main
+    DEFINES SPIRV_SKIP_TESTS=ON SPIRV_WERROR=OFF BUILD_SHARED_LIBS=OFF
+            "SPIRV-Headers_SOURCE_DIR=${XER_EP_SRC}/spirv-headers/src/spirv-headers"
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+ExternalProject_Add_StepDependencies(spirv-tools configure spirv-headers)
+
+# glslang — shader compiler needed by dawn tint/spirv path
+ep_cmake(glslang
+    GIT https://github.com/KhronosGroup/glslang.git
+    TAG main
+    DEFINES GLSLANG_TESTS=OFF GLSLANG_ENABLE_INSTALL=ON ALLOW_EXTERNAL_SPIRV_TOOLS=ON
+            ENABLE_GLSLANG_BINARIES=OFF ENABLE_HLSL=ON
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+)
+
+# webgpu-headers — the webgpu.h api definition dawn implements
+
+# dawn — WebGPU implementation for skia's Graphite/Dawn backend.
+# every dependency is cloned by its own superbuild EP (fetch is controlled
+# here, never by dawn/depot_tools); dawn consumes them through DAWN_*_DIR
+# source paths and never touches the network.
 
 # ---------------------------------------------------------------------------
 # gn/automake libraries — wired through the toolchain helper modules.

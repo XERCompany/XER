@@ -79,6 +79,14 @@ if (-not (Test-Path "$llvmDir\bin\clang-cl.exe")) {
 }
 Write-Host "ok        llvm-project  $llvmDir"
 
+# ffmpeg/msvc-style configure scripts probe link.exe/lib.exe by name —
+# hardlink lld-link/llvm-lib under the msvc names.
+foreach ($pair in @(@('lld-link.exe','link.exe'), @('llvm-lib.exe','lib.exe'))) {
+    $dst = Join-Path $llvmDir ('bin' + $pair[1])
+    if (-not (Test-Path $dst)) {
+        New-Item -ItemType HardLink -Path $dst -Target (Join-Path $llvmDir ('bin' + $pair[0])) | Out-Null
+    }
+}
 # ----------------------------------------------------------------- xwin ----
 $xwinDir = Join-Path $ToolchainRoot 'xwin'
 if (-not (Test-Path "$xwinDir\Windows Kits")) {
