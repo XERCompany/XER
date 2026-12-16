@@ -9,7 +9,7 @@ find_package(LibArchive REQUIRED)
 
 # Static libarchive.a carries no transitive dep info: declare the
 # archives it may have been built against so every .exe that links it
-# stays fully static. Which of these exist depends on the xer_sync_dev
+# stays fully static. Which of these exist depends on the deps-prefix
 # build configuration of libarchive (there is no libb2/blake2 in the
 # manifest, so b2 is intentionally absent) — link each one only when
 # found. xmllite is a Windows import lib (CreateXml* for XAR TOC
@@ -30,7 +30,7 @@ elseif(MSVC)
         find_library(_ARCHIVE_DEP_${_dep} NAMES
             ${_dep}_static lib${_dep} ${_dep}
             zlibstatic zlib
-            PATHS "${XER_XERSYNC_PREFIX}/lib" NO_DEFAULT_PATH)
+            PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
         if(_ARCHIVE_DEP_${_dep})
             target_link_libraries(LibArchive::LibArchive
                 INTERFACE "${_ARCHIVE_DEP_${_dep}}")

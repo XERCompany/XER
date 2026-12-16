@@ -69,7 +69,7 @@ set(_xer_video_links
 if(TARGET avif)
     list(APPEND _xer_video_links avif)         # libavif (AVIF stills)
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU" AND MINGW)
-    # xersync mingw prefix ships a bare libavif archive without config
+    # deps prefix ships a bare libavif archive without config
     list(APPEND _xer_video_links avif)
 endif()
 if(WIN32)

@@ -10,7 +10,7 @@ namespace XER::AndroidAudio {
 
 // File decoding/encoding is deliberately routed through XER::Audio::CodecIO.
 // WAV is fully self-contained in XER. MP3/OGG use the XER codec wrappers and
-// are available when their ffmpeg/lame backend was built through xer_sync_dev.
+// are available when their ffmpeg/lame backend was built into the deps prefix.
 bool LoadAudioFile(const std::string& path, AudioBuffer* output, std::string* error);
 bool SaveAudioFile(const std::string& path, const AudioBuffer& audio, std::string* error);
 bool ConvertAudioFile(const std::string& input_path, const std::string& output_path, std::string* error);

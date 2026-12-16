@@ -1,7 +1,7 @@
 # build-deps — CMake-native superbuild for all XER third-party libraries.
 #
 # Everything installs into <repo>/third_party/prefix (include/ + lib/), the
-# single prefix the main project consumes through cmake/deps/xersync_deps.cmake.
+# single prefix the main project consumes through cmake/deps/deps_prefix.cmake.
 #
 # Dependency classes:
 #   cmake-native  — ExternalProject with the XerClangCl toolchain file
@@ -87,11 +87,18 @@ function(ep_cmake name)
             "-DTOOLCHAIN_FILE=${XER_TOOLCHAIN_FILE}"
             "-DINSTALL_PREFIX=${XER_PREFIX}"
             "-DNINJA_EXE=${_ninja_exe}"
+            "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
             "-DSOURCE_DIR=${_configure_source}"
             "-DBINARY_DIR=<BINARY_DIR>"
             "-DDEFINES=${_defines_file}"
             -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpConfigure.cmake"
-        BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
+        BUILD_COMMAND "${CMAKE_COMMAND}"
+            "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+            "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
+            "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
+            "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
+            "-DBINARY_DIR=<BINARY_DIR>"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpBuild.cmake"
         INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>
         ${E_PATCH}
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
@@ -144,7 +151,7 @@ set(XER_MAKE "${XER_TOOLCHAINS}/posix/make.exe")
 
 function(ep_automake name)
     file(MAKE_DIRECTORY "C:/tmp")
-    cmake_parse_arguments(E "FULL_CLONE" "TAG" "GIT;CONF" ${ARGN})
+    cmake_parse_arguments(E "FULL_CLONE" "TAG" "GIT;DIR;CONF;PATCH" ${ARGN})
     if(E_FULL_CLONE)
         set(_shallow FALSE)
     else()
@@ -182,13 +189,19 @@ function(ep_automake name)
 "
         "export LD=lld-link
 "
-        "export CFLAGS='/winsysroot ${_xwin_fw} /MT'
+        "export CFLAGS='/winsysroot ${_xwin_fw} /MT -fuse-ld=lld'
 "
-        "export CXXFLAGS='/winsysroot ${_xwin_fw} /MT'
+        "export CXXFLAGS='/winsysroot ${_xwin_fw} /MT -fuse-ld=lld'
 "
         "export PKG_CONFIG='${_pkgconf_fw}'
 "
-        "export LIB='${_xwin_fw}/VC/Tools/MSVC/14.44.17.14/lib/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/um/x64'
+        "export LIB='${_prefix_fw}/lib;${_xwin_fw}/VC/Tools/MSVC/14.44.17.14/lib/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/um/x64'
+"
+        "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/14.44.17.14/include;${_xwin_fw}/Windows Kits/10/include/10.0.22621/ucrt;${_xwin_fw}/Windows Kits/10/include/10.0.22621/um;${_xwin_fw}/Windows Kits/10/include/10.0.22621/shared;${_xwin_fw}/Windows Kits/10/include/10.0.22621/winrt'
+"
+        "export TMP='C:\\tmp'
+"
+        "export TEMP='C:\\tmp'
 "
         "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig'
 "
@@ -202,7 +215,7 @@ function(ep_automake name)
 "
         ". '${_envsh}'
 "
-        "cd \"$1\" || exit 1
+        "cd \"$1/${E_DIR}\" || exit 1
 "
         "exec ./configure --prefix=${_prefix_fw} ${_conf}
 "
@@ -214,9 +227,10 @@ function(ep_automake name)
         GIT_PROGRESS TRUE
         PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
         INSTALL_DIR "${XER_PREFIX}"
+        PATCH_COMMAND ${E_PATCH}
         CONFIGURE_COMMAND "${XER_SH}" "${_cfg}" <SOURCE_DIR>
-        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR> && exec '${XER_MAKE}' -j8"
-        INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR> && exec '${XER_MAKE}' install"
+        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${XER_MAKE}' -j8"
+        INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${XER_MAKE}' install"
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
         USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
         BUILD_IN_SOURCE TRUE
@@ -234,6 +248,7 @@ endfunction()
 ep_cmake(zlib
     GIT https://github.com/madler/zlib.git
     TAG v1.3.1
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/zconf.h.cmakein" "-DMATCH=#ifdef HAVE_UNISTD_H" "-DREPLACE=#if HAVE_UNISTD_H" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(fmt
@@ -310,14 +325,44 @@ ep_cmake(expat
     DEFINES EXPAT_BUILD_TESTS=OFF EXPAT_BUILD_EXAMPLES=OFF
             EXPAT_BUILD_TOOLS=OFF EXPAT_SHARED_LIBS=OFF
 )
+# expat's cmake install ships no .pc file — meson consumers (fontconfig)
+# probe pkg-config first, so synthesize one. expat names its MSVC static lib
+# libexpatMD regardless of the actual CRT flavor selected by the toolchain.
+file(WRITE "${XER_PREFIX}/lib/pkgconfig/expat.pc"
+"prefix=${XER_PREFIX}
+exec_prefix=\${prefix}
+libdir=\${exec_prefix}/lib
+includedir=\${prefix}/include
+Name: expat
+Description: XML parser library
+Version: 2.7.1
+Libs: -L\${libdir} -llibexpatMD
+Cflags: -I\${includedir} -DXML_STATIC
+")
+
+# m.lib stub — pkg-config --static pulls Libs.private "-lm" entries
+# (harfbuzz et al); MSVC has no separate libm, its math is inside the CRT.
+# An empty archive satisfies the -l lookups harmlessly.
+if(NOT EXISTS "${XER_PREFIX}/lib/m.lib")
+    execute_process(
+        COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe" /llvmlibempty
+                "/out:${XER_PREFIX}/lib/m.lib")
+endif()
 
 ep_cmake(libxml2
     GIT https://github.com/GNOME/libxml2.git
     TAG v2.13.8
     DEFINES LIBXML2_WITH_TESTS=OFF LIBXML2_WITH_PROGRAMS=OFF
             LIBXML2_WITH_PYTHON=OFF LIBXML2_WITH_LZMA=ON "CMAKE_PREFIX_PATH=${XER_PREFIX}" LIBXML2_WITH_ZLIB=ON LIBXML2_WITH_ICONV=OFF
-            "ZLIB_ROOT=${XER_PREFIX}"
+            "ZLIB_ROOT=${XER_PREFIX}" "CMAKE_C_FLAGS=-DLZMA_API_STATIC"
+            "CMAKE_CXX_FLAGS=-DLZMA_API_STATIC"
 )
+# libxml2 installs its static archive as libxml2s.lib while libxml-2.0.pc
+# advertises -lxml2 — publish the xml2.lib alias so linkers resolve it.
+ExternalProject_Add_Step(libxml2 libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/libxml2s.lib" "${XER_PREFIX}/lib/xml2.lib"
+    DEPENDEES install)
 ExternalProject_Add_StepDependencies(libxml2 configure zlib)
 
 ep_cmake(libwebp
@@ -333,7 +378,7 @@ ExternalProject_Add_StepDependencies(libwebp configure libpng libjpeg-turbo)
 ep_cmake(libtiff
     GIT https://gitlab.com/libtiff/libtiff.git
     TAG v4.7.0
-    DEFINES tiff-tests=OFF tiff-tools=OFF BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 lzma-static=ON "CMAKE_C_FLAGS=-DLZMA_API_STATIC" "CMAKE_CXX_FLAGS=-DLZMA_API_STATIC"
+    DEFINES tiff-tests=OFF tiff-tools=OFF tiff-contrib=OFF BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 lzma-static=ON "CMAKE_C_FLAGS=-DLZMA_API_STATIC" "CMAKE_CXX_FLAGS=-DLZMA_API_STATIC"
             "ZLIB_ROOT=${XER_PREFIX}"
 )
 ExternalProject_Add_StepDependencies(libtiff configure zlib libjpeg-turbo zstd xz)
@@ -362,6 +407,12 @@ ep_cmake(x265
     DEFINES ENABLE_SHARED=OFF ENABLE_CLI=OFF ENABLE_TESTS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 "NASM_EXECUTABLE=${XER_TOOLCHAINS}/nasm/nasm.exe"
     PATCH PATCH_COMMAND "${XER_TOOLCHAINS}/posix/sed.exe" -i -e "/cmake_policy(SET CMP0025 OLD)/d" -e "/cmake_policy(SET CMP0054 OLD)/d" "<SOURCE_DIR>/source/CMakeLists.txt"
 )
+# x265 installs its static archive as x265-static.lib while its own .pc
+# advertises -lx265 — publish the x265.lib alias so linkers resolve it.
+ExternalProject_Add_Step(x265 libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/x265-static.lib" "${XER_PREFIX}/lib/x265.lib"
+    DEPENDEES install)
 
 
 # --- codec/system libraries consumed by ffmpeg, skia and the project ---
@@ -633,23 +684,35 @@ ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontco
 string(TIMESTAMP XER_YEAR "%Y")
 string(TIMESTAMP XER_DAY "%j")
 
+# llvm-windres' internal preprocessor ignores INCLUDE — feed the xwin and
+# prefix include dirs as -I args in the %.o: %.rc rule. The strings contain
+# '$(...)' which cannot ride the ninja command line, so they go via files.
+file(TO_CMAKE_PATH "${XER_PREFIX}" _ff_prefix)
+file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _ff_xwin)
+file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "$(WINDRES) $(IFLAGS)")
+file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" "$(WINDRES) $(IFLAGS) -I'${_ff_prefix}/include' -I'${_ff_xwin}/VC/Tools/MSVC/14.44.17.14/include' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/ucrt' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/um' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/shared' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/winrt'")
+
 ep_automake(ffmpeg
     GIT https://github.com/FFmpeg/FFmpeg.git
     TAG n7.1.1
     FULL_CLONE
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/textutils.c" "-DMATCH=#include \"libavutil/time.h\"" "-DAFTER=#include \"libavutil/time_internal.h\"" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/ffbuild/common.mak" "-DMATCH_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "-DREPLACE_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" "-DPATCH_DIR=${CMAKE_SOURCE_DIR}/ffmpeg-xersocket" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpFfmpegXerSocket.cmake"
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
          --host-cc=clang-cl
-         "--host-cflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin'"
-         "--host-ldflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin'"
+         "--host-cflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin -fuse-ld=lld'"
+         "--host-ldflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin -fuse-ld=lld'"
          "--extra-version=XERBuild-7.1.1-${XER_YEAR}:${XER_DAY}"
-         --nm=llvm-nm --ar=llvm-lib --ranlib=llvm-ranlib
+         --nm=llvm-nm --ar=llvm-ar --ranlib=llvm-ranlib
          --strip=llvm-strip --x86asmexe=nasm
          --cxx=clang-cl --stdcxx=c++17
          --windres=llvm-windres
          --pkg-config=pkg-config
-         --nvcc=C:/Users/alino/repos/XER/third_party/toolchains/cuda/bin/nvcc.exe
-         "--nvccflags='-gencode arch=compute_86,code=sm_86 -O2'" --disable-cuda-nvcc --enable-cuda-llvm
+         --pkg-config-flags=--static
+         --nvcc=C:/Users/alino/repos/XER/third_party/toolchains/llvm-project/bin/clang.exe
+         "--nvccflags='--cuda-path=C:/Users/alino/repos/XER/third_party/toolchains/cuda --cuda-gpu-arch=sm_86 -O2'" --disable-cuda-nvcc --enable-cuda-llvm
          --enable-cuvid --enable-d3d11va --enable-d3d12va
          --enable-dxva2 --enable-ffnvcodec
          --enable-static --disable-shared
@@ -670,7 +733,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
 
 # pkg-config metadata for the hand-written codec builds — ffmpeg detection
 # relies on .pc files the upstreams would have generated themselves.
-foreach(pc_name x264 lame zlib libpng libpng16)
+foreach(pc_name x264 libmp3lame zlib libpng libpng16)
     if(pc_name STREQUAL x264)
         set(pc_lib x264)
         set(pc_desc "H.264 encoder")
@@ -721,11 +784,21 @@ add_custom_target(libtensorflow ALL
 # nv-codec-headers — header-only NVIDIA codec API required by --enable-ffnvcodec
 add_custom_target(nv-codec-headers ALL
     COMMAND "${CMAKE_COMMAND}"
-        "-DURL=https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n12.2.72.0.zip"
+        "-DURL=https://github.com/FFmpeg/nv-codec-headers/archive/refs/tags/n11.0.10.3.zip"
         "-DDEST=${CMAKE_BINARY_DIR}/ep/nv-codec-headers"
         "-DPREFIX=${XER_PREFIX}"
         -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/FetchNvCodecHeaders.cmake"
 )
+# the fetch stages headers only; ffmpeg probes ffnvcodec through pkg-config,
+# so synthesize the .pc upstream's `make install` would have emitted.
+file(WRITE "${XER_PREFIX}/lib/pkgconfig/ffnvcodec.pc"
+"prefix=${XER_PREFIX}
+includedir=\${prefix}/include
+Name: ffnvcodec
+Description: FFmpeg version of Nvidia Codec SDK headers
+Version: 11.0.10.3
+Cflags: -I\${includedir}
+")
 
 # --- wave 7: dawn dependency chain -----------------------------------------
 
@@ -769,3 +842,57 @@ ep_cmake(glslang
 # (entries land here as they are validated — see ToolchainGN.cmake /
 #  ToolchainAutomake.cmake; base libs are already consumable through
 #  ${XER_PREFIX})
+
+# ICU — unicode normalization/collation used by helper/javascript text
+# paths. Static only; deps_compat maps ICU::uc/i18n onto the archive.
+# ICU's autotools lives in icu4c/source; the MSYS/MSVC host fragment
+# (cl/link driver) matches the clang-cl toolchain.
+ep_automake(icu
+    GIT https://github.com/unicode-org/icu.git
+    TAG release-77-1
+    DIR icu4c/source
+    CONF --build=x86_64-pc-mingw32 --host=x86_64-pc-mingw32
+         --enable-static --disable-shared
+         --disable-tests --disable-samples --disable-extras
+         --disable-dyload --with-data-packaging=static
+)
+
+# v8 — Chromium V8 JS engine for ServerAudio effect scripts and the v8
+# preset. Heavyweight: gclient sync pulls ~10GB and the monolith ninja
+# build is the longest step in the tree — excluded from `all` on purpose;
+# build it with:  cmake --build third_party/.build-deps --target v8
+set(_v8_work "${CMAKE_BINARY_DIR}/ep/v8/work")
+set(_v8_out "${_v8_work}/v8/out/x64.release")
+ExternalProject_Add(v8
+    PREFIX "${CMAKE_BINARY_DIR}/ep/v8"
+    INSTALL_DIR "${XER_PREFIX}"
+    SOURCE_DIR "${_v8_work}/v8"
+    DOWNLOAD_COMMAND "${CMAKE_COMMAND}"
+        "-DWORK=${_v8_work}"
+        "-DDEPOT_TOOLS=${CMAKE_BINARY_DIR}/ep/v8/depot_tools"
+        "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+        "-DPWSH_DIR=${XER_TOOLCHAINS}/powershell"
+        "-DREV=refs/branch-heads/12.4"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Fetch.cmake"
+    UPDATE_COMMAND ""
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}"
+        "-DV8_SRC=${_v8_work}/v8"
+        "-DOUT=${_v8_out}"
+        "-DGN=${XER_TOOLCHAINS}/gn/gn.exe"
+        "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
+        "-DXWIN=${XER_TOOLCHAINS}/xwin"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Gen.cmake"
+    BUILD_COMMAND "${CMAKE_COMMAND}" -E env
+        "PATH=${XER_TOOLCHAINS}/llvm-project/bin;$ENV{PATH}"
+        "TMP=C:/tmp" "TEMP=C:/tmp"
+        "${XER_TOOLCHAINS}/ninja/ninja.exe" -C "${_v8_out}" v8_monolith
+    INSTALL_COMMAND "${CMAKE_COMMAND}"
+        "-DV8_SRC=${_v8_work}/v8"
+        "-DOUT=${_v8_out}"
+        "-DPREFIX=${XER_PREFIX}"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Install.cmake"
+    LOG_DOWNLOAD TRUE LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+    USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_BUILD TRUE
+    BUILD_BYPRODUCTS "${_v8_out}/obj/v8_monolith.lib"
+)
+set_target_properties(v8 PROPERTIES EXCLUDE_FROM_ALL TRUE)

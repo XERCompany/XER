@@ -14,6 +14,10 @@ bool Mp3LameCodec::Encode(const float* input, size_t frames, std::vector<uint8_t
 }
 
 bool Mp3LameCodec::EncodeInterleaved(const float* input, size_t frames, int sample_rate, int channels, std::vector<uint8_t>& out) const {
+    return EncodeInterleavedBitrate(input, frames, sample_rate, channels, 0, out);
+}
+
+bool Mp3LameCodec::EncodeInterleavedBitrate(const float* input, size_t frames, int sample_rate, int channels, int bitrate_kbps, std::vector<uint8_t>& out) const {
     if (input == nullptr || frames == 0) {
         return false;
     }
@@ -30,6 +34,9 @@ bool Mp3LameCodec::EncodeInterleaved(const float* input, size_t frames, int samp
 	lame_set_in_samplerate(lame, sample_rate);
 	lame_set_num_channels(lame, channels);
     lame_set_quality(lame, 2);
+    if (bitrate_kbps > 0) {
+        lame_set_brate(lame, bitrate_kbps);
+    }
     if (lame_init_params(lame) < 0) {
         lame_close(lame);
         return false;

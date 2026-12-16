@@ -4,8 +4,8 @@ toolchain (clang-cl + lld-link + xwin sysroot).
 
 Usage: python tools/build-msvc-deps.py [dep ...]
 No args builds the full quick-cmake batch. Per-dep build trees live in
-$MSVC_BUILD_ROOT (default third_party/.xersync-build/build-msvc) and
-artifacts install into $MSVC_PREFIX (default third_party/.xersync-build/prefix-msvc).
+$MSVC_BUILD_ROOT (default third_party/.build-deps/build-msvc) and
+artifacts install into $MSVC_PREFIX (default third_party/.build-deps/prefix-msvc).
 
 Environment notes (hard-won on the build box):
 - cmake must be an explicit path; pip-shim cmake works.
@@ -21,9 +21,9 @@ CMAKE = os.environ.get("CMAKE", r"C:\Program Files\Python313\Scripts\cmake.exe")
 NINJA_DIR = None  # ninja from cmake pip package
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TC = os.path.join(REPO, "cmake", "platforms", "windows-clangcl-x64.cmake")
-PFX = os.environ.get("MSVC_PREFIX", os.path.join(REPO, "third_party", ".xersync-build", "prefix-msvc"))
+PFX = os.environ.get("MSVC_PREFIX", os.path.join(REPO, "third_party", ".build-deps", "prefix-msvc"))
 TP = os.path.join(REPO, "third_party")
-BUILD = os.environ.get("MSVC_BUILD_ROOT", os.path.join(REPO, "third_party", ".xersync-build", "build-msvc"))
+BUILD = os.environ.get("MSVC_BUILD_ROOT", os.path.join(REPO, "third_party", ".build-deps", "build-msvc"))
 
 env = os.environ.copy()
 llvm_bin = os.path.join(REPO, "third_party", "llvm-project", "bin")

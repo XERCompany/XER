@@ -10,18 +10,19 @@
 # link here — deps must be MSVC-compatible builds.
 #
 # Layout expected:
-#   third_party/llvm-project/   — extracted clang+llvm release (bin/clang-cl.exe)
-#   third_party/winsdk/         — `xwin splat --use-winsysroot-style
+#   third_party/toolchains/llvm-project/ — extracted clang+llvm release
+#     (bin/clang-cl.exe)
+#   third_party/toolchains/xwin/         — `xwin splat --use-winsysroot-style
 #     --preserve-ms-arch-notation` output (VC/ + Windows Kits/ trees)
 
 set(CMAKE_SYSTEM_NAME Windows)
 set(CMAKE_SYSTEM_PROCESSOR AMD64)
 
 get_filename_component(_xer_repo_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-set(XER_LLVM_ROOT "${_xer_repo_root}/third_party/llvm-project"
+set(XER_LLVM_ROOT "${_xer_repo_root}/third_party/toolchains/llvm-project"
     CACHE PATH "official llvm-project release root (contains bin/clang-cl.exe)")
-set(XER_WINSDK_ROOT "${_xer_repo_root}/third_party/winsdk"
-    CACHE PATH "xwin MSVC CRT/SDK sysroot (contains crt/ and sdk/)")
+set(XER_WINSDK_ROOT "${_xer_repo_root}/third_party/toolchains/xwin"
+    CACHE PATH "xwin MSVC CRT/SDK sysroot (contains VC/ and Windows Kits/ trees)")
 
 if(NOT EXISTS "${XER_LLVM_ROOT}/bin/clang-cl.exe")
     message(FATAL_ERROR
@@ -32,8 +33,16 @@ endif()
 if(NOT EXISTS "${XER_WINSDK_ROOT}/VC/Tools/MSVC")
     message(FATAL_ERROR
         "MSVC CRT/SDK sysroot not found at ${XER_WINSDK_ROOT} — "
-        "fetch it with: xwin --accept-license splat --output third_party/winsdk "
+        "fetch it with: xwin --accept-license splat --output third_party/toolchains/xwin "
         "or pass -DXER_WINSDK_ROOT=<path>")
+endif()
+
+# llvm-rc (manifest pass inside vs_link_exe) needs a writable temp dir —
+# a caller shell may export no TMP/TEMP at all.
+if(NOT DEFINED ENV{TMP} OR "$ENV{TMP}" STREQUAL "")
+    file(MAKE_DIRECTORY "C:/tmp")
+    set(ENV{TMP} "C:\\tmp")
+    set(ENV{TEMP} "C:\\tmp")
 endif()
 
 # Compilers + linker: clang-cl is the MSVC-compatible clang driver;
@@ -59,7 +68,7 @@ set(CMAKE_CXX_FLAGS_INIT "${_xer_sysroot_flags} /EHsc /std:c++20 -fuse-ld=lld /D
 set(CMAKE_C_COMPILER_TARGET   x86_64-pc-windows-msvc)
 set(CMAKE_CXX_COMPILER_TARGET x86_64-pc-windows-msvc)
 
-# Static CRT (/MT) everywhere: every dep in the xersync MSVC prefix is
+# Static CRT (/MT) everywhere: every dep in the build-deps MSVC prefix is
 # compiled /MT, and lld-link /failifmismatch rejects mixed objects. The
 # DLL runtime would additionally saddle the binaries with a vcruntime
 # redist dependency the pure-llvm toolchain does not ship.

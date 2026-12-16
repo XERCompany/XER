@@ -93,7 +93,7 @@ Key decisions:
 - The HTTP transport is the **project network API**
   `XER::Network::Fetch/Post` (`src/network/net_client`) — no direct
   libcurl, no external libraries.
-- YAML is the real **yaml-cpp** library (xer_sync_dev manifest).
+- YAML is the real **yaml-cpp** library (deps prefix).
 - Local steps (`local: true` / fallback) run through
   `content::process::Process` (XER API) with streaming capture.
 - Results storage — `<project>/.xerpipe/`: `runs/<run_id>/` with logs
@@ -291,7 +291,7 @@ no borrowed brands or logos.
 - Images inside containers are Linux images (the Docker Desktop
   default); Windows containers are out of MVP scope.
 - yaml-cpp is mandatory: without it CMake excludes the subsystem with
-  an explicit message (the dependency is in the xer_sync_dev manifest).
+  an explicit message (the dependency is in the deps manifest).
 - Authenticated registries are out of MVP scope (public or already
   pulled images only).
 

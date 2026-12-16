@@ -1,6 +1,6 @@
 # Compatibility package provider for the XER CMake target names inherited
 # from the old vcpkg-oriented build. The artifacts themselves come only from
-# XER_XERSYNC_PREFIX; this file contains no system-package fallback.
+# XER_DEPS_PREFIX; this file contains no system-package fallback.
 
 include_guard(GLOBAL)
 
@@ -14,7 +14,7 @@ function(xer_import_library target)
         return()
     endif()
 
-    set(_include_dir "${XER_XERSYNC_PREFIX}/include")
+    set(_include_dir "${XER_DEPS_PREFIX}/include")
     if(XI_HEADERS)
         # find_path/find_library cache their result variable — clear it or
         # every later package would reuse the first hit.
@@ -22,7 +22,7 @@ function(xer_import_library target)
         unset(_xer_compat_include)
         find_path(_xer_compat_include
             NAMES ${XI_HEADERS}
-            PATHS "${XER_XERSYNC_PREFIX}/include"
+            PATHS "${XER_DEPS_PREFIX}/include"
             NO_DEFAULT_PATH)
         if(NOT _xer_compat_include)
             return()
@@ -42,7 +42,7 @@ function(xer_import_library target)
         unset(_xer_compat_library)
         find_library(_xer_compat_library
             NAMES ${XI_NAMES}
-            PATHS "${XER_XERSYNC_PREFIX}/lib"
+            PATHS "${XER_DEPS_PREFIX}/lib"
             NO_DEFAULT_PATH)
         if(NOT _xer_compat_library)
             return()
@@ -167,13 +167,13 @@ function(xer_resolve_compat_package package_name)
             HEADERS tinyexr.h)
 
     elseif(package_name STREQUAL "ICU")
-        # The xersync ICU build merges all modules into one archive
+        # The deps ICU build merges all modules into one archive
         # (libXER-icu.a); every requested component maps onto it.
         unset(_xer_compat_icu CACHE)
         unset(_xer_compat_icu)
         find_library(_xer_compat_icu
             NAMES XER-icu icuuc libicuuc
-            PATHS "${XER_XERSYNC_PREFIX}/lib"
+            PATHS "${XER_DEPS_PREFIX}/lib"
             NO_DEFAULT_PATH)
         if(_xer_compat_icu)
             foreach(_comp uc i18n io data)
@@ -181,13 +181,13 @@ function(xer_resolve_compat_package package_name)
                     add_library(ICU::${_comp} UNKNOWN IMPORTED GLOBAL)
                     set_target_properties(ICU::${_comp} PROPERTIES
                         IMPORTED_LOCATION "${_xer_compat_icu}"
-                        INTERFACE_INCLUDE_DIRECTORIES "${XER_XERSYNC_PREFIX}/include"
+                        INTERFACE_INCLUDE_DIRECTORIES "${XER_DEPS_PREFIX}/include"
                         INTERFACE_COMPILE_DEFINITIONS "U_STATIC_IMPLEMENTATION")
                 endif()
             endforeach()
-            set(ICU_INCLUDE_DIR "${XER_XERSYNC_PREFIX}/include"
-                CACHE PATH "xersync icu")
-            set(ICU_LIBRARY "${_xer_compat_icu}" CACHE FILEPATH "xersync icu")
+            set(ICU_INCLUDE_DIR "${XER_DEPS_PREFIX}/include"
+                CACHE PATH "deps icu")
+            set(ICU_LIBRARY "${_xer_compat_icu}" CACHE FILEPATH "deps icu")
         endif()
 
     elseif(package_name STREQUAL "Boost")
@@ -248,7 +248,7 @@ endfunction()
 function(xer_apply_dependency_aliases)
     # Canonicalize common upstream export names to the target names already
     # used by the project. These are aliases only; no library probing happens
-    # outside XER_XERSYNC_PREFIX.
+    # outside XER_DEPS_PREFIX.
     if(TARGET zstd::libzstd_static)
         xer_interface_alias(zstd::libzstd zstd::libzstd_static)
     elseif(TARGET zstd::libzstd_shared)
@@ -300,7 +300,7 @@ set(XER_COMPAT_PACKAGES
     FFTW3f)
 
 # find_package is wrapped once, centrally. Native upstream package configs in
-# the XERSyncDev prefix are used unchanged; only vcpkg-compatible package names
+# the build-deps prefix are used unchanged; only vcpkg-compatible package names
 # without native configs are synthesized from prefix artifacts.
 macro(find_package)
     set(_xer_fp_name "${ARGV0}")
@@ -317,8 +317,8 @@ macro(find_package)
         if(NOT XER_COMPAT_PACKAGE_FOUND AND _xer_fp_required)
             message(FATAL_ERROR
                 "Required package ${_xer_fp_name} is not available in "
-                "XER_XERSYNC_PREFIX=${XER_XERSYNC_PREFIX}. Build it with "
-                "xer_sync_dev --cmake-build-all.")
+                "XER_DEPS_PREFIX=${XER_DEPS_PREFIX}. Build it with "
+                "cmake --build third_party/.build-deps.")
         endif()
     elseif(("${_xer_fp_name}" STREQUAL "Vulkan-Headers" OR
             "${_xer_fp_name}" STREQUAL "VulkanHeaders") AND

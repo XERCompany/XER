@@ -31,9 +31,14 @@ set(BD_C
     encoder/ratecontrol.c encoder/set.c)
 
 # ---- bitdepth-variant asm (x86_64 win64) ----
+# upstream splits the sad kernels: sad-a.asm is bitdepth-8 only and
+# sad16-a.asm is bitdepth-10 only — assembling both per depth produces
+# duplicate x264_8_* symbols at archive link time.
 set(BD_ASM
     bitstream-a cabac-a const-a dct-a dct-64 deblock-a mc-a mc-a2
-    pixel-a predict-a quant-a sad-a sad16-a trellis-64)
+    pixel-a predict-a quant-a trellis-64)
+set(BD8_ASM sad-a)
+set(BD10_ASM sad16-a)
 
 set(NASM_INC -I${CMAKE_CURRENT_BINARY_DIR}/ -I${SRC}/ -I${SRC}/common/x86/)
 set(NASM_DEF -DARCH_X86_64=1 -DSTACK_ALIGNMENT=64)
@@ -42,10 +47,12 @@ set(ASM_OBJS)
 foreach(depth 8 10)
     if(depth EQUAL 8)
         set(hd 0)
+        set(_depth_asm ${BD_ASM} ${BD8_ASM})
     else()
         set(hd 1)
+        set(_depth_asm ${BD_ASM} ${BD10_ASM})
     endif()
-    foreach(asm ${BD_ASM})
+    foreach(asm ${_depth_asm})
         set(obj ${CMAKE_CURRENT_BINARY_DIR}/asm/${asm}-${depth}.obj)
         add_custom_command(OUTPUT ${obj}
             COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/asm
@@ -105,6 +112,9 @@ add_library(x264 STATIC
     $<TARGET_OBJECTS:x264_base> $<TARGET_OBJECTS:x264_bd8>
     $<TARGET_OBJECTS:x264_bd10> ${ASM_OBJS})
 target_include_directories(x264 PUBLIC ${SRC} ${CMAKE_CURRENT_BINARY_DIR})
+# ffmpeg's configure maps -lx264 to libx264.lib explicitly (configure's msvc
+# flag table), so the archive must carry the upstream lib prefix.
+set_target_properties(x264 PROPERTIES OUTPUT_NAME libx264)
 
 install(TARGETS x264 ARCHIVE DESTINATION lib)
 install(FILES ${SRC}/x264.h ${CMAKE_CURRENT_BINARY_DIR}/x264_config.h

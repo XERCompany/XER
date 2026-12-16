@@ -1,8 +1,8 @@
-# XER3 — llvm-mingw toolchain + XERSyncDev prefix (xer_sync_dev deps).
+# XER3 — llvm-mingw toolchain + deps prefix (tools/build-deps).
 # The active preset's compile database already carries every -I/-D
-# per file; regenerate it with `cmake --preset windows-xersync`.
+# per file; regenerate it with `cmake --preset windows-deps`.
 CompileFlags:
-  CompilationDatabase: out/build/windows-xersync
+  CompilationDatabase: out/build/windows-deps
   Add:
     - "-std=c++23"
     # Dep headers the compile db references via -isystem — clangd
@@ -13,7 +13,7 @@ CompileFlags:
     - "-isystem"
     - "third_party/llvm-mingw/include"
     - "-isystem"
-    - "third_party/.xersync-build/prefix/include"
+    - "third_party/prefix/include"
     - "-isystem"
     - "third_party/fxdiv/include"
     - "-isystem"

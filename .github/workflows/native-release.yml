@@ -30,11 +30,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Bootstrap xer_sync_dev
-        shell: powershell
-        run: |
-          powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
-
       - name: Build and package Windows SDK
         shell: powershell
         env:
@@ -93,22 +88,13 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Toolchain-only packages: these build xer_sync_dev itself. Project
-      # libraries are fetched and built below exclusively by xer_sync_dev.
-      - name: Install xer_sync_dev bootstrap toolchain
+      - name: Install toolchain packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential ninja-build git curl ca-certificates unzip python3-pip \
-            libjsoncpp-dev libcurl4-openssl-dev libarchive-dev
+            build-essential ninja-build git curl ca-certificates unzip python3-pip
           pip3 install --user cmake
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Build xer_sync_dev
-        run: tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
-
-      - name: Build Android dependencies through xer_sync_dev
-        run: bash tools/native/scripts/build_android_deps.sh /tmp/xer_sync_dev
 
       - name: Install Gradle toolchain
         run: |
@@ -119,7 +105,7 @@ jobs:
       - name: Build ${{ matrix.app }} release APK
         working-directory: tools/native/${{ matrix.app }}
         env:
-          XER_DEPS_PREFIX: ${{ github.workspace }}/third_party/.xersync-android/prefix
+          XER_DEPS_PREFIX: ${{ github.workspace }}/third_party/prefix-android
         run: |
           "$GRADLE_BIN" --no-daemon assembleRelease
           mkdir -p "$GITHUB_WORKSPACE/out/native-release"

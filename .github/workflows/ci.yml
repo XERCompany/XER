@@ -2,23 +2,18 @@ name: CI
 
 # XER Studio (tools/video_editor) build + test + package pipeline.
 #
-# Dependencies come exclusively from xer_sync_dev (manifest
-# third_party/3RD.xersyunc) into the shared prefix
-# third_party/.xersync-build/prefix. No MSYS2, no pacman, no vcpkg/apt for
-# project libraries. The Windows toolchain is llvm-mingw, itself fetched
-# by xer_sync_dev; the only non-manifest packages are bootstrap toolchain
-# pieces for building the xer_sync_dev binary itself (as in
-# BootstrapXERSyncDev.ps1 / bootstrap_linux.sh).
+# Dependencies come exclusively from the tools/build-deps superbuild into
+# the shared prefix third_party/prefix. No MSYS2, no pacman, no vcpkg/apt
+# for project libraries. The Windows toolchain (clang-cl + xwin, ninja,
+# busybox posix) is provisioned by Install.ps1.
 #
 # Steps (windows-x64):
-#   1. BootstrapXERSyncDev.ps1 builds xer_sync_dev.exe (MSVC, bootstrap
-#      toolchain only).
-#   2. xer_sync_dev sync fetches every manifest dependency, including the
-#      llvm-mingw toolchain tarball.
-#   3. xer_sync_dev cmake-gen + --cmake-build-all populate the shared
-#      prefix, cross-driving all dependency builds with the llvm-mingw
-#      toolchain file (XER_SYNC_DEV_CMAKE_ARGS).
-#   4. cmake --preset windows-xersync configures XER against the prefix.
+#   1. Install.ps1 provisions third_party/toolchains/.
+#   2. cmake -S tools/build-deps -B third_party/.build-deps configures the
+#      ExternalProject superbuild.
+#   3. cmake --build third_party/.build-deps builds + installs every dep
+#      into third_party/prefix.
+#   4. cmake --preset windows-deps configures XER against the prefix.
 #   5. Ninja builds video_editor + tests; smoke checks run; dist zip is
 #      packaged.
 
@@ -39,7 +34,7 @@ permissions:
 
 jobs:
   linux-deps:
-    name: linux-x64 (xer_sync_dev deps)
+    name: linux-x64 (deps prefix)
     runs-on: ubuntu-22.04
     continue-on-error: true
 
@@ -47,148 +42,84 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Incremental dependency builds: the shared prefix carries mirror
-      # stamps (.stamps/<dep>.ok), so a restored prefix lets
-      # --cmake-build-all resume where the last run stopped. Every run
-      # saves a fresh key; restore-keys picks the newest previous one
-      # (LRU eviction bounds total size).
-      - name: Cache xersync prefix
+      # Incremental dependency builds: a restored prefix lets the
+      # superbuild resume where the last run stopped. Every run saves a
+      # fresh key; restore-keys picks the newest previous one (LRU
+      # eviction bounds total size).
+      - name: Cache deps prefix
         uses: actions/cache@v4
         with:
-          path: third_party/.xersync-build/prefix
-          key: xersync-prefix-linux-${{ hashFiles('third_party/3RD.xersyunc') }}-${{ github.run_number }}
+          path: third_party/prefix
+          key: deps-prefix-linux-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
           restore-keys: |
-            xersync-prefix-linux-${{ hashFiles('third_party/3RD.xersyunc') }}-
+            deps-prefix-linux-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
 
       - name: Toolchain packages
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential ninja-build git curl ca-certificates nasm yasm m4 help2man gperf \
-            libjsoncpp-dev libcurl4-openssl-dev libarchive-dev \
-            libclang-14-dev llvm-14-dev python3-pip
+            python3-pip
           pip3 install --user cmake
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
-      - name: Build xer_sync_dev
-        run: tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
-
-      - name: Selftest
-        run: /tmp/xer_sync_dev selftest
-
-      - name: Sync third_party manifest
-        run: /tmp/xer_sync_dev sync third_party/3RD.xersyunc
-
-      - name: Generate cmake patches
-        run: /tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc --no-libclang
+      - name: Configure deps superbuild
+        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
 
       - name: Build all deps
-        run: /tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc --verbose
+        run: cmake --build third_party/.build-deps
 
       - name: Upload dep build tree
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xersync-build-linux
-          path: third_party/.xersync-build/prefix
+          name: deps-build-linux
+          path: third_party/prefix
           retention-days: 7
           if-no-files-found: ignore
 
-  windows-xersync:
-    name: windows-x64 (llvm-mingw + xer_sync_dev)
+  windows-deps:
+    name: windows-x64 (clang-cl + deps prefix)
     runs-on: windows-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Cache xersync prefix
+      - name: Cache deps prefix
         uses: actions/cache@v4
         with:
-          path: third_party/.xersync-build/prefix
-          key: xersync-prefix-windows-${{ hashFiles('third_party/3RD.xersyunc') }}-${{ github.run_number }}
+          path: third_party/prefix
+          key: deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
           restore-keys: |
-            xersync-prefix-windows-${{ hashFiles('third_party/3RD.xersyunc') }}-
+            deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
 
-      - name: Cache vcpkg bootstrap libs
-        uses: actions/cache@v4
-        with:
-          path: |
-            C:/vcpkg/installed/x64-windows-static
-            C:/vcpkg/installed/vcpkg
-            C:/vcpkg/archives
-          key: vcpkg-xer-sync-dev-bootstrap-v2
-
-      - name: Bootstrap xer_sync_dev
+      - name: Provision toolchain
         shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
+        run: powershell -ExecutionPolicy Bypass -File Install.ps1
 
-      - name: Upload xer_sync_dev bootstrap binary
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: xer-sync-dev-windows-x64
-          path: xer_sync_dev.exe
-          retention-days: 7
-          if-no-files-found: ignore
-
-      - name: Install ninja
+      - name: Configure deps superbuild
         shell: pwsh
-        run: |
-          # The windows-2025-vs2026 runner image does not ship ninja on
-          # PATH, and every dep mini-project configures with -G Ninja.
-          # Ninja is a host toolchain piece (like cmake/nasm), never a
-          # project library, so a direct download is appropriate.
-          $ninjaDir = "$env:RUNNER_TEMP\ninja-bin"
-          New-Item -ItemType Directory -Force -Path $ninjaDir | Out-Null
-          Invoke-WebRequest -Uri "https://github.com/ninja-build/ninja/releases/download/v1.12.1/ninja-win.zip" -OutFile "$ninjaDir\ninja.zip"
-          Expand-Archive -Path "$ninjaDir\ninja.zip" -DestinationPath $ninjaDir -Force
-          "$ninjaDir" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          & "$ninjaDir\ninja.exe" --version
+        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
 
-      - name: Sync third_party manifest
-        shell: pwsh
-        run: |
-          .\xer_sync_dev.exe sync third_party/3RD.xersyunc
-          if ($LASTEXITCODE -ne 0) {
-              Write-Host "[sync]: re-running to surface failed-dep errors in log tail"
-              .\xer_sync_dev.exe sync third_party/3RD.xersyunc
-              throw "xer_sync_dev sync failed"
-          }
-
-      - name: Generate cmake patches
-        shell: pwsh
-        run: |
-          .\xer_sync_dev.exe cmake-gen third_party/3RD.xersyunc --no-libclang
-          if ($LASTEXITCODE -ne 0) { throw "xer_sync_dev cmake-gen failed" }
-
-      # Dependency builds run through the same llvm-mingw toolchain file
-      # the main project uses, so every archive in the shared prefix is
-      # ABI-compatible (libc++, Itanium ABI, UCRT). Dep failures do not
-      # sink the step: xer_sync_dev builds each dep isolated and resumes,
-      # and the configure step below is the real gate.
       - name: Build all deps into shared prefix
         shell: pwsh
-        continue-on-error: true
-        env:
-          XER_SYNC_DEV_CMAKE_ARGS: "-DCMAKE_TOOLCHAIN_FILE=${{ github.workspace }}/cmake/platforms/mingw-llvm-x64.cmake"
-        run: |
-          .\xer_sync_dev.exe --cmake-build-all third_party/3RD.xersyunc --verbose
+        run: cmake --build third_party/.build-deps
 
       - name: Configure
         shell: pwsh
-        run: cmake --preset windows-xersync
+        run: cmake --preset windows-deps
 
       - name: Build
         shell: pwsh
         run: >
-          cmake --build --preset windows-xersync
+          cmake --build --preset windows-deps
           --target video_editor XER_VideoEditor_Tests video_editor_dist
           ztzmake ztzvertfy
 
       - name: Tests
         shell: pwsh
-        run: ./out/build/windows-xersync/bin/XER_VideoEditor_Tests.exe
+        run: ./out/build/windows-deps/bin/XER_VideoEditor_Tests.exe
 
       # The .xexrj extension pipeline: pack the demo extension source
       # into TZ, then verify crc + OVERFLOW + required members — the
@@ -196,7 +127,7 @@ jobs:
       - name: TZ extension smoke
         shell: pwsh
         run: |
-          $BIN = "out/build/windows-xersync/bin"
+          $BIN = "out/build/windows-deps/bin"
           & "$BIN/ztzmake.exe" tools/video_editor/assets/extensions_src/demo `
             -o "$BIN/demo_smoke.xexrj"
           & "$BIN/ztzvertfy.exe" "$BIN/demo_smoke.xexrj" `
@@ -208,7 +139,7 @@ jobs:
       - name: Smoke — CLI help + smoke suite + DLL check
         shell: pwsh
         run: |
-          $BIN = "out/build/windows-xersync/bin"
+          $BIN = "out/build/windows-deps/bin"
           & "$BIN/video_editor.exe" --help
           & "$BIN/video_editor.exe" --smoke-list
           & "$BIN/video_editor.exe" --smoke
@@ -218,7 +149,7 @@ jobs:
       - name: Package dist zip
         shell: pwsh
         run: |
-          $src = 'out/build/windows-xersync/dist/video_editor'
+          $src = 'out/build/windows-deps/dist/video_editor'
           $zip = 'xer-studio-windows-x64.zip'
           Compress-Archive -Path "$src/*" -DestinationPath $zip -Force
           Get-Item $zip | Format-List Name, Length

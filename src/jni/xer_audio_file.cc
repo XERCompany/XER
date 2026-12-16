@@ -139,7 +139,7 @@ bool LoadAudioFile(const std::string& path, AudioBuffer* output, std::string* er
     }
 #else
     if (extension == ".mp3" || extension == ".ogg") {
-        SetError(error, "compressed XER codecs are not linked; build dependencies with xer_sync_dev first");
+        SetError(error, "compressed XER codecs are not linked; build the third_party prefix first");
         return false;
     }
 #endif
@@ -186,7 +186,7 @@ bool SaveAudioFile(const std::string& path, const AudioBuffer& audio, std::strin
     }
 #else
     if (extension == ".mp3" || extension == ".ogg") {
-        SetError(error, "compressed XER codecs are not linked; build dependencies with xer_sync_dev first");
+        SetError(error, "compressed XER codecs are not linked; build the third_party prefix first");
         return false;
     }
 #endif

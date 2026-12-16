@@ -4,11 +4,10 @@
 #   cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/platforms/mingw-llvm-x64.cmake ...
 #
 # Itanium ABI / libc++ / UCRT / lld toolchain family, so all if(MINGW)
-# machinery in the tree keeps working. The toolchain is fetched by
-# xer_sync_dev into third_party/llvm-mingw (dep "llvm-mingw" in
-# third_party/3RD.xersyunc) and is fully self-contained — it even ships its
-# own busybox (sh/sed/awk/make/...) under busybox/bin and python under
-# python/bin for build-time scripting.
+# machinery in the tree keeps working. The toolchain is fetched by the
+# tools/build-deps bootstrap into third_party/llvm-mingw and is fully
+# self-contained — it even ships its own busybox (sh/sed/awk/make/...)
+# under busybox/bin and python under python/bin for build-time scripting.
 #
 # CMAKE_SYSTEM_NAME stays "Windows" (native build, not a cross-compile), so
 # all if(WIN32) paths in the tree remain active. CMAKE_MSVC_RUNTIME_LIBRARY
@@ -25,7 +24,7 @@ set(XER_LLVM_MINGW_ROOT "${_xer_repo_root}/third_party/llvm-mingw"
 if(NOT EXISTS "${XER_LLVM_MINGW_ROOT}/bin/clang++.exe")
     message(FATAL_ERROR
         "llvm-mingw toolchain not found at ${XER_LLVM_MINGW_ROOT} — "
-        "fetch it with: xer_sync_dev sync third_party/3RD.xersyunc --dep llvm-mingw "
+        "fetch it via Install.ps1 / the tools/build-deps bootstrap "
         "or pass -DXER_LLVM_MINGW_ROOT=<path>")
 endif()
 set(XER_LLVM_MINGW_BIN     "${XER_LLVM_MINGW_ROOT}/bin")
@@ -67,8 +66,7 @@ set(CMAKE_RC_COMPILER "${XER_LLVM_MINGW_BIN}/windres.exe" CACHE FILEPATH "RC com
 # their MSVC-era detection macros fire, and x86-64-v1 (SSE2) cannot
 # assemble them. SSE4.1 is universal on any machine since 2008, so this
 # is a safe floor for everything built through this toolchain — including
-# the deps prefix. XER_SYNC_DEV_CMAKE_ARGS appends after, so per-dep
-# overrides can still raise it.
+# the deps prefix.
 # Target Windows 10 21H2+ APIs: mingw-w64 gates wlan/ntddk enum members
 # (DOT11_AUTH_ALGO_WPA3_ENT, DOT11_AUTH_ALGO_OWE, ...) behind NTDDI_VERSION
 # checks, and the default target windows version predates them.
@@ -82,7 +80,7 @@ set(CMAKE_CXX_FLAGS_INIT "-msse4.1 ${_xer_winver}")
 # CMAKE_FIND_ROOT_PATH re-roots every find_*/find_package lookup so no host
 # prefix can satisfy a search. The repo root is a root too: absolute paths
 # inside a root are searched verbatim (not re-rooted), which keeps in-tree
-# dep locations — third_party/* and third_party/.xersync-build/prefix —
+# dep locations — third_party/* and third_party/prefix —
 # working while everything outside stays invisible.
 list(APPEND CMAKE_FIND_ROOT_PATH
      "${XER_LLVM_MINGW_ROOT}"
@@ -104,8 +102,8 @@ list(APPEND CMAKE_PREFIX_PATH
      "${XER_LLVM_MINGW_ROOT}"
      "${XER_LLVM_MINGW_SYSROOT}"
      "${_xer_repo_root}/third_party"
-     "${_xer_repo_root}/third_party/.xersync-build/prefix")
+     "${_xer_repo_root}/third_party/prefix")
 
-# pkg-config: llvm-mingw ships none (the manifest carries a pkg-config-lite
-# dep for .pc strategy A). cmake/deps/xersync_deps.cmake wires
-# PKG_CONFIG_LIBDIR to the XERSyncDev prefix pkgconfig directory.
+# pkg-config: llvm-mingw ships none (the toolchain carries a pkgconfig
+# dep for .pc strategy A). cmake/deps/deps_prefix.cmake wires
+# PKG_CONFIG_LIBDIR to the deps prefix pkgconfig directory.

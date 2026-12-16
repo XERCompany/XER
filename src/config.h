@@ -105,11 +105,11 @@
 // --- C++ standard library -------------------------------------------------
 #define XER_HAVE_VERSION 1
 #define XER_HAVE_SOURCE_LOCATION 1
-#define XER_HAVE_FORMAT 1
+#define XER_HAVE_FORMAT 0
 #define XER_HAVE_JTHREAD 0
-#define XER_HAVE_EXECUTION 1
-#define XER_HAVE_FILESYSTEM 1
-#define XER_HAVE_SPAN 1
-#define XER_HAVE_EXPECTED 1
+#define XER_HAVE_EXECUTION 0
+#define XER_HAVE_FILESYSTEM 0
+#define XER_HAVE_SPAN 0
+#define XER_HAVE_EXPECTED 0
 
 // <<< END GENERATED BLOCK >>>

@@ -109,10 +109,11 @@ foreach(config IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
     set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY_${config_upper} "${CMAKE_BINARY_DIR}/lib")
 endforeach()
 
-# Dependency provider: XERSyncDev is the only project-library provider.
-# The selected platform toolchain (compiler/linker) is independent; every
-# library consumed below must come from third_party/.xersync-build/prefix.
-include(cmake/deps/xersync_deps.cmake)
+# Dependency provider: the tools/build-deps superbuild is the only
+# project-library provider. The selected platform toolchain
+# (compiler/linker) is independent; every library consumed below must
+# come from third_party/prefix.
+include(cmake/deps/deps_prefix.cmake)
 
 # Feature toggles (previously implicit -D cache vars; declared so they show
 # up in CMake GUIs and presets can override them cleanly).
@@ -189,7 +190,7 @@ find_package(libuv CONFIG REQUIRED)
 find_package(absl CONFIG REQUIRED)
 find_package(fmt CONFIG REQUIRED)
 find_package(jsoncpp CONFIG REQUIRED)
-# Prefer the static jsoncpp archive when the XERSyncDev prefix exports one;
+# Prefer the static jsoncpp archive when the deps prefix exports one;
 # the shared upstream target remains the fallback. The static compile define
 # belongs to this consumer target instead of a global toolchain-wide define.
 if(TARGET jsoncpp_static)
@@ -225,7 +226,7 @@ if(MINGW OR WIN32)
     # of the tree use ANSI sdk types (char buffers into generic APIs).
     # Wide-api call sites fix their macro usage locally instead.
 
-    # xersync prefix libs are static-only archives.
+    # deps prefix libs are static-only archives.
     add_compile_definitions(CURL_STATICLIB LIBARCHIVE_STATIC)
 endif()
 
@@ -262,7 +263,7 @@ set(_xer_rt_static "-Wl,-Bstatic,-lc++,-lc++abi,-lunwind,-lwinpthread,-liconv,-l
     # and frees individual modules from repeating the transitive set.
     # They are dynamic imports, hence after the -Bdynamic switch.
     foreach(_ffav avcodec avformat avutil avfilter swscale swresample avdevice)
-        if(EXISTS "${XER_XERSYNC_PREFIX}/lib/lib${_ffav}.dll.a")
+        if(EXISTS "${XER_DEPS_PREFIX}/lib/lib${_ffav}.dll.a")
             string(APPEND _xer_rt_static " -l${_ffav}")
         endif()
     endforeach()
@@ -280,7 +281,7 @@ endif()
 
 # Kept for call sites that already use it — flags now come from
 # CMAKE_EXE_LINKER_FLAGS, so this is a no-op.
-function(xer_link_xersync_static tgt)
+function(xer_link_deps_static tgt)
 endfunction()
 
 # Several *_cef_deploy custom targets copy the same CEF Release/
@@ -342,7 +343,7 @@ find_package(range-v3 CONFIG REQUIRED)
 find_package(mimalloc CONFIG REQUIRED)
 find_package(ggml CONFIG REQUIRED)
 find_package(folly CONFIG QUIET)
-# Intel MKL is optional and consumed only when XERSyncDev provides it — all
+# Intel MKL is optional and consumed only when the deps prefix provides it — all
 # MKL code paths are gated on ENGINE_HAS_MKL / MKL::MKL.
 find_package(MKL CONFIG QUIET)
 if(TARGET MKL::MKL)
@@ -590,7 +591,9 @@ set_target_properties(ControllAccountsWindows PROPERTIES
 
 # ServerAudio: TCP server that loads audio into cached ids, applies XER
 # effects and saves the processed result (see tools/ServerAudio/main.cc).
-add_executable(ServerAudio tools/ServerAudio/main.cc)
+add_executable(ServerAudio
+    tools/ServerAudio/main.cc
+    tools/ServerAudio/js_effects.cc)
 target_include_directories(ServerAudio PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
 )
@@ -600,9 +603,18 @@ target_link_libraries(ServerAudio PRIVATE
     XER_Network
     XER_Cache
     XER_Helper
+    XER_JsonCpp
 )
 if(WIN32)
-    target_link_libraries(ServerAudio PRIVATE ole32)
+    target_link_libraries(ServerAudio PRIVATE ole32 ws2_32)
+endif()
+# JS effect scripts (REGISTER_EFFECT) run on V8 when the engine is enabled.
+if(ENABLE_V8)
+    find_package(V8 QUIET)
+endif()
+if(ENABLE_V8 AND TARGET V8::V8)
+    target_link_libraries(ServerAudio PRIVATE V8::V8)
+    target_compile_definitions(ServerAudio PRIVATE XER_SERVERAUDIO_V8=1)
 endif()
 set_target_properties(ServerAudio PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -703,8 +715,8 @@ if(MINGW AND COMMAND xer_stage_runtime_dlls)
     endif()
 endif()
 
-# The xersync ffmpeg-builds distribution is shared-only on every
-# Windows toolchain: consumers link the import libs and need
+# The deps ffmpeg distribution may be shared-only on Windows
+# toolchains: consumers link the import libs and need
 # av*.dll/sw*.dll beside the exe at runtime. Nothing else stages them
 # (pe_deps TARGET mode only walks the toolchain bin), so seed the
 # transitive closure from the prefix bin directory — the objdump walk
@@ -713,8 +725,8 @@ endif()
 # shared ffmpeg and silently produced executables that hang in the
 # loader without these beside them.
 if(WIN32 AND COMMAND xer_stage_runtime_dlls)
-    if(XER_XERSYNC_PREFIX AND IS_DIRECTORY "${XER_XERSYNC_PREFIX}/bin")
-        file(GLOB _xer_prefix_rt "${XER_XERSYNC_PREFIX}/bin/*.dll")
+    if(XER_DEPS_PREFIX AND IS_DIRECTORY "${XER_DEPS_PREFIX}/bin")
+        file(GLOB _xer_prefix_rt "${XER_DEPS_PREFIX}/bin/*.dll")
         set(_prefix_seeds)
         foreach(_f IN LISTS _xer_prefix_rt)
             get_filename_component(_n "${_f}" NAME)
@@ -722,7 +734,7 @@ if(WIN32 AND COMMAND xer_stage_runtime_dlls)
         endforeach()
         if(_prefix_seeds)
             xer_stage_runtime_dlls("${CMAKE_BINARY_DIR}/bin"
-                                   "${XER_XERSYNC_PREFIX}/bin"
+                                   "${XER_DEPS_PREFIX}/bin"
                                    ${_prefix_seeds})
         endif()
     endif()
@@ -871,90 +883,6 @@ endif()
 add_subdirectory(tools/pe_deps)
 add_subdirectory(tools/rtmp_streamer)
 
-# xer_sync_dev — .xersync dependency-manifest dev utility
-# (third_party/3RD.xersyunc): status / sync / cmake-gen / verify /
-# auto / selftest. Uses libclang (llvm-mingw LLVM/Clang packages)
-# for the cmake-gen include graph when available, XER_Archive for
-# tarball extraction, CURL::libcurl for streaming downloads and the
-# git CLI for clone/fetch. After tools/pe_deps so
-# xer_stage_runtime_dlls(TARGET ...) has its PE scanner.
-add_executable(xer_sync_dev
-    tools/xer_sync_dev/main.cc
-    tools/xer_sync_dev/commands.cc
-    tools/xer_sync_dev/selftest.cc
-    tools/xer_sync_dev/manifest.cc
-    tools/xer_sync_dev/state.cc
-    tools/xer_sync_dev/process_util.cc
-    tools/xer_sync_dev/git_ops.cc
-    tools/xer_sync_dev/analyzer.cc
-    tools/xer_sync_dev/cmake_gen.cc
-    tools/xer_sync_dev/builder.cc
-    tools/xer_sync_dev/deps_config.cc
-    tools/xer_sync_dev/deps_scan.cc
-    tools/xer_sync_dev/xer_raw_registry.cc
-)
-target_include_directories(xer_sync_dev PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/tools/xer_sync_dev
-    ${CMAKE_CURRENT_SOURCE_DIR}/src
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/content/archive
-)
-target_compile_features(xer_sync_dev PRIVATE cxx_std_23)
-target_link_libraries(xer_sync_dev PRIVATE
-    XER_JsonCpp
-    XER_Archive
-    CURL::libcurl
-)
-if(WIN32)
-    # static libcurl.a references if_nametoindex; its brotli/zstd/zlib
-    # compressors are separate archives in the prefix — static archives
-    # carry no transitive metadata, so list them here.
-    target_link_libraries(xer_sync_dev PRIVATE iphlpapi)
-    foreach(_curl_dep brotlidec brotlienc brotlicommon zstd z)
-        find_library(_XSD_DEP_${_curl_dep} NAMES lib${_curl_dep}.a)
-        if(_XSD_DEP_${_curl_dep})
-            target_link_libraries(xer_sync_dev PRIVATE "${_XSD_DEP_${_curl_dep}}")
-        endif()
-    endforeach()
-endif()
-
-# libclang (C API, clang-c/Index.h) powers the cmake-gen include
-# graph. llvm-mingw ships the llvm+clang dev packages; without
-# them the tool still builds — analysis falls back to the textual
-# #include scan (see tools/xer_sync_dev/analyzer.cc).
-find_package(Clang CONFIG QUIET)
-if(TARGET libclang)
-    # The MINGW static-retarget hook repoints libclang's implib at
-    # libclang.a (which drags in the whole static clang/LLVM stack).
-    # We want the shared C API — restore the .dll.a implib.
-    get_filename_component(_xsd_prefix "${Clang_DIR}/../../.." REALPATH)
-    if(EXISTS "${_xsd_prefix}/lib/libclang.dll.a")
-        set_property(TARGET libclang
-            PROPERTY IMPORTED_IMPLIB_RELEASE
-            "${_xsd_prefix}/lib/libclang.dll.a")
-        set_property(TARGET libclang
-            PROPERTY IMPORTED_IMPLIB
-            "${_xsd_prefix}/lib/libclang.dll.a")
-    endif()
-    target_link_libraries(xer_sync_dev PRIVATE libclang)
-    target_include_directories(xer_sync_dev PRIVATE "${_xsd_prefix}/include")
-    target_compile_definitions(xer_sync_dev PRIVATE
-        XER_SYNC_DEV_HAVE_LIBCLANG=1
-        XER_SYNC_DEV_SYSROOT_INCLUDE="${_xsd_prefix}/include")
-    if(MINGW AND COMMAND xer_stage_runtime_dlls)
-        # Stages libclang.dll + libLLVM-N.dll beside the exe.
-        xer_stage_runtime_dlls(TARGET xer_sync_dev
-                               SEARCH "${_xsd_prefix}/bin")
-    endif()
-else()
-    message(STATUS "xer_sync_dev: libclang not found — cmake-gen"
-            " falls back to the textual include scan")
-    target_compile_definitions(xer_sync_dev PRIVATE
-        XER_SYNC_DEV_HAVE_LIBCLANG=0)
-endif()
-
-set_target_properties(xer_sync_dev PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
-
 # VideoEditor (XER Studio Phase 1) — headless core lib; the exe lands in
 # 1C/1D inside this same directory.
 add_subdirectory(tools/tz)
@@ -1048,14 +976,14 @@ endif()
  
 
 # Static llvm-mingw runtime for all produced executables (libc++/abi/unwind/
-# winpthread + static jsoncpp) — see xer_link_xersync_static above.
+# winpthread + static jsoncpp) — see xer_link_deps_static above.
 foreach(_t EngineScanVST3 XERVac xer_engine_ui_render XERVacUI
         SecurityFlashService ControllAccountsWindows ServerAudio
         ArchiveManager sd HubCivitAIBrowser audioconvert
         audioapplyeffect audioprobe audioplayer preview Editor IDEXEJSO
         xer_packager)
     if(TARGET ${_t})
-        xer_link_xersync_static(${_t})
+        xer_link_deps_static(${_t})
     endif()
 endforeach()
 

@@ -3,8 +3,8 @@
 #   cmake --preset linux-release
 #   # or: cmake -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/platforms/linux-x64.cmake ...
 #
-# Dependencies resolve via cmake/deps/system_deps.cmake (apt packages +
-# optional partial vcpkg for heavy ports). No vcpkg toolchain is used.
+# Dependencies resolve via cmake/deps/deps_prefix.cmake (the tools/build-deps
+# superbuild prefix). No vcpkg toolchain is used.
 
 set(CMAKE_SYSTEM_NAME Linux)
 set(CMAKE_SYSTEM_PROCESSOR x86_64)
@@ -18,14 +18,14 @@ if(XER_PKG_CONFIG_EXECUTABLE)
     set(ENV{PKG_CONFIG_PATH} "/usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig:/usr/local/lib/pkgconfig:$ENV{PKG_CONFIG_PATH}")
 endif()
 
-# xer_sync_dev dependency tree: when third_party/.xersync-build/prefix
-# exists (produced by `xer_sync_dev --cmake-build-all`), prefer those
-# upstream-built libraries over system packages — libraries for the
-# project come exclusively through xer_sync_dev.
+# build-deps dependency tree: when third_party/prefix exists (produced by
+# `cmake --build third_party/.build-deps`), prefer those upstream-built
+# libraries over system packages — libraries for the project come
+# exclusively through the deps prefix.
 get_filename_component(XER_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-set(XER_XERSYNC_PREFIX "${XER_REPO_ROOT}/third_party/.xersync-build/prefix")
-if(EXISTS "${XER_XERSYNC_PREFIX}")
-    list(PREPEND CMAKE_PREFIX_PATH "${XER_XERSYNC_PREFIX}")
-    set(XER_HAVE_XERSYNC_DEPS ON CACHE BOOL "xer_sync_dev dep tree present" FORCE)
-    message(STATUS "xer_sync_dev deps: ${XER_XERSYNC_PREFIX}")
+set(XER_DEPS_PREFIX "${XER_REPO_ROOT}/third_party/prefix")
+if(EXISTS "${XER_DEPS_PREFIX}")
+    list(PREPEND CMAKE_PREFIX_PATH "${XER_DEPS_PREFIX}")
+    set(XER_HAVE_DEPS_PREFIX ON CACHE BOOL "build-deps tree present" FORCE)
+    message(STATUS "build-deps deps: ${XER_DEPS_PREFIX}")
 endif()

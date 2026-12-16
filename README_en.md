@@ -8,9 +8,9 @@ a full media pipeline (`src/media`), a Chromium-browser/VST3 host demo,
 a full network stack, and FFmpeg integration.
 
 - **Language:** C++23, Win32 API, Direct2D/Direct3D12, Skia (Ganesh), Lua 5.x
-- **Build:** CMake 3.21+ + Ninja; Windows preset `windows-xersync`
-  (llvm-mingw toolchain + xer_sync_dev dependencies)
-- **Output binaries:** `out/build/windows-xersync/bin/Editor.exe`,
+- **Build:** CMake 3.21+ + Ninja; Windows preset `windows-deps`
+  (llvm-mingw toolchain + build-deps dependencies)
+- **Output binaries:** `out/build/windows-deps/bin/Editor.exe`,
   `XER_UI_Tests.exe`, `XER_Media_Smoke.exe`, `lsui.exe`,
   `EngineScanVST3.exe`, `XER_VST3_CEF.exe`
 - **Runtime layout:** executables + `YA.*.dll` shared modules; all MSYS2
@@ -41,46 +41,43 @@ a full network stack, and FFmpeg integration.
 
 ## Build and run
 
-### Windows (llvm-mingw + xer_sync_dev — primary preset)
+### Windows (clang-cl / llvm-mingw + deps prefix — primary preset)
 
-All project dependencies are fetched and built by `xer_sync_dev` into the
-shared prefix `third_party/.xersync-build/prefix`; the compiler toolchain
-itself (llvm-mingw) is a manifest dependency too. No MSYS2, no vcpkg,
-no pacman/apt for project libraries.
+All project dependencies are built by the `tools/build-deps` superbuild
+into the shared prefix `third_party/prefix`; the compiler toolchain
+itself (llvm-project clang-cl + xwin sysroot, busybox posix) is
+provisioned by `Install.ps1`. No MSYS2, no vcpkg, no pacman/apt for
+project libraries.
 
 ```bat
-:: 1. Build the dependency manager (MSVC is only a bootstrap toolchain)
-powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
+:: 1. Provision the toolchain into third_party/toolchains/
+powershell -ExecutionPolicy Bypass -File Install.ps1
 
-:: 2. Fetch + build every dependency (includes llvm-mingw itself)
-.\xer_sync_dev.exe sync third_party/3RD.xersyunc
-.\xer_sync_dev.exe cmake-gen third_party/3RD.xersyunc
-set XER_SYNC_DEV_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=%CD%/cmake/platforms/mingw-llvm-x64.cmake
-.\xer_sync_dev.exe --cmake-build-all third_party/3RD.xersyunc
+:: 2. Build every dependency into third_party/prefix
+cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+cmake --build third_party/.build-deps
 
 :: 3. Configure + build XER against the prefix
-cmake --preset windows-xersync
-cmake --build --preset windows-xersync
+cmake --preset windows-deps
+cmake --build --preset windows-deps
 ```
 
-Produces `out/build/windows-xersync/bin/` — executables that import only
+Produces `out/build/windows-deps/bin/` — executables that import only
 `YA.*.dll` (project modules) plus Windows system DLLs. Static dependency
-archives come from the XERSyncDev prefix; the few DLL-only dependencies
+archives come from the deps prefix; the few DLL-only dependencies
 (ggml, whisper, shaderc, vulkan) are delay-loaded by
 `YA.MediaDecoderUniversal.dll`.
 
 ### Linux / macOS
 
-Dependencies are built by `xer_sync_dev` into the shared prefix, same as
-on Windows — only the xer_sync_dev bootstrap tool itself uses distro
-packages (see `tools/xer_sync_dev/bootstrap_linux.sh`).
+Dependencies are built by the `tools/build-deps` superbuild into the
+shared prefix, same as on Windows — only toolchain packages come from
+the distro.
 
 ```bash
-# Linux: bootstrap + build all dependencies, then:
-tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
-/tmp/xer_sync_dev sync third_party/3RD.xersyunc
-/tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc
-/tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc
+# Linux: build all dependencies, then:
+cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+cmake --build third_party/.build-deps
 cmake --preset linux-release
 cmake --build --preset linux-release
 

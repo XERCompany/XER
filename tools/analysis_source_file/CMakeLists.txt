@@ -1,6 +1,6 @@
 # analysis_source_file — clang C++ API (libtooling/AST) source analyzer.
-# Requires clang dev headers/libs (clang-cpp + LLVM). In the xer_sync_dev
-# world these come from the manifest llvm-project build; llvm-mingw
+# Requires clang dev headers/libs (clang-cpp + LLVM). These come from
+# the bundled llvm-project toolchain build; llvm-mingw
 # itself ships no clang dev headers. When the dev package is absent
 # the tool is skipped entirely instead of breaking the build.
 find_package(Clang CONFIG QUIET)

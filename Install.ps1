@@ -33,6 +33,7 @@ $MakeZipUrl   = 'https://sourceforge.net/projects/ezwinports/files/make-4.4.1-wi
 $BusyboxUrl   = 'https://frippery.org/files/busybox/busybox64u.exe'
 $GnUrl        = 'https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/latest'
 $XwinSdk      = '10.0.22621'
+$PwshVersion  = '7.4.22'
 
 $Dl = Join-Path $ToolchainRoot '.downloads'
 New-Item -ItemType Directory -Force $Dl | Out-Null
@@ -194,6 +195,33 @@ if (-not (Test-Path (Join-Path $pkgDir 'pkg-config.exe'))) {
     Remove-Item -Recurse -Force $pstage
 }
 Write-Host "ok        pkg-config    $pkgDir"
+
+# ----------------------------------------------------------- powershell ----
+# pwsh for depot_tools/cipd bootstrap (v8 fetch) — cipd.bat hardcodes the
+# `powershell` binary name, so pwsh.exe is mirrored under powershell.exe.
+$psDir = Join-Path $ToolchainRoot 'powershell'
+if (-not (Test-Path (Join-Path $psDir 'pwsh.exe'))) {
+    Write-Host '=== powershell ==='
+    $zip = Join-Path $Dl "PowerShell-$PwshVersion-win-x64.zip"
+    Get-File "https://github.com/PowerShell/PowerShell/releases/download/v$PwshVersion/PowerShell-$PwshVersion-win-x64.zip" $zip
+    Expand-ZipFile $zip $psDir
+}
+$psAlias = Join-Path $psDir 'powershell.exe'
+if (-not (Test-Path $psAlias)) {
+    Copy-Item (Join-Path $psDir 'pwsh.exe') $psAlias
+}
+Write-Host "ok        powershell    $psDir"
+
+# -------------------------------------------------------- winappsdk ---------
+# Windows App SDK redistributable (runtime + tools).
+$winappDir = Join-Path $ToolchainRoot 'winappsdk'
+if (-not (Test-Path "$winappDir\Tools")) {
+    Write-Host '=== Windows App SDK ==='
+    $zip = Join-Path $Dl 'Microsoft.WindowsAppRuntime.Redist.2.7.zip'
+    Get-File 'https://aka.ms/windowsappsdk/2.7/2.7.2/Microsoft.WindowsAppRuntime.Redist.2.7.zip' $zip
+    Expand-ZipFile $zip $winappDir
+}
+Write-Host "ok        winappsdk     $winappDir"
 
 Write-Host ''
 Write-Host 'Toolchain ready. Configure deps superbuild with:'

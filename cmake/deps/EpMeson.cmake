@@ -1,11 +1,36 @@
 # ep_meson configure+build wrapper: meson build with the clang-cl toolchain
 # through a generated native file. Toolchain bin dirs go into PATH so meson
 # finds clang-cl/ninja/nasm and python.
-set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PKGCONFIG_DIR};$ENV{PATH}")
+# cmake must be reachable too — meson falls back to the cmake dependency
+# method for libs that ship a config package but no .pc file (expat).
+get_filename_component(_cmake_dir "${CMAKE_COMMAND}" DIRECTORY)
+set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PKGCONFIG_DIR};${_cmake_dir};$ENV{PATH}")
 # system dependencies come from the shared prefix only — never let meson
 # fetch wrap subprojects
 set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig")
 set(ENV{CMAKE_PREFIX_PATH} "${INSTALL_PREFIX}")
+# meson's cmake-dependency probe would otherwise default to "Unix Makefiles"
+# / ancient VS generators — pin the same generator the whole superbuild uses.
+set(ENV{CMAKE_GENERATOR} "Ninja")
+# INCLUDE/LIB mirror the xwin splat roots for meson's own compile/link probes
+# (raw lld-link sees no -libpath from the native file).
+file(GLOB _xwin_incs
+    "${XWIN_ROOT}/VC/Tools/MSVC/*/include"
+    "${XWIN_ROOT}/Windows Kits/10/Include/*/ucrt"
+    "${XWIN_ROOT}/Windows Kits/10/Include/*/um"
+    "${XWIN_ROOT}/Windows Kits/10/Include/*/shared"
+    "${XWIN_ROOT}/Windows Kits/10/Include/*/winrt")
+file(GLOB _xwin_libs
+    "${XWIN_ROOT}/VC/Tools/MSVC/*/lib/x64"
+    "${XWIN_ROOT}/Windows Kits/10/Lib/*/ucrt/x64"
+    "${XWIN_ROOT}/Windows Kits/10/Lib/*/um/x64")
+list(JOIN _xwin_incs ";" _xwin_incenv)
+list(JOIN _xwin_libs ";" _xwin_libenv)
+set(ENV{INCLUDE} "${_xwin_incenv}")
+set(ENV{LIB} "${_xwin_libenv}")
+file(MAKE_DIRECTORY "C:/tmp")
+set(ENV{TMP} "C:\\tmp")
+set(ENV{TEMP} "C:\\tmp")
 
 # meson native file for the clang-cl + xwin cross-none toolchain
 file(WRITE "${BINARY_DIR}/xer-native.ini"

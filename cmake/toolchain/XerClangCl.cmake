@@ -50,12 +50,47 @@ set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT Embedded)
 # /MT eliminates dllimport CRT references entirely and matches the fully
 # static dependency philosophy.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded")
+# CMAKE_MSVC_RUNTIME_LIBRARY only takes effect under CMP0091 NEW; dependency
+# configures force it via -DCMAKE_POLICY_DEFAULT_CMP0091=NEW so the /MD(d)
+# defaults are never injected into per-config flags (they would otherwise
+# silently override /MT — last flag wins). Projects that still slip an OLD
+# policy into enable_language are covered by the rules-override below.
+set(CMAKE_USER_MAKE_RULES_OVERRIDE "${CMAKE_CURRENT_LIST_DIR}/XerClangCl-rules.cmake")
 
 # /winsysroot is the single switch wiring BOTH the MSVC CRT and the Windows
 # SDK include+lib trees (xwin splat --use-winsysroot-style). Splat paths
 # carry no spaces, so plain concatenation is safe.
 set(CMAKE_C_FLAGS_INIT "/winsysroot ${XER_XWIN_ROOT} /MT")
 set(CMAKE_CXX_FLAGS_INIT "/winsysroot ${XER_XWIN_ROOT} /MT")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld")
-set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld")
-set(CMAKE_MODULE_LINKER_FLAGS_INIT "-fuse-ld=lld")
+
+# llvm-rc knows no winsysroot — feed it the same splat include roots
+# explicitly or .rc files pulling <winver.h> et al fail to preprocess.
+file(GLOB _xer_rc_incs
+    "${XER_XWIN_ROOT}/VC/Tools/MSVC/*/include"
+    "${XER_XWIN_ROOT}/Windows Kits/10/Include/*/ucrt"
+    "${XER_XWIN_ROOT}/Windows Kits/10/Include/*/um"
+    "${XER_XWIN_ROOT}/Windows Kits/10/Include/*/shared"
+    "${XER_XWIN_ROOT}/Windows Kits/10/Include/*/winrt")
+set(_xer_rc_flags "")
+foreach(_p IN LISTS _xer_rc_incs)
+    string(APPEND _xer_rc_flags " -I\"${_p}\"")
+endforeach()
+string(STRIP "${_xer_rc_flags}" _xer_rc_flags)
+set(CMAKE_RC_FLAGS_INIT "${_xer_rc_flags}")
+
+# DLL/exe links go through raw lld-link (cmake -E vs_link_*), bypassing the
+# clang-cl driver — /winsysroot-derived libpaths never reach them. Pass the
+# same splat roots via -libpath so linking never depends on a LIB env var.
+file(GLOB _xer_crt_libs
+    "${XER_XWIN_ROOT}/VC/Tools/MSVC/*/lib/x64"
+    "${XER_XWIN_ROOT}/Windows Kits/10/lib/*/ucrt/x64"
+    "${XER_XWIN_ROOT}/Windows Kits/10/lib/*/um/x64")
+set(_xer_libpaths "")
+foreach(_p IN LISTS _xer_crt_libs)
+    string(APPEND _xer_libpaths " -libpath:\"${_p}\"")
+endforeach()
+string(STRIP "${_xer_libpaths}" _xer_libpaths)
+
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-fuse-ld=lld ${_xer_libpaths}")
+set(CMAKE_SHARED_LINKER_FLAGS_INIT "-fuse-ld=lld ${_xer_libpaths}")
+set(CMAKE_MODULE_LINKER_FLAGS_INIT "-fuse-ld=lld ${_xer_libpaths}")

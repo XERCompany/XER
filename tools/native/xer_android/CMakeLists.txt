@@ -8,9 +8,9 @@ project(xer_native_audio LANGUAGES CXX)
 # include roots, but only the codec/DSP/FX subset needed on Android.
 
 get_filename_component(XER_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
-set(XER_DEPS_PREFIX "" CACHE PATH "xer_sync_dev install prefix (third_party/.xersync-build/prefix)")
+set(XER_DEPS_PREFIX "" CACHE PATH "deps prefix (third_party/prefix)")
 if(ANDROID AND XER_DEPS_PREFIX AND EXISTS "${XER_DEPS_PREFIX}/${ANDROID_ABI}/include")
-    # CI installs xer_sync_dev dependencies once per Android ABI below this
+    # CI installs deps once per Android ABI below this
     # directory; local single-ABI builds may still use the prefix directly.
     set(XER_DEPS_PREFIX "${XER_DEPS_PREFIX}/${ANDROID_ABI}")
 endif()
@@ -82,7 +82,7 @@ target_compile_definitions(xer_native_audio PUBLIC
     ENGINE_HAS_ICU=0
 )
 
-# If an Android ABI FFmpeg build is present in the xer_sync_dev prefix, enable
+# If an Android ABI FFmpeg build is present in the deps prefix, enable
 # the real XER FFmpeg bridge. Without it the same XER codec facade remains
 # linked and reports a clean backend-unavailable error for compressed formats.
 if(XER_ANDROID_HAVE_ABSL AND XER_DEPS_PREFIX)

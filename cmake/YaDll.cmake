@@ -283,7 +283,7 @@ function(xer_collect_delayload_dlls out_var)
             set(_found FALSE)
             foreach(_libdir ${CMAKE_PREFIX_PATH}
                             ${CMAKE_LIBRARY_PATH}
-                            "${XER_XERSYNC_PREFIX}/lib")
+                            "${XER_DEPS_PREFIX}/lib")
                 if(EXISTS "${_libdir}/lib${_n}.dll.a")
                     list(APPEND _dlls "lib${_n}.dll")
                     set(_found TRUE)
@@ -299,7 +299,7 @@ function(xer_collect_delayload_dlls out_var)
             if(NOT _found)
                 foreach(_libdir ${CMAKE_PREFIX_PATH}
                                 ${CMAKE_LIBRARY_PATH}
-                                "${XER_XERSYNC_PREFIX}/lib")
+                                "${XER_DEPS_PREFIX}/lib")
                     get_filename_component(_bindir
                         "${_libdir}/../bin" ABSOLUTE)
                     file(GLOB _vg "${_bindir}/lib${_n}-*.dll"

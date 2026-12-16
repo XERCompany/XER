@@ -138,15 +138,6 @@ yarn-error.log*
 !/third_party/onnxruntime/win-x64/*.dll
 nul
 
-# xer_sync_dev runtime state + fetch staging/artifacts
-# (third_party/3RD.xersyunc manifest itself IS tracked).
-third_party/.xersync-state.json
-third_party/.xersync-downloads/
-third_party/.xersync-build/
-# Generated per-dep cmake patches live next to upstream source;
-# regenerate via `xer_sync_dev cmake-gen` / `auto`.
-third_party/*/xer-*.cmake
-
 # clang-cl toolchain payloads (downloaded by the toolchain bootstrap:
 # official llvm-project release binary + xwin MSVC CRT/SDK sysroot)
 /third_party/llvm-project/

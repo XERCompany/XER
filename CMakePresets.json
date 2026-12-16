@@ -7,14 +7,14 @@
   },
   "configurePresets": [
     {
-      "name": "xersync-windows",
+      "name": "deps-windows",
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/mingw-llvm-x64.cmake",
-        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
+        "XER_DEPS_PREFIX": "${sourceDir}/third_party/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "XER_FETCH_V8": "OFF",
         "ENABLE_V8": "OFF",
@@ -27,7 +27,7 @@
     },
     {
       "name": "xbuild",
-      "inherits": "xersync-windows",
+      "inherits": "deps-windows",
       "displayName": "xbuild configuration utility",
       "cacheVariables": {
         "XER_BUILD_APP": "OFF",
@@ -37,8 +37,8 @@
     },
     {
       "name": "default",
-      "inherits": "xersync-windows",
-      "displayName": "Windows x64 (llvm-mingw + xer_sync_dev)",
+      "inherits": "deps-windows",
+      "displayName": "Windows x64 (llvm-mingw + deps prefix)",
       "binaryDir": "${sourceDir}/out/build/default",
       "cacheVariables": {
         "ENABLE_MEDIA": "ON",
@@ -47,7 +47,7 @@
     },
     {
       "name": "v8",
-      "inherits": "xersync-windows",
+      "inherits": "deps-windows",
       "displayName": "V8 and JavaScript runtime",
       "binaryDir": "${sourceDir}/out/build/v8",
       "cacheVariables": {
@@ -59,7 +59,7 @@
     },
     {
       "name": "v8-xer",
-      "inherits": "xersync-windows",
+      "inherits": "deps-windows",
       "displayName": "Full XER with V8",
       "binaryDir": "${sourceDir}/out/build/v8-xer",
       "cacheVariables": {
@@ -70,7 +70,7 @@
     },
     {
       "name": "opencv",
-      "inherits": "xersync-windows",
+      "inherits": "deps-windows",
       "displayName": "OpenCV bridge",
       "binaryDir": "${sourceDir}/out/build/opencv",
       "cacheVariables": {
@@ -79,7 +79,7 @@
     },
     {
       "name": "debug",
-      "inherits": "xersync-windows",
+      "inherits": "deps-windows",
       "displayName": "Release CRT with debug symbols",
       "binaryDir": "${sourceDir}/out/build/debug",
       "cacheVariables": {
@@ -89,13 +89,13 @@
     },
     {
       "name": "linux-release",
-      "displayName": "Linux x64 (xer_sync_dev deps)",
+      "displayName": "Linux x64 (deps prefix)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/linux-release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/linux-x64.cmake",
-        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
+        "XER_DEPS_PREFIX": "${sourceDir}/third_party/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
@@ -103,13 +103,13 @@
     },
     {
       "name": "macos-arm64",
-      "displayName": "macOS arm64 (xer_sync_dev deps)",
+      "displayName": "macOS arm64 (deps prefix)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/macos-arm64",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/macos-arm64.cmake",
-        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
+        "XER_DEPS_PREFIX": "${sourceDir}/third_party/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
@@ -117,23 +117,23 @@
     },
     {
       "name": "macos-x64",
-      "displayName": "macOS x64 (xer_sync_dev deps)",
+      "displayName": "macOS x64 (deps prefix)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/macos-x64",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/macos-x64.cmake",
-        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix",
+        "XER_DEPS_PREFIX": "${sourceDir}/third_party/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "ENABLE_MEDIA": "ON",
         "ENABLE_V8": "OFF"
       }
     },
     {
-      "name": "windows-xersync",
-      "inherits": "xersync-windows",
-      "displayName": "Windows x64 (llvm-mingw + xer_sync_dev deps)",
-      "binaryDir": "${sourceDir}/out/build/windows-xersync",
+      "name": "windows-deps",
+      "inherits": "deps-windows",
+      "displayName": "Windows x64 (llvm-mingw + deps prefix)",
+      "binaryDir": "${sourceDir}/out/build/windows-deps",
       "cacheVariables": {
         "BUILD_TESTING": "OFF"
       }
@@ -145,7 +145,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/windows-clangcl-x64.cmake",
-        "XER_XERSYNC_PREFIX": "${sourceDir}/third_party/.xersync-build/prefix-msvc",
+        "XER_DEPS_PREFIX": "${sourceDir}/third_party/prefix",
         "XER_FETCH_DEPENDENCIES": "OFF",
         "XER_FETCH_V8": "OFF",
         "ENABLE_V8": "OFF",
@@ -220,8 +220,8 @@
       "configurePreset": "macos-x64"
     },
     {
-      "name": "windows-xersync",
-      "configurePreset": "windows-xersync"
+      "name": "windows-deps",
+      "configurePreset": "windows-deps"
     }
   ],
   "testPresets": [

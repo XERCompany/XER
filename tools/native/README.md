@@ -54,7 +54,7 @@
 
 `tools/native/xer_android/CMakeLists.txt` сознательно не собирает полный desktop-oriented `XER_AudioCore`: он компилирует только нужные `src/audio/effects_rack/*.cc`, codec/DSP файлы и минимальные `async_io` support-файлы в статическую `libxer_native_audio.a` с теми же include-root'ами (`src/`, `src/audio`), что использует основной XER.
 
-WAV работает полностью внутри XER codec implementation. MP3/OGG идут через существующие XER codec wrappers; если FFmpeg/lame backend не был собран `xer_sync_dev` для выбранного Android ABI, приложение показывает явную ошибку backend unavailable вместо скрытого fallback на стороннюю системную библиотеку.
+WAV работает полностью внутри XER codec implementation. MP3/OGG идут через существующие XER codec wrappers; если FFmpeg/lame backend не был собран для выбранного Android ABI, приложение показывает явную ошибку backend unavailable вместо скрытого fallback на стороннюю системную библиотеку.
 
 ## 3D Panorama Audio
 
@@ -76,34 +76,17 @@ WAV работает полностью внутри XER codec implementation. M
 
 ## Правило зависимостей
 
-**Библиотеки проекта — только через `xer_sync_dev`.** Для `tools/native` запрещено добавлять `apt`, `vcpkg`, `pacman`, CocoaPods, Maven artifact или скачанный вручную binary dependency как способ получить проектные native libraries. Допустимы только toolchain-пакеты, необходимые чтобы собрать сам `xer_sync_dev` (так же, как в `tools/xer_sync_dev/bootstrap_linux.sh` и `BootstrapXERSyncDev.ps1`).
+**Библиотеки проекта — только через tools/build-deps.** Для `tools/native` запрещено добавлять `apt`, `vcpkg`, `pacman`, CocoaPods, Maven artifact или скачанный вручную binary dependency как способ получить проектные native libraries. Допустимы только toolchain-пакеты, необходимые чтобы собрать сам тулчейн (`Install.ps1`).
 
-Весь проект переведён на ту же модель: Windows-тулчейн — llvm-mingw (тоже зависимость манифеста), зависимости собираются в общий prefix `third_party/.xersync-build/prefix`, MSYS2/vcpkg/pacman не используются нигде.
+Весь проект переведён на ту же модель: зависимости собираются суперсборкой в общий prefix `third_party/prefix`, MSYS2/vcpkg/pacman не используются нигде.
 
-Основная последовательность:
+Основная последовательность (Windows):
 
-```bash
-# Linux runner / local Linux
-tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
-/tmp/xer_sync_dev sync third_party/3RD.xersyunc --dep abseil-cpp
-/tmp/xer_sync_dev --install "abseil-cpp" --manifest third_party/3RD.xersyunc
-/tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc --dep abseil-cpp --platform linux --force
-/tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc --dep abseil-cpp
+```powershell
+powershell -ExecutionPolicy Bypass -File Install.ps1
+cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+cmake --build third_party/.build-deps
 ```
-
-Для Android ABI matrix используется готовый скрипт:
-
-```bash
-bash tools/native/scripts/build_android_deps.sh /tmp/xer_sync_dev
-```
-
-Он повторяет `xer_sync_dev --cmake-build-all` для `arm64-v8a`, `armeabi-v7a` и `x86_64` через `android.toolchain.cmake` и кладет prefix в:
-
-```text
-third_party/.xersync-android/prefix/<abi>/
-```
-
-`xer_sync_dev` поддерживает дополнительные CMake configure arguments через `XER_SYNC_DEV_CMAKE_ARGS`; это используется только для передачи NDK toolchain/ABI, а не для обхода xer_sync_dev.
 
 ## Локальная сборка Android
 
@@ -118,12 +101,8 @@ third_party/.xersync-android/prefix/<abi>/
 Пример без Android Studio:
 
 ```bash
-# из корня репозитория
-tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
-bash tools/native/scripts/build_android_deps.sh /tmp/xer_sync_dev
-
 cd tools/native/AudioFXPlayer
-export XER_DEPS_PREFIX="$PWD/../../../third_party/.xersync-android/prefix"
+export XER_DEPS_PREFIX="$PWD/../../../third_party/prefix-android"
 gradle --no-daemon assembleRelease
 ```
 
@@ -133,19 +112,18 @@ gradle --no-daemon assembleRelease
 app/build/outputs/apk/release/app-release.apk
 ```
 
-На Windows локальную Android-сборку удобнее делать через Android Studio: открыть конкретную директорию `tools/native/<App>/`, дождаться Gradle sync и запустить `assembleRelease`. Перед этим нужно одинаково подготовить `third_party/.xersync-android/prefix` через `xer_sync_dev` в поддерживаемой Linux-среде или позволить CMake собрать только self-contained WAV/FX subset без compressed backend.
+На Windows локальную Android-сборку удобнее делать через Android Studio: открыть конкретную директорию `tools/native/<App>/`, дождаться Gradle sync и запустить `assembleRelease`. Если ABI-префикс с compressed codecs не подготовлен, CMake соберёт self-contained WAV/FX subset и compressed backend будет сообщать явную ошибку.
 
 ## Windows SDK package
 
 `tools/native/scripts/Build-WindowsSdk.ps1` выполняет:
 
-1. `BootstrapXERSyncDev.ps1` → `xer_sync_dev.exe`;
-2. `xer_sync_dev sync third_party/3RD.xersyunc`;
-3. `xer_sync_dev --install ... --manifest third_party/3RD.xersyunc`;
-4. `xer_sync_dev cmake-gen third_party/3RD.xersyunc --platform windows`;
-5. `xer_sync_dev --cmake-build-all third_party/3RD.xersyunc`;
-6. CMake preset `windows-xersync`;
-7. упаковку `bin/`, `include/`, `lib/` в `xer-windows-sdk-<tag>.zip`.
+1. `Install.ps1` — провижининг тулчейна в `third_party/toolchains/`;
+2. `cmake -S tools/build-deps -B third_party/.build-deps` — конфигурация суперсборки;
+3. `cmake --build third_party/.build-deps` — сборка всех зависимостей в `third_party/prefix`;
+4. CMake preset `windows-deps`;
+5. сборку `XER_AudioCore audioconvert audioapplyeffect audioprobe`;
+6. упаковку `bin/`, `include/`, `lib/` в `xer-windows-sdk-<tag>.zip`.
 
 Layout пакета:
 

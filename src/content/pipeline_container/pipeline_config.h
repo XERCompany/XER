@@ -3,7 +3,7 @@
  * Copyright (C) 2026 XER Runtime Team
  *
  * Loads pipeline.xerpipe.yaml with the real yaml-cpp library
- * (xer_sync_dev manifest dependency): full YAML 1.2 — anchors,
+ * (deps prefix library): full YAML 1.2 — anchors,
  * flow style, multi-line scalars, merges.
  */
 #pragma once

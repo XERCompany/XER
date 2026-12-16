@@ -3,7 +3,7 @@
  * Copyright (C) 2026 XER Runtime Team
  *
  * Loads pipeline.xerpipe.yaml with the real yaml-cpp library
- * (xer_sync_dev manifest dependency - full YAML 1.2: anchors,
+ * (deps prefix library - full YAML 1.2: anchors,
  * flow style, multi-line scalars). CMake excludes the subsystem
  * when yaml-cpp is unavailable - see src/content/CMakeLists.txt.
  */
@@ -17,7 +17,7 @@
 #if __has_include(<yaml-cpp/yaml.h>)
 #  include <yaml-cpp/yaml.h>
 #else
-#  error "pipeline_container requires yaml-cpp (xer_sync_dev manifest)"
+#  error "pipeline_container requires yaml-cpp (deps prefix)"
 #endif
 
 namespace XER::Content::PipelineContainer {

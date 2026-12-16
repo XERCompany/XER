@@ -1263,7 +1263,7 @@ int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
     return app.Run();
 }
 
-// The xersync prefix libraries (libXER-icu, libsqlite3) ship objects that
+// The deps prefix libraries (libXER-icu, libsqlite3) ship objects that
 // carry their own main(); the MinGW CRT prefers main over WinMain when
 // both link, and --allow-multiple-definition then silently hands the
 // process entry to a library's CLI. This object is first on the link

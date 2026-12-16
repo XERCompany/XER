@@ -9,12 +9,12 @@
 
 - **Язык:** C++23, Win32 API, Direct2D/Direct3D12, Skia (Ganesh), Lua 5.x
 - **Сборка:** CMake 3.21+ + Ninja; основной Windows-пресет
-  `windows-xersync` (тулчейн llvm-mingw + зависимости xer_sync_dev)
-- **Выходные бинарники:** `out/build/windows-xersync/bin/Editor.exe`,
+  `windows-deps` (тулчейн clang-cl + зависимости build-deps)
+- **Выходные бинарники:** `out/build/windows-deps/bin/Editor.exe`,
   `XER_UI_Tests.exe`, `XER_Media_Smoke.exe`, `lsui.exe`,
   `EngineScanVST3.exe`, `XER_VST3_CEF.exe`
 - **Структура рантайма:** исполняемые файлы + `YA.*.dll` — все зависимости
-  XERSyncDev линкуются статически, MinGW-DLL поставлять не нужно
+  линкуются статически, MinGW-DLL поставлять не нужно
   (ggml/whisper/shaderc/vulkan грузятся через delay-load)
 
 ---
@@ -41,46 +41,41 @@
 
 ## <a id="build-and-run"></a>Сборка и запуск
 
-### Windows (llvm-mingw + xer_sync_dev — основной пресет)
+### Windows (clang-cl + deps prefix — основной пресет)
 
-Все зависимости проекта скачиваются и собираются `xer_sync_dev` в общий
-prefix `third_party/.xersync-build/prefix`; сам тулчейн (llvm-mingw) —
-тоже зависимость манифеста. Никаких MSYS2, vcpkg, pacman/apt для
-библиотек проекта.
+Все зависимости проекта собираются суперсборкой `tools/build-deps` в общий
+prefix `third_party/prefix`; сам тулчейн (clang-cl + xwin sysroot, busybox
+posix) провижинится через `Install.ps1`. Никаких MSYS2, vcpkg, pacman/apt
+для библиотек проекта.
 
 ```bat
-:: 1. Собрать менеджер зависимостей (MSVC — только bootstrap-тулчейн)
-powershell -ExecutionPolicy Bypass -File BootstrapXERSyncDev.ps1
+:: 1. Установить тулчейн в third_party/toolchains/
+powershell -ExecutionPolicy Bypass -File Install.ps1
 
-:: 2. Скачать + собрать все зависимости (включая сам llvm-mingw)
-.\xer_sync_dev.exe sync third_party/3RD.xersyunc
-.\xer_sync_dev.exe cmake-gen third_party/3RD.xersyunc
-set XER_SYNC_DEV_CMAKE_ARGS=-DCMAKE_TOOLCHAIN_FILE=%CD%/cmake/platforms/mingw-llvm-x64.cmake
-.\xer_sync_dev.exe --cmake-build-all third_party/3RD.xersyunc
+:: 2. Собрать все зависимости в third_party/prefix
+cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+cmake --build third_party/.build-deps
 
 :: 3. Сконфигурировать + собрать XER против prefix
-cmake --preset windows-xersync
-cmake --build --preset windows-xersync
+cmake --preset windows-deps
+cmake --build --preset windows-deps
 ```
 
-Результат в `out/build/windows-xersync/bin/` — исполняемые файлы
+Результат в `out/build/windows-deps/bin/` — исполняемые файлы
 импортируют только `YA.*.dll` (модули проекта) и системные DLL Windows.
-Статические архивы зависимостей приходят из XERSyncDev prefix; несколько
+Статические архивы зависимостей приходят из deps prefix; несколько
 зависимостей, существующих только как DLL (ggml, whisper, shaderc,
 vulkan), delay-load'ятся из `YA.MediaDecoderUniversal.dll`.
 
 ### Linux / macOS
 
-Зависимости собираются `xer_sync_dev` в общий prefix, как и на Windows —
-только сам bootstrap-инструмент xer_sync_dev использует пакеты дистрибутива
-(см. `tools/xer_sync_dev/bootstrap_linux.sh`).
+Зависимости собираются суперсборкой `tools/build-deps` в общий prefix,
+как и на Windows — только пакеты тулчейна берутся из дистрибутива.
 
 ```bash
-# Linux: bootstrap + сборка всех зависимостей, затем:
-tools/xer_sync_dev/bootstrap_linux.sh /tmp/xer_sync_dev
-/tmp/xer_sync_dev sync third_party/3RD.xersyunc
-/tmp/xer_sync_dev cmake-gen third_party/3RD.xersyunc
-/tmp/xer_sync_dev --cmake-build-all third_party/3RD.xersyunc
+# Linux: сборка всех зависимостей, затем:
+cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+cmake --build third_party/.build-deps
 cmake --preset linux-release
 cmake --build --preset linux-release
 
