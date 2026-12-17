@@ -10,7 +10,6 @@ set(TPD ${MP}/thirdparty)
 # (freetype/harfbuzz/jbig2dec/openjp2/jpeg/zlib); only lcms2/gumbo/mujs
 # are compiled bundled — the prefix doesn't ship them.
 find_library(FREETYPE_LIB NAMES freetype REQUIRED)
-find_library(HARFBUZZ_LIB NAMES harfbuzz REQUIRED)
 find_library(JBIG2_LIB NAMES jbig2dec REQUIRED)
 find_library(OPENJP2_LIB NAMES openjp2 REQUIRED)
 find_library(JPEG_LIB NAMES jpeg-static libjpeg REQUIRED)
@@ -27,7 +26,9 @@ set(INCS
 add_compile_definitions(
     WIN32 _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS
     HAVE_STDINT_H OPJ_STATIC FZ_ENABLE_JS=0
-    HAVE_LCMS2MT TOFU TOFU_CJK MEMENTO_MUPDF_HACKS FZ_ENABLE_DOCX_OUTPUT=0)
+    HAVE_LCMS2MT TOFU TOFU_CJK MEMENTO_MUPDF_HACKS FZ_ENABLE_DOCX_OUTPUT=0
+    FZ_ENABLE_HTML_ENGINE=0 FZ_ENABLE_HTML=0 FZ_ENABLE_EPUB=0
+    FZ_ENABLE_MOBI=0 FZ_ENABLE_FB2=0 FZ_ENABLE_TXT=0 FZ_ENABLE_OFFICE=0)
 
 # deskew_sse.h uses SSE4.1 intrinsics (_mm_cvtepu8_epi32/_mm_mullo_epi32);
 # x64 baseline is SSE2 so the target feature must be enabled explicitly.
@@ -81,10 +82,10 @@ target_include_directories(lcms2 PUBLIC ${TPD}/lcms2/include)
 target_include_directories(lcms2 PRIVATE ${TPD}/lcms2/src)
 
 add_library(mupdf STATIC
-    ${FITZ_SRC} ${PDF_SRC} ${XPS_SRC} ${SVG_SRC} ${CBZ_SRC} ${HTML_SRC}
+    ${FITZ_SRC} ${PDF_SRC} ${XPS_SRC} ${SVG_SRC} ${CBZ_SRC}
     ${GUMBO_SRC} ${CMARK_SRC} ${FONT_SRC})
 target_link_libraries(mupdf PUBLIC
-    lcms2 ${FREETYPE_LIB} ${HARFBUZZ_LIB} ${JBIG2_LIB}
+    lcms2 ${FREETYPE_LIB} ${JBIG2_LIB}
     ${OPENJP2_LIB} ${JPEG_LIB} ${ZLIB_LIB})
 target_include_directories(mupdf PRIVATE ${INCS})
 target_include_directories(mupdf SYSTEM PUBLIC

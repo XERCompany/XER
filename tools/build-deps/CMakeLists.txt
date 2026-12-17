@@ -1287,7 +1287,7 @@ ep_cmake(mupdf
 # prefix libraries, so a cold superbuild must install them before mupdf
 # configures; otherwise ninja scheduling can configure mupdf first.
 ExternalProject_Add_StepDependencies(mupdf configure
-    zlib libjpeg-turbo openjpeg jbig2dec freetype harfbuzz)
+    zlib libjpeg-turbo openjpeg jbig2dec freetype)
 
 # skia — 2D graphics for src/ui (ganesh D3D + skottie/svg/pdf modules).
 # gn gen pins the project clang-cl toolchain through skia's own args;
