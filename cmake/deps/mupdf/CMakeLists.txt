@@ -27,7 +27,7 @@ set(INCS
 add_compile_definitions(
     WIN32 _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS
     HAVE_STDINT_H OPJ_STATIC FZ_ENABLE_JS=0
-    HAVE_LCMS2MT)
+    HAVE_LCMS2MT TOFU TOFU_CJK)
 
 # deskew_sse.h uses SSE4.1 intrinsics (_mm_cvtepu8_epi32/_mm_mullo_epi32);
 # x64 baseline is SSE2 so the target feature must be enabled explicitly.
@@ -65,8 +65,8 @@ mp_set(HTML_SRC ${MP}/source/html/*.c)
 
 mp_set(LCMS_SRC ${TPD}/lcms2/src/*.c)
 mp_set(GUMBO_SRC ${TPD}/gumbo-parser/src/*.c)
-mp_set(MUJS_SRC ${TPD}/mujs/*.c)
 mp_set(CMARK_SRC ${TPD}/cmark-gfm/src/*.c ${TPD}/cmark-gfm/extensions/*.c)
+mp_set(FONT_SRC ${MP}/generated/resources/fonts/urw/*.cff.c)
 
 # lcms2 ships as its own archive so the rest of XER can link it directly
 # (unofficial::lcms2::lcms2 in deps_compat); mupdf pulls it transitively.
@@ -76,7 +76,7 @@ target_include_directories(lcms2 PRIVATE ${TPD}/lcms2/src)
 
 add_library(mupdf STATIC
     ${FITZ_SRC} ${PDF_SRC} ${XPS_SRC} ${SVG_SRC} ${CBZ_SRC} ${HTML_SRC}
-    ${GUMBO_SRC} ${MUJS_SRC} ${CMARK_SRC})
+    ${GUMBO_SRC} ${CMARK_SRC} ${FONT_SRC})
 target_link_libraries(mupdf PUBLIC
     lcms2 ${FREETYPE_LIB} ${HARFBUZZ_LIB} ${JBIG2_LIB}
     ${OPENJP2_LIB} ${JPEG_LIB} ${ZLIB_LIB})
