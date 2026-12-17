@@ -371,6 +371,13 @@ ep_cmake(libjpeg-turbo
     TAG 3.1.1
     DEFINES ENABLE_SHARED=OFF WITH_SIMD=ON
 )
+# FindJPEG and downstream configure probes look for jpeg/libjpeg, while
+# the static-only install emits jpeg-static.lib. Publish the alias after
+# install — configure-time copying cannot work in a cold prefix.
+ExternalProject_Add_Step(libjpeg-turbo libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/jpeg-static.lib" "${XER_PREFIX}/lib/libjpeg.lib"
+    DEPENDEES install)
 
 ep_cmake(zstd
     GIT https://github.com/facebook/zstd.git
@@ -435,13 +442,10 @@ Cflags: -I\${includedir} -DXML_STATIC
 ")
 # expat.lib alias — MSVC consumers (FindEXPAT, libarchive dep scan) look
 # for expat/libexpat names, neither matches libexpatMD.
-if(EXISTS "${XER_PREFIX}/lib/libexpatMD.lib"
-   AND NOT EXISTS "${XER_PREFIX}/lib/expat.lib")
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E copy
-                "${XER_PREFIX}/lib/libexpatMD.lib"
-                "${XER_PREFIX}/lib/expat.lib")
-endif()
+ExternalProject_Add_Step(expat libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/libexpatMD.lib" "${XER_PREFIX}/lib/expat.lib"
+    DEPENDEES install)
 
 # m.lib stub — pkg-config --static pulls Libs.private "-lm" entries
 # (harfbuzz et al); MSVC has no separate libm, its math is inside the CRT.
@@ -450,16 +454,6 @@ if(NOT EXISTS "${XER_PREFIX}/lib/m.lib")
     execute_process(
         COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe" /llvmlibempty
                 "/out:${XER_PREFIX}/lib/m.lib")
-endif()
-
-# libjpeg.lib alias — CMake's FindJPEG only searches jpeg/libjpeg names,
-# while libjpeg-turbo installs jpeg-static.lib.
-if(EXISTS "${XER_PREFIX}/lib/jpeg-static.lib"
-   AND NOT EXISTS "${XER_PREFIX}/lib/libjpeg.lib")
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E copy
-                "${XER_PREFIX}/lib/jpeg-static.lib"
-                "${XER_PREFIX}/lib/libjpeg.lib")
 endif()
 
 ep_cmake(libxml2
@@ -1328,5 +1322,8 @@ ExternalProject_Add(skia
     USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_CONFIGURE TRUE
     USES_TERMINAL_BUILD TRUE
     BUILD_BYPRODUCTS "${_skia_out}/skia.lib"
-    EXCLUDE_FROM_ALL TRUE
 )
+# EpSkiaGen enables skia_use_system_* and copies/aliases prefix archives,
+# so cold builds must finish these libraries before skia configures.
+ExternalProject_Add_StepDependencies(skia configure
+    zlib libpng libjpeg-turbo libwebp expat freetype harfbuzz bzip2 brotli)

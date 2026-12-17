@@ -132,10 +132,12 @@
     {
       "name": "windows-deps",
       "inherits": "deps-windows",
-      "displayName": "Windows x64 (llvm-mingw + deps prefix)",
+      "displayName": "Windows x64 (clang-cl + deps prefix)",
       "binaryDir": "${sourceDir}/out/build/windows-deps",
       "cacheVariables": {
-        "BUILD_TESTING": "OFF"
+        "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/cmake/platforms/windows-clangcl-x64.cmake",
+        "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded",
+        "BUILD_TESTING": "ON"
       }
     },
     {
