@@ -37,6 +37,7 @@ $CrtVer       = '13.5.79'
 $CcclVer      = '13.3.5.0.6'
 $LibNvvmVer   = '13.5.79'
 $NinjaVersion = '1.13.2'
+$CcacheVersion = '4.12.2'
 $MakeZipUrl   = 'https://sourceforge.net/projects/ezwinports/files/make-4.4.1-without-guile-w32-bin.zip/download'
 $BusyboxUrl   = 'https://frippery.org/files/busybox/busybox64u.exe'
 $GnUrl        = 'https://chrome-infra-packages.appspot.com/dl/gn/gn/windows-amd64/+/latest'
@@ -346,6 +347,24 @@ if (-not (Test-Path (Join-Path $nmakeDir 'nmake.exe'))) {
     }
 }
 Write-Host "ok        nmake         $nmakeDir"
+
+# ------------------------------------------------------------- ccache ------
+# Compiler cache for CI/local rebuilds: clang-cl is invoked through the
+# compiler launcher, unchanged TUs come back in seconds instead of a full
+# recompile. Worst case (cache miss) is the same compile as without it.
+$ccacheDir = Join-Path $ToolchainRoot 'ccache'
+if (-not (Test-Path "$ccacheDir\ccache.exe")) {
+    Write-Host '=== ccache ==='
+    $zip = Join-Path $Dl 'ccache.zip'
+    Get-File "https://github.com/ccache/ccache/releases/download/v$CcacheVersion/ccache-$CcacheVersion-windows-x86_64.zip" $zip
+    $stage = Join-Path $Dl 'ccache-stage'
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    Expand-ZipFile $zip $stage
+    New-Item -ItemType Directory -Force $ccacheDir | Out-Null
+    Copy-Item (Join-Path $stage "ccache-$CcacheVersion-windows-x86_64\ccache.exe") (Join-Path $ccacheDir 'ccache.exe')
+    Remove-Item -Recurse -Force $stage
+}
+Write-Host "ok        ccache        $ccacheDir"
 
 # -------------------------------------------------------------- cuda --------
 # Minimal CUDA toolkit tree for clang's --cuda-path (ffmpeg compiles its .cu
