@@ -38,17 +38,24 @@ $PwshVersion  = '7.4.22'
 $Dl = Join-Path $ToolchainRoot '.downloads'
 New-Item -ItemType Directory -Force $Dl | Out-Null
 
-function Get-File($Url, $Dest) {
+function Get-File($Urls, $Dest) {
     if (Test-Path $Dest) { return }
     $parent = Split-Path -Parent $Dest
     if ($parent) { New-Item -ItemType Directory -Force $parent | Out-Null }
-    Write-Host "download  $Url"
     $tmp = "$Dest.partial"
     # curl.exe (ships with Windows 10+) — unlike Invoke-WebRequest it follows
     # sourceforge-style mirror chains correctly and is ~10x faster.
-    & "$env:WINDIR\System32\curl.exe" -fL --retry 3 -o $tmp $Url
-    if ($LASTEXITCODE) { Remove-Item -Force $tmp -ErrorAction SilentlyContinue; throw "download failed: $Url" }
-    Move-Item -Force $tmp $Dest
+    foreach ($Url in @($Urls)) {
+        Write-Host "download  $Url"
+        & "$env:WINDIR\System32\curl.exe" -fL --retry 3 --connect-timeout 15 -o $tmp $Url
+        if (-not $LASTEXITCODE -and (Test-Path $tmp)) {
+            Move-Item -Force $tmp $Dest
+            return
+        }
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Write-Warning "download failed: $Url"
+    }
+    throw "download failed (all mirrors): $(@($Urls) -join ', ')"
 }
 
 function Expand-Tar($Archive, $Dest) {
@@ -140,7 +147,11 @@ Write-Host "ok        gn            $gnDir"
 $posixDir = Join-Path $ToolchainRoot 'posix'
 if (-not (Test-Path "$posixDir\busybox.exe")) {
     Write-Host '=== busybox posix shim ==='
-    Get-File $BusyboxUrl "$posixDir\busybox.exe"
+    # frippery.org is the sole upstream and has no CDN — CI runners hit it
+    # intermittently, so fall back to the archived byte-identical copy.
+    Get-File @($BusyboxUrl,
+               'https://web.archive.org/web/20261028135221id_/https://frippery.org/files/busybox/busybox64u.exe') `
+          "$posixDir\busybox.exe"
 }
 $applets = @('sh','bash','sed','awk','grep','egrep','cat','cp','mv','rm','mkdir',
              'rmdir','ln','chmod','touch','echo','printf','test','true','false',
