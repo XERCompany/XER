@@ -81,13 +81,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Cache the prefix AND the ExternalProject build tree (stamps, objects,
+      # downloaded sources). The key hashes every deps input — superbuild,
+      # helper scripts, recipes — so an exact hit means the whole dependency
+      # build step is a verified no-op instead of a 50-minute rebuild. There
+      # are deliberately no restore-keys: falling back to a tree built from
+      # different inputs would resurrect stale EP stamps and silently skip
+      # steps whose recipe changed (patch scripts are copied, not tracked as
+      # timestamped inputs). Cold rebuild after a deps-input change is the
+      # correct cost.
       - name: Cache deps prefix
         uses: actions/cache@v4
         with:
-          path: third_party/prefix
-          key: deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
-          restore-keys: |
-            deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
+          path: |
+            third_party/prefix
+            third_party/.build-deps
+          key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
 
       - name: Provision toolchain
         shell: pwsh

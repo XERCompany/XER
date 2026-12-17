@@ -782,6 +782,8 @@ target_link_libraries(VE.ExtensionsRuntime PRIVATE
 # unavailable) so deployment never hard-fails.
 find_package(LLVM CONFIG QUIET)
 if(LLVM_FOUND)
+    include(${PROJECT_SOURCE_DIR}/cmake/XerLlvmSanitize.cmake)
+    xer_strip_dead_llvm_link_paths()
     message(STATUS "VE.ExtensionsRuntime: LLVM ${LLVM_PACKAGE_VERSION} "
                    "(${LLVM_TOOLS_BINARY_DIR})")
     target_include_directories(VE.ExtensionsRuntime SYSTEM PRIVATE
