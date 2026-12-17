@@ -56,7 +56,7 @@ OBJS = xersocket.o \
 
 # --- configure: register the library + wire the filter dep ------------------
 xs_edit("configure" "    swresample\n    avutil\n\"\n\nLICENSE_LIST"
-        "    swresample\n    avutil\n    avxersocket\n\"\n\nLICENSE_LIST")
+        "    swresample\n    avxersocket\n    avutil\n\"\n\nLICENSE_LIST")
 xs_edit("configure" "swresample_deps=\"avutil\""
         "swresample_deps=\"avutil\"\navxersocket_deps=\"avutil\"")
 xs_edit("configure" "avfilter_extralibs=\"pthreads_extralibs\""
