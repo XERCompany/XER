@@ -27,7 +27,7 @@ set(INCS
 add_compile_definitions(
     WIN32 _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS
     HAVE_STDINT_H OPJ_STATIC FZ_ENABLE_JS=0
-    HAVE_LCMS2MT TOFU TOFU_CJK MEMENTO_MUPDF_HACKS)
+    HAVE_LCMS2MT TOFU TOFU_CJK MEMENTO_MUPDF_HACKS FZ_ENABLE_DOCX_OUTPUT=0)
 
 # deskew_sse.h uses SSE4.1 intrinsics (_mm_cvtepu8_epi32/_mm_mullo_epi32);
 # x64 baseline is SSE2 so the target feature must be enabled explicitly.
@@ -56,7 +56,6 @@ function(mp_exclude var)
 endfunction()
 
 mp_set(FITZ_SRC ${MP}/source/fitz/*.c)
-mp_exclude(FITZ_SRC output-docx.c output-pdfocr.c)
 mp_set(PDF_SRC ${MP}/source/pdf/*.c)
 mp_set(XPS_SRC ${MP}/source/xps/*.c)
 mp_set(SVG_SRC ${MP}/source/svg/*.c)
