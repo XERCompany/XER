@@ -476,7 +476,7 @@ ExternalProject_Add_Step(libxml2 libalias
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${XER_PREFIX}/lib/libxml2s.lib" "${XER_PREFIX}/lib/xml2.lib"
     DEPENDEES install)
-ExternalProject_Add_StepDependencies(libxml2 configure zlib)
+ExternalProject_Add_StepDependencies(libxml2 configure zlib xz)
 
 ep_cmake(libwebp
     GIT https://github.com/webmproject/libwebp.git
@@ -503,6 +503,8 @@ ep_cmake(openexr
             BUILD_SHARED_LIBS=OFF OPENEXR_BUILD_PYTHON=OFF
             "CMAKE_C_FLAGS=/arch:AVX2" "CMAKE_CXX_FLAGS=/arch:AVX2"
 )
+# prefers the prefix libdeflate; unordered it FetchContent-clones its own
+ExternalProject_Add_StepDependencies(openexr configure libdeflate)
 
 ep_cmake(freetype
     GIT https://github.com/freetype/freetype.git
@@ -651,7 +653,7 @@ ep_cmake(assimp
     PATCH PATCH_COMMAND "${XER_TOOLCHAINS}/posix/sed.exe" -i
             "s/\\\\xA9/(C)/g" "<SOURCE_DIR>/include/assimp/revision.h.in"
 )
-ExternalProject_Add_StepDependencies(assimp configure zlib)
+ExternalProject_Add_StepDependencies(assimp configure zlib pugixml)
 # assimp picks up the prefix pugixml headers (its contrib copy relies on
 # PUGIXML_HEADER_ONLY, which prefix/pugiconfig.hpp does not define), so
 # objects reference the external pugixml lib — append it to the target.
@@ -1005,6 +1007,10 @@ ep_cmake(glslang
             ENABLE_GLSLANG_BINARIES=OFF ENABLE_HLSL=ON
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
+# ALLOW_EXTERNAL_SPIRV_TOOLS makes configure find_package(SPIRV-Tools-opt)
+# out of the shared prefix — without the ordering a clean build configures
+# glslang before spirv-tools installs and dies on ENABLE_OPT.
+ExternalProject_Add_StepDependencies(glslang configure spirv-tools)
 
 # webgpu-headers — the webgpu.h api definition dawn implements
 
@@ -1220,6 +1226,7 @@ ep_cmake(libarchive
             ENABLE_NETTLE=OFF ENABLE_ICONV=OFF ENABLE_ACL=OFF
             ENABLE_XATTR=OFF "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
+ExternalProject_Add_StepDependencies(libarchive configure zlib)
 
 # pugixml — XML parser for content/s3.
 ep_cmake(pugixml
@@ -1238,6 +1245,9 @@ ep_cmake(curl
             USE_NGHTTP2=OFF CURL_USE_LIBSSH2=OFF
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
+# zlib/brotli finds are optional in curl's cmake — pin the ordering so the
+# compression feature set can't vary with ninja scheduling
+ExternalProject_Add_StepDependencies(curl configure zlib brotli)
 
 # ggml — tensor backend for content/ai. CPU backend only, no dl-loading,
 # no OpenMP — links clean against the static CRT toolchain.
