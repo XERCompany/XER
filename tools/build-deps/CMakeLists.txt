@@ -385,6 +385,12 @@ ep_cmake(zstd
     SOURCE_SUBDIR build/cmake
     DEFINES ZSTD_BUILD_SHARED=OFF ZSTD_BUILD_PROGRAMS=OFF ZSTD_BUILD_TESTS=OFF
 )
+# MSVC packaging names the static archive zstd_static.lib, while several
+# configure probes (notably libarchive) search only zstd/libzstd.
+ExternalProject_Add_Step(zstd libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/zstd_static.lib" "${XER_PREFIX}/lib/zstd.lib"
+    DEPENDEES install)
 
 ep_cmake(lz4
     GIT https://github.com/lz4/lz4.git
