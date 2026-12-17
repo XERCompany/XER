@@ -504,10 +504,10 @@ ep_cmake(freetype
     GIT https://github.com/freetype/freetype.git
     TAG VER-2-13-3
     DEFINES FT_DISABLE_ZLIB=FALSE FT_REQUIRE_ZLIB=ON FT_REQUIRE_PNG=ON
-            FT_DISABLE_HARFBUZZ=TRUE FT_REQUIRE_BROTLI=ON "BROTLI_ROOT=${XER_PREFIX}"
+            FT_REQUIRE_BZIP2=ON FT_DISABLE_HARFBUZZ=TRUE FT_REQUIRE_BROTLI=ON "BROTLI_ROOT=${XER_PREFIX}"
             "ZLIB_ROOT=${XER_PREFIX}" "PNG_ROOT=${XER_PREFIX}"
 )
-ExternalProject_Add_StepDependencies(freetype configure zlib libpng brotli)
+ExternalProject_Add_StepDependencies(freetype configure zlib libpng brotli bzip2)
 
 ep_cmake(x265
     GIT https://bitbucket.org/multicoreware/x265_git.git
@@ -695,6 +695,8 @@ ep_cmake(harfbuzz
     DEFINES HB_BUILD_TESTS=OFF HB_BUILD_UTILS=OFF HB_BUILD_SUBSET=ON
             HB_HAVE_FREETYPE=ON HB_HAVE_GLIB=OFF HB_BUILD_SHARED_LIBS=OFF
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+            "CMAKE_C_FLAGS=-DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
+            "CMAKE_CXX_FLAGS=-DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
 )
 ExternalProject_Add_StepDependencies(harfbuzz configure freetype zlib libpng bzip2)
 # harfbuzz-subset statically re-compiles a few core objects that harfbuzz.lib
