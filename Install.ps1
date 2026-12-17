@@ -107,7 +107,8 @@ if (-not (Test-Path "$xwinDir\Windows Kits")) {
     # splat downloads the CRT+SDK payloads from Microsoft and unpacks them in
     # winsysroot layout (~2GB); --preserve-ms-arch-notation keeps lib/x64 paths.
     & $xwinExe --accept-license --sdk-version $XwinSdk `
-        splat --use-winsysroot-style --preserve-ms-arch-notation --cache-dir (Join-Path $Dl "xwin-cache") `
+        --cache-dir (Join-Path $Dl "xwin-cache") `
+        splat --use-winsysroot-style --preserve-ms-arch-notation `
         --output $xwinDir
     if ($LASTEXITCODE) { throw "xwin splat failed" }
 }
