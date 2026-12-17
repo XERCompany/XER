@@ -23,14 +23,9 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
-    inputs:
-      release_tag:
-        description: 'Tag to attach dist assets to (empty = no release)'
-        required: false
-        type: string
 
 permissions:
-  contents: write  # release step attaches assets; read for plain CI runs
+  contents: read
 
 jobs:
   linux-deps:
@@ -162,10 +157,6 @@ jobs:
           retention-days: 30
           if-no-files-found: error
 
-      - name: Create GitHub release
-        if: inputs.release_tag != ''
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ inputs.release_tag }}
-          files: xer-studio-windows-x64.zip
-          generate_release_notes: true
+      # Release publishing lives in studio-release.yml (v* tags) and
+      # nightly.yml — this workflow stays pure CI: build + tests +
+      # a debug artifact, no release writes.

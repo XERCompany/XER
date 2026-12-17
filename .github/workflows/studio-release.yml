@@ -1,0 +1,134 @@
+name: studio-release
+
+# Tagged XER Studio (video_editor) release — windows-x64.
+#
+# Deliberately no actions/upload-artifact: the job publishes the dist
+# zip directly to the GitHub Release for the v* tag (native-release.yml
+# pattern). Replaces the old release.yml -> ci.yml workflow_call chain
+# (tag pushes now trigger this workflow directly). Manual runs take a
+# release_tag input; the nightly pipeline reuses this workflow through
+# workflow_call.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (for manual runs)'
+        required: true
+        default: 'v0.0.0-dev'
+  workflow_call:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+
+jobs:
+  windows-x64:
+    name: xer-studio-windows-x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Cache deps prefix
+        uses: actions/cache@v4
+        with:
+          path: third_party/prefix
+          key: deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
+          restore-keys: |
+            deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
+
+      - name: Provision toolchain
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File Install.ps1
+
+      - name: Configure deps superbuild
+        shell: pwsh
+        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+
+      - name: Build all deps into shared prefix
+        shell: pwsh
+        run: cmake --build third_party/.build-deps
+
+      - name: Configure
+        shell: pwsh
+        run: cmake --preset windows-deps
+
+      - name: Build
+        shell: pwsh
+        run: >
+          cmake --build --preset windows-deps
+          --target video_editor XER_VideoEditor_Tests video_editor_dist
+          ztzmake ztzvertfy
+
+      - name: Tests
+        shell: pwsh
+        run: ./out/build/windows-deps/bin/XER_VideoEditor_Tests.exe
+
+      # Same extension + smoke gates as CI — a release build must not
+      # ship something the suite would reject.
+      - name: TZ extension smoke
+        shell: pwsh
+        run: |
+          $BIN = "out/build/windows-deps/bin"
+          & "$BIN/ztzmake.exe" tools/video_editor/assets/extensions_src/demo `
+            -o "$BIN/demo_smoke.xexrj"
+          & "$BIN/ztzvertfy.exe" "$BIN/demo_smoke.xexrj" `
+            -r manifest.toml -r main.js -r static/index.html -l
+
+      - name: Smoke — CLI help + smoke suite + DLL check
+        shell: pwsh
+        run: |
+          $BIN = "out/build/windows-deps/bin"
+          & "$BIN/video_editor.exe" --help
+          & "$BIN/video_editor.exe" --smoke-list
+          & "$BIN/video_editor.exe" --smoke
+          $dlls = (Get-ChildItem "$BIN/*.dll" -ErrorAction SilentlyContinue).Count
+          Write-Host "deployed dlls: $dlls"
+
+      - name: Package dist zip
+        shell: pwsh
+        env:
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          $TAG = $env:TAG
+          $src = 'out/build/windows-deps/dist/video_editor'
+          $zip = "xer-studio-windows-x64-$TAG.zip"
+          Compress-Archive -Path "$src/*" -DestinationPath $zip -Force
+          Get-Item $zip | Format-List Name, Length
+
+      - name: Publish release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          set -euo pipefail
+          asset="xer-studio-windows-x64-$TAG.zip"
+          test -f "$asset"
+          notes="XER Studio $TAG — portable windows-x64 package \
+            (clang-cl + xwin, static /MT, custom XER FFmpeg). \
+            Smoke suite + TZ extension checks passed in CI."
+          gh release create "$TAG" "$asset" \
+            --title "XER Studio $TAG" \
+            --notes "$notes" \
+            --target "$GITHUB_SHA" || \
+            gh release upload "$TAG" "$asset" --clobber || {
+              # Parallel jobs can race the initial release creation.
+              for attempt in 1 2 3 4 5; do
+                sleep 2
+                gh release upload "$TAG" "$asset" --clobber && exit 0
+              done
+              exit 1
+            }

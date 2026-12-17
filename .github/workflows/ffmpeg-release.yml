@@ -1,0 +1,145 @@
+name: ffmpeg-release
+
+# Tagged release of the XER FFmpeg build — upstream n7.1.1 + the XER
+# ServerAudio bridge (libavxersocket, af_xersocket filter, -xer-* ff tool
+# options), clang-cl + xwin static /MT build from the deps superbuild.
+#
+# Deliberately no actions/upload-artifact: the job publishes its package
+# directly to the GitHub Release for the ffmpeg-v* tag (native-release.yml
+# pattern). Manual runs take a release_tag input; the nightly pipeline
+# reuses this workflow through workflow_call.
+
+on:
+  push:
+    tags:
+      - 'ffmpeg-v*'
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (for manual runs)'
+        required: true
+        default: 'ffmpeg-v7.1.1-dev'
+  workflow_call:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.release_tag }}
+
+jobs:
+  windows-x64:
+    name: xer-ffmpeg-windows-x64
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Same incremental-deps cache as ci.yml — a restored prefix lets the
+      # superbuild resume where the last run stopped.
+      - name: Cache deps prefix
+        uses: actions/cache@v4
+        with:
+          path: third_party/prefix
+          key: deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
+          restore-keys: |
+            deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
+
+      - name: Provision toolchain
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File Install.ps1
+
+      - name: Configure deps superbuild
+        shell: pwsh
+        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+
+      # The ffmpeg target's configure step-dependency pulls the codec
+      # stack (zlib, x264/x265, lame, opus, vorbis, webp, aom, openjpeg,
+      # freetype, fontconfig, harfbuzz, SDL2, nv-codec-headers) — one
+      # build covers everything the ffmpeg link needs.
+      - name: Build ffmpeg + codec deps into shared prefix
+        shell: pwsh
+        run: cmake --build third_party/.build-deps --target ffmpeg
+
+      - name: Package xer-ffmpeg zip
+        shell: pwsh
+        env:
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $TAG = $env:TAG
+          $P = 'third_party/prefix'
+          $stage = "out/ffmpeg-release/stage"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force `
+            "$stage/bin", "$stage/lib", "$stage/include", `
+            "$stage/lib/pkgconfig", "$stage/licenses" | Out-Null
+
+          # ff tools (static /MT binaries with the -xer-* options baked in)
+          Copy-Item "$P/bin/ffmpeg.exe", "$P/bin/ffplay.exe", `
+            "$P/bin/ffprobe.exe" "$stage/bin/"
+
+          # split av* + sw* + xersocket archives
+          Copy-Item "$P/lib/libav*.a", "$P/lib/libsw*.a" "$stage/lib/"
+          Copy-Item "$P/lib/pkgconfig/libav*.pc", `
+            "$P/lib/pkgconfig/libsw*.pc" "$stage/lib/pkgconfig/" `
+            -ErrorAction SilentlyContinue
+
+          # public headers (incl. the new libavxersocket API)
+          foreach ($d in 'libavcodec','libavdevice','libavfilter',
+                    'libavformat','libavutil','libavxersocket',
+                    'libswresample','libswscale') {
+            if (Test-Path "$P/include/$d") {
+              Copy-Item -Recurse "$P/include/$d" "$stage/include/"
+            }
+          }
+
+          # upstream license texts — the build enables GPL + nonfree
+          $src = Get-ChildItem 'third_party/.build-deps/ffmpeg-prefix/src' `
+            -Directory -ErrorAction SilentlyContinue |
+            Select-Object -First 1
+          if ($src) {
+            Copy-Item "$($src.FullName)/COPYING*", `
+              "$($src.FullName)/LICENSE*" "$stage/licenses/" `
+              -ErrorAction SilentlyContinue
+          }
+          Set-Content "$stage/VERSION.txt" `
+            "xer-ffmpeg $TAG`nffmpeg n7.1.1 + libavxersocket`ncommit $env:GITHUB_SHA`nbuild clang-cl + xwin, static /MT"
+
+          Compress-Archive -Path "$stage/*" `
+            -DestinationPath "out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip" `
+            -Force
+          Get-Item "out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip" |
+            Format-List Name, Length
+
+      - name: Publish release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          set -euo pipefail
+          asset="out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip"
+          test -f "$asset"
+          notes="XER FFmpeg $TAG — upstream n7.1.1 + libavxersocket \
+            (af_xersocket, -xer-* ff tool options), clang-cl + xwin \
+            static /MT windows-x64. Includes ff tools, av*/sw*/xersocket \
+            static libraries, headers and pkg-config files."
+          gh release create "$TAG" "$asset" \
+            --title "XER FFmpeg $TAG" \
+            --notes "$notes" \
+            --target "$GITHUB_SHA" || \
+            gh release upload "$TAG" "$asset" --clobber || {
+              # Parallel jobs can race the initial release creation.
+              for attempt in 1 2 3 4 5; do
+                sleep 2
+                gh release upload "$TAG" "$asset" --clobber && exit 0
+              done
+              exit 1
+            }

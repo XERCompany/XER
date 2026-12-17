@@ -1,0 +1,46 @@
+name: nightly
+
+# Rolling nightly build: reruns the tagged-release pipelines against
+# fixed rolling tags — `nightly` (studio) and `ffmpeg-nightly` (custom
+# FFmpeg). gh release upload --clobber in the child workflows refreshes
+# the assets on the existing releases, so subscribers always get the
+# newest build from the same URL. No artifacts — release assets only.
+
+on:
+  schedule:
+    - cron: '0 3 * * *'   # 03:00 UTC daily
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  studio:
+    name: xer-studio nightly
+    uses: ./.github/workflows/studio-release.yml
+    with:
+      release_tag: nightly
+
+  ffmpeg:
+    name: xer-ffmpeg nightly
+    uses: ./.github/workflows/ffmpeg-release.yml
+    with:
+      release_tag: ffmpeg-nightly
+
+  # The rolling tag should track the commit the build ran on, not the
+  # commit it was first created from — repoint it once both uploads
+  # land (best-effort: the assets are already refreshed by then).
+  retag:
+    name: repoint nightly tags
+    runs-on: ubuntu-22.04
+    needs: [studio, ffmpeg]
+    if: always()
+    steps:
+      - name: Repoint rolling tags at this commit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in nightly ffmpeg-nightly; do
+            gh release edit "$tag" --target "$GITHUB_SHA" || true
+          done

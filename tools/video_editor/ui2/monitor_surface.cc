@@ -182,11 +182,11 @@ void MonitorSurface::SetVideoFrame(
     // — that is the only case the pool recycles (a live alias means
     // the buffer frees with the reader instead).
     frame_ = std::move(pixels);
-    video_frame_ = std::move(frame);
     frame_px_offset_ =
         static_cast<std::size_t>(vis.y) *
             static_cast<std::size_t>(frame->stride(0)) +
         static_cast<std::size_t>(vis.x) * 4;
+    video_frame_ = std::move(frame);
     frame_width_ = vis.width;
     frame_height_ = vis.height;
     Invalidate(VideoAreaRect());
