@@ -1274,6 +1274,11 @@ ep_cmake(mupdf
             "<SOURCE_DIR>/"
     DEFINES "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
+# The overlay configure uses REQUIRED find_library() calls for the shared
+# prefix libraries, so a cold superbuild must install them before mupdf
+# configures; otherwise ninja scheduling can configure mupdf first.
+ExternalProject_Add_StepDependencies(mupdf configure
+    zlib libjpeg-turbo openjpeg jbig2dec freetype harfbuzz)
 
 # skia — 2D graphics for src/ui (ganesh D3D + skottie/svg/pdf modules).
 # gn gen pins the project clang-cl toolchain through skia's own args;
