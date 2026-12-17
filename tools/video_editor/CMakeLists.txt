@@ -864,6 +864,22 @@ endforeach()
 add_dependencies(video_editor XERVideoLoader XERSyncMedia XERFxScript
     VE.ExtensionsRuntime)
 
+# Portable package payload used by CI and tagged releases. Static linking
+# removed the old DLL-deployment target, but the workflows still contract on
+# video_editor_dist producing dist/video_editor: editor + worker siblings +
+# assets/extensions + optional runtime DLLs, without test executables.
+if(WIN32)
+    add_custom_target(video_editor_dist
+        COMMAND "${CMAKE_COMMAND}"
+                "-DBIN_DIR=$<TARGET_FILE_DIR:video_editor>"
+                "-DDIST_DIR=${CMAKE_BINARY_DIR}/dist/video_editor"
+                -P "${PROJECT_SOURCE_DIR}/cmake/CopyVideoEditorDist.cmake"
+        COMMENT "Copying portable XER Studio dist"
+        VERBATIM)
+    add_dependencies(video_editor_dist
+        video_editor ztzmake ztzvertfy XSJOBuildX)
+endif()
+
 # ---------------------------------------------------------------------------
 # Chromium render port (tools/video_editor/render/). The UI-free
 # primitives (video_frame.cc, frame_scheduler.cc) moved into

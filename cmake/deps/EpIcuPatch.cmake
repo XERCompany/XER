@@ -11,6 +11,21 @@
 if(NOT SRC)
     message(FATAL_ERROR "EpIcuPatch: SRC required")
 endif()
+
+# ExternalProject's URL extraction strips the archive's single top-level
+# `icu/` directory, while the EP layout below (and the former git checkout)
+# expects that root to be present. Restore it before looking for source/ so
+# the same DIR works for both download forms.
+if(EXISTS "${SRC}/source" AND NOT EXISTS "${SRC}/icu/source")
+    file(GLOB _icu_entries RELATIVE "${SRC}" "${SRC}/*")
+    file(MAKE_DIRECTORY "${SRC}/icu")
+    foreach(_entry IN LISTS _icu_entries)
+        if(NOT _entry STREQUAL "icu")
+            file(RENAME "${SRC}/${_entry}" "${SRC}/icu/${_entry}")
+        endif()
+    endforeach()
+endif()
+
 if(EXISTS "${SRC}/icu4c/source")
     set(ICU_SOURCE_ROOT "${SRC}/icu4c/source")
 elseif(EXISTS "${SRC}/icu/source")
