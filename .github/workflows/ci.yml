@@ -101,6 +101,21 @@ jobs:
         shell: pwsh
         run: cmake --build third_party/.build-deps
 
+      # ExternalProject writes the compiler/configure output into per-step
+      # logs and only echoes the failing wrapper command to CI. Upload those
+      # logs on failure — without them cold-build errors are undebuggable.
+      - name: Upload dep build logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: deps-build-logs-windows
+          path: |
+            third_party/.build-deps/ep/**/*.log
+            third_party/.build-deps/ep/**/*.err
+            third_party/.build-deps/ep/**/*.out
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Configure
         shell: pwsh
         run: cmake --preset windows-deps
