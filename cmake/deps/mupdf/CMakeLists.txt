@@ -27,7 +27,7 @@ set(INCS
 add_compile_definitions(
     WIN32 _CRT_SECURE_NO_WARNINGS _CRT_NON_CONFORMING_SWPRINTFS
     HAVE_STDINT_H OPJ_STATIC FZ_ENABLE_JS=0
-    HAVE_LCMS2MT TOFU TOFU_CJK)
+    HAVE_LCMS2MT TOFU TOFU_CJK MEMENTO_MUPDF_HACKS)
 
 # deskew_sse.h uses SSE4.1 intrinsics (_mm_cvtepu8_epi32/_mm_mullo_epi32);
 # x64 baseline is SSE2 so the target feature must be enabled explicitly.
@@ -67,6 +67,13 @@ mp_set(LCMS_SRC ${TPD}/lcms2/src/*.c)
 mp_set(GUMBO_SRC ${TPD}/gumbo-parser/src/*.c)
 mp_set(CMARK_SRC ${TPD}/cmark-gfm/src/*.c ${TPD}/cmark-gfm/extensions/*.c)
 mp_set(FONT_SRC ${MP}/generated/resources/fonts/urw/*.cff.c)
+# Embedded font arrays are large string literals; optimization cannot improve
+# them and only costs clang memory/time (upstream compiles generated/*.c -O0).
+if(MSVC)
+    set_source_files_properties(${FONT_SRC} PROPERTIES COMPILE_OPTIONS /Od)
+else()
+    set_source_files_properties(${FONT_SRC} PROPERTIES COMPILE_OPTIONS -O0)
+endif()
 
 # lcms2 ships as its own archive so the rest of XER can link it directly
 # (unofficial::lcms2::lcms2 in deps_compat); mupdf pulls it transitively.
