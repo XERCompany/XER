@@ -152,12 +152,12 @@ function(xer_resolve_compat_package package_name)
             # carries no link info of its own).
             set(_skia_deps)
             foreach(_dep IN ITEMS
-                    freetype harfbuzz harfbuzz-subset
+                    harfbuzz-subset harfbuzz freetype
                     libpng16_static libpng jpeg-static libjpeg
-                    zlibstatic zlib
                     libwebp libwebpdecoder libwebpdemux libwebpmux
-                    expat libexpatMD
-                    bz2 brotlidec brotlienc brotlicommon)
+                    expat libexpatMD bz2
+                    brotlidec brotlienc brotlicommon
+                    zlibstatic zlib)
                 unset(_xer_skia_dep CACHE)
                 find_library(_xer_skia_dep NAMES ${_dep}
                     PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
@@ -184,16 +184,32 @@ function(xer_resolve_compat_package package_name)
         xer_import_library(unofficial::libmupdf::libmupdf
             NAMES mupdf libmupdf XER-libmupdf
             HEADERS mupdf/fitz.h)
-        # mupdf.lib no longer embeds lcms2 — resolve it so the archive is
-        # pulled transitively.
+        # mupdf.lib no longer embeds its codec/color dependencies — the
+        # overlay links the shared-prefix freetype/harfbuzz/jbig2dec/
+        # openjp2/jpeg/zlib archives plus its own lcms2. Static archives
+        # carry no transitive link metadata, so mirror that closure here.
         if(NOT TARGET unofficial::lcms2::lcms2)
             xer_resolve_compat_package(unofficial-lcms2)
         endif()
-        if(TARGET unofficial::libmupdf::libmupdf AND
-           TARGET unofficial::lcms2::lcms2)
-            set_property(TARGET unofficial::libmupdf::libmupdf APPEND
-                PROPERTY INTERFACE_LINK_LIBRARIES
-                unofficial::lcms2::lcms2)
+        if(TARGET unofficial::libmupdf::libmupdf)
+            set(_mupdf_deps)
+            if(TARGET unofficial::lcms2::lcms2)
+                list(APPEND _mupdf_deps unofficial::lcms2::lcms2)
+            endif()
+            foreach(_dep IN ITEMS
+                    harfbuzz freetype jbig2dec openjp2
+                    jpeg-static libjpeg libpng16_static libpng bz2
+                    brotlidec brotlienc brotlicommon zlibstatic zlib)
+                unset(_xer_mupdf_dep CACHE)
+                find_library(_xer_mupdf_dep NAMES ${_dep}
+                    PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
+                if(_xer_mupdf_dep)
+                    list(APPEND _mupdf_deps "${_xer_mupdf_dep}")
+                endif()
+            endforeach()
+            unset(_xer_mupdf_dep CACHE)
+            target_link_libraries(unofficial::libmupdf::libmupdf
+                INTERFACE ${_mupdf_deps})
         endif()
 
     elseif(package_name STREQUAL "unofficial-lcms2")
