@@ -39,6 +39,20 @@ endfunction()
 # --- copy the new sources ---------------------------------------------------
 file(COPY "${PATCH_DIR}/libavxersocket" DESTINATION "${SRC}")
 file(COPY "${PATCH_DIR}/libavfilter/af_xersocket.c" DESTINATION "${SRC}/libavfilter")
+# FFmpeg's top-level Makefile includes <library>/Makefile for every enabled
+# library. Keep this generated here instead of in the patch tree because the
+# repository-wide .gitignore ignores bare Makefile paths.
+file(WRITE "${SRC}/libavxersocket/Makefile" [==[NAME = avxersocket
+DESC = XER ServerAudio bridge library
+FFLIBS = avutil
+
+HEADERS = xersocket.h \
+          version.h \
+          version_major.h \
+
+OBJS = xersocket.o \
+       version.o
+]==])
 
 # --- configure: register the library + wire the filter dep ------------------
 xs_edit("configure" "    swresample\n    avutil\n\"\n\nLICENSE_LIST"
