@@ -228,7 +228,7 @@ set(XER_MAKE "${XER_TOOLCHAINS}/posix/make.exe")
 
 function(ep_automake name)
     file(MAKE_DIRECTORY "C:/tmp")
-    cmake_parse_arguments(E "FULL_CLONE" "TAG;MAKE" "GIT;DIR;CONF;PATCH;ENV;PATH_PREPEND" ${ARGN})
+    cmake_parse_arguments(E "FULL_CLONE" "TAG;MAKE;JOBS;URL;URL_HASH" "GIT;DIR;CONF;PATCH;ENV;PATH_PREPEND" ${ARGN})
     if(E_FULL_CLONE)
         set(_shallow FALSE)
     else()
@@ -302,6 +302,23 @@ function(ep_automake name)
     else()
         set(_make "${XER_MAKE}")
     endif()
+    if(E_JOBS)
+        set(_jobs "${E_JOBS}")
+    else()
+        set(_jobs 4)
+    endif()
+    if(E_URL)
+        set(_download URL "${E_URL}")
+        if(E_URL_HASH)
+            list(APPEND _download URL_HASH "SHA256=${E_URL_HASH}")
+        endif()
+    else()
+        set(_download
+            GIT_REPOSITORY "${E_GIT}"
+            GIT_TAG "${E_TAG}"
+            GIT_SHALLOW ${_shallow}
+            GIT_PROGRESS TRUE)
+    endif()
     string(REPLACE ";" " " _conf "${E_CONF}")
     set(_cfg "${CMAKE_BINARY_DIR}/ep/${name}-configure.sh")
     file(WRITE "${_cfg}"
@@ -315,15 +332,12 @@ function(ep_automake name)
 "
     )
     ExternalProject_Add(${name}
-        GIT_REPOSITORY "${E_GIT}"
-        GIT_TAG "${E_TAG}"
-        GIT_SHALLOW ${_shallow}
-        GIT_PROGRESS TRUE
+        ${_download}
         PREFIX "${CMAKE_BINARY_DIR}/ep/${name}"
         INSTALL_DIR "${XER_PREFIX}"
         PATCH_COMMAND ${E_PATCH}
         CONFIGURE_COMMAND "${XER_SH}" "${_cfg}" <SOURCE_DIR>
-        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' -j4"
+        BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' -j${_jobs}"
         INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' install"
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
         USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
@@ -1035,10 +1049,14 @@ ExternalProject_Add_StepDependencies(glslang configure spirv-tools)
 # ICU's autotools lives in icu4c/source; the MSYS/MSVC host fragment
 # (cl/link driver) matches the clang-cl toolchain.
 ep_automake(icu
-    GIT https://github.com/unicode-org/icu.git
-    TAG release-77-1
-    DIR icu4c/source
+    # The release tarball carries the prebuilt little-endian ICU data archive;
+    # the git checkout does not, forcing a fragile host-tool data rebuild.
+    URL https://github.com/unicode-org/icu/releases/download/release-77-1/icu4c-77_1-src.tgz
+    URL_HASH 588e431f77327c39031ffbb8843c0e3bc122c211374485fa87dc5f3faff24061
+    DIR icu/source
     MAKE ${XER_TOOLCHAINS}/perl/c/bin/gmake.exe
+    JOBS 1
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpIcuPatch.cmake"
     PATH_PREPEND "${XER_TOOLCHAINS}/posix" "${XER_TOOLCHAINS}/llvm-project/bin" "${XER_TOOLCHAINS}/gbash/usr/bin"
     ENV "SED='${XER_TOOLCHAINS}/gbash/usr/bin/sed.exe'"
         "AWK='${XER_TOOLCHAINS}/gbash/usr/bin/gawk.exe'"

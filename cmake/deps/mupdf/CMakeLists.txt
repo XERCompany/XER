@@ -7,8 +7,8 @@ set(MP ${CMAKE_CURRENT_SOURCE_DIR})
 set(TPD ${MP}/thirdparty)
 
 # thirdparty comes from the shared deps prefix wherever it exists
-# (freetype/harfbuzz/jbig2dec/openjp2/jpeg/zlib); only lcms2/gumbo/mujs
-# are compiled bundled — the prefix doesn't ship them.
+# (freetype/jbig2dec/openjp2/jpeg/zlib); only lcms2 is compiled bundled —
+# the prefix doesn't ship it.
 find_library(FREETYPE_LIB NAMES freetype REQUIRED)
 find_library(JBIG2_LIB NAMES jbig2dec REQUIRED)
 find_library(OPENJP2_LIB NAMES openjp2 REQUIRED)
@@ -19,8 +19,7 @@ find_path(PREFIX_INC NAMES freetype2/ft2build.h REQUIRED)
 set(INCS
     ${MP}/include ${MP}/generated ${MP}/source/fitz ${MP}/source/pdf
     ${TPD}/mujs ${TPD}/lcms2/include
-    ${TPD}/gumbo-parser/src ${TPD}/gumbo-parser/visualc/include
-    ${PREFIX_INC} ${PREFIX_INC}/freetype2 ${PREFIX_INC}/harfbuzz
+    ${PREFIX_INC} ${PREFIX_INC}/freetype2
     ${PREFIX_INC}/openjpeg-2.5)
 
 add_compile_definitions(
@@ -61,10 +60,8 @@ mp_set(PDF_SRC ${MP}/source/pdf/*.c)
 mp_set(XPS_SRC ${MP}/source/xps/*.c)
 mp_set(SVG_SRC ${MP}/source/svg/*.c)
 mp_set(CBZ_SRC ${MP}/source/cbz/*.c)
-mp_set(HTML_SRC ${MP}/source/html/*.c)
 
 mp_set(LCMS_SRC ${TPD}/lcms2/src/*.c)
-mp_set(GUMBO_SRC ${TPD}/gumbo-parser/src/*.c)
 mp_set(CMARK_SRC ${TPD}/cmark-gfm/src/*.c ${TPD}/cmark-gfm/extensions/*.c)
 mp_set(FONT_SRC ${MP}/generated/resources/fonts/urw/*.cff.c)
 # Embedded font arrays are large string literals; optimization cannot improve
@@ -83,7 +80,7 @@ target_include_directories(lcms2 PRIVATE ${TPD}/lcms2/src)
 
 add_library(mupdf STATIC
     ${FITZ_SRC} ${PDF_SRC} ${XPS_SRC} ${SVG_SRC} ${CBZ_SRC}
-    ${GUMBO_SRC} ${CMARK_SRC} ${FONT_SRC})
+    ${CMARK_SRC} ${FONT_SRC})
 target_link_libraries(mupdf PUBLIC
     lcms2 ${FREETYPE_LIB} ${JBIG2_LIB}
     ${OPENJP2_LIB} ${JPEG_LIB} ${ZLIB_LIB})
