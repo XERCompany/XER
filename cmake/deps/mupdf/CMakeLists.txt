@@ -56,6 +56,11 @@ function(mp_exclude var)
 endfunction()
 
 mp_set(FITZ_SRC ${MP}/source/fitz/*.c)
+# fitz/harfbuzz.c only feeds the fzhb_* shaping helpers consumed by the
+# HTML/EPUB document family, which is disabled here (FZ_ENABLE_HTML=0);
+# nothing else references fzhb_*, and the file needs hb.h that we do not
+# wire in. Excluding it keeps the PDF/XPS/CBZ feature set intact.
+list(REMOVE_ITEM FITZ_SRC ${MP}/source/fitz/harfbuzz.c)
 mp_set(PDF_SRC ${MP}/source/pdf/*.c)
 mp_set(XPS_SRC ${MP}/source/xps/*.c)
 mp_set(SVG_SRC ${MP}/source/svg/*.c)
