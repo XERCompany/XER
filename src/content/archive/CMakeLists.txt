@@ -26,7 +26,7 @@ if(MINGW)
 elseif(MSVC)
     # Static archives carry no transitive dep info under MSVC either.
     # Names differ from the mingw prefix (zstd_static/zlibstatic/libxml2).
-    foreach(_dep lz4 zstd z zlib xml2 libxml2 expat)
+    foreach(_dep lz4 zstd z zlib bz2 lzma xml2 libxml2 expat)
         find_library(_ARCHIVE_DEP_${_dep} NAMES
             ${_dep}_static lib${_dep} ${_dep}
             zlibstatic zlib

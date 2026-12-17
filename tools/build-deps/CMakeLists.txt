@@ -1218,9 +1218,16 @@ ep_cmake(libarchive
     DEFINES ENABLE_TEST=OFF ENABLE_CPIO=OFF ENABLE_CAT=OFF ENABLE_TAR=ON
             ENABLE_WERROR=OFF ENABLE_OPENSSL=OFF ENABLE_MBEDTLS=OFF
             ENABLE_NETTLE=OFF ENABLE_ICONV=OFF ENABLE_ACL=OFF
-            ENABLE_XATTR=OFF "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+            ENABLE_XATTR=OFF ENABLE_ZLIB=ON ENABLE_BZip2=ON
+            ENABLE_LZ4=ON ENABLE_LZMA=ON ENABLE_ZSTD=ON
+            ENABLE_LIBXML2=ON ENABLE_EXPAT=ON
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
 )
-ExternalProject_Add_StepDependencies(libarchive configure zlib)
+# The optional compression/XML backends are part of XER's universal archive
+# reader feature set. Pin them instead of letting a cold ninja schedule decide
+# which ones happened to install before libarchive configured.
+ExternalProject_Add_StepDependencies(libarchive configure
+    zlib bzip2 lz4 xz zstd libxml2 expat)
 
 # pugixml — XML parser for content/s3.
 ep_cmake(pugixml
