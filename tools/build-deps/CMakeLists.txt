@@ -28,6 +28,21 @@ list(APPEND CMAKE_MODULE_PATH "${XER_REPO}/cmake/toolchain")
 include(ToolchainGN)
 include(ToolchainAutomake)
 
+# The xwin splat dirs carry upstream version numbers that drift whenever
+# xwin updates its manifest — resolve them dynamically. Install.ps1 pins
+# --sdk-version, so exactly one of each is expected.
+file(GLOB _xwin_msvc_dirs LIST_DIRECTORIES true
+    "${XER_TOOLCHAINS}/xwin/VC/Tools/MSVC/*")
+file(GLOB _xwin_sdk_dirs LIST_DIRECTORIES true
+    "${XER_TOOLCHAINS}/xwin/Windows Kits/10/Include/*")
+if(NOT _xwin_msvc_dirs OR NOT _xwin_sdk_dirs)
+    message(FATAL_ERROR "xwin sysroot incomplete under ${XER_TOOLCHAINS}/xwin — run Install.ps1")
+endif()
+list(GET _xwin_msvc_dirs 0 _xwin_msvc_dir)
+list(GET _xwin_sdk_dirs 0 _xwin_sdk_dir)
+get_filename_component(XER_MSVC_VER "${_xwin_msvc_dir}" NAME)
+get_filename_component(XER_WINSDK_VER "${_xwin_sdk_dir}" NAME)
+
 file(MAKE_DIRECTORY "${XER_PREFIX}/include" "${XER_PREFIX}/lib")
 
 # --- bootstrap: xer_up_expand_path ----------------------------------------
@@ -57,7 +72,7 @@ endif()
 
 # ksguid.lib — xwin ships ksguid.h but not the lib (it is GUID tables only,
 # so the superbuild can emit it exactly like the real SDK does).
-set(_ksguid_lib "${XER_TOOLCHAINS}/xwin/Windows Kits/10/lib/10.0.22621/um/x64/ksguid.lib")
+set(_ksguid_lib "${XER_TOOLCHAINS}/xwin/Windows Kits/10/lib/${XER_WINSDK_VER}/um/x64/ksguid.lib")
 if(NOT EXISTS "${_ksguid_lib}")
     execute_process(
         COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/clang-cl.exe"
@@ -190,7 +205,7 @@ function(ep_meson name)
             "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
             "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
             "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
-            "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+            "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
             "-DPKGCONFIG_DIR=${XER_TOOLCHAINS}/pkgconfig"
             "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
             "-DINSTALL_PREFIX=${XER_PREFIX}"
@@ -264,9 +279,9 @@ function(ep_automake name)
 "
         "export PKG_CONFIG='${_pkgconf_fw}'
 "
-        "export LIB='${_prefix_fw}/lib;${_xwin_fw}/VC/Tools/MSVC/14.44.17.14/lib/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/10.0.22621/um/x64'
+        "export LIB='${_prefix_fw}/lib;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/lib/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/um/x64'
 "
-        "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/14.44.17.14/include;${_xwin_fw}/Windows Kits/10/include/10.0.22621/ucrt;${_xwin_fw}/Windows Kits/10/include/10.0.22621/um;${_xwin_fw}/Windows Kits/10/include/10.0.22621/shared;${_xwin_fw}/Windows Kits/10/include/10.0.22621/winrt'
+        "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/include;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/um;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/shared;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'
 "
         "export TMP='C:\\tmp'
 "
@@ -854,7 +869,7 @@ string(TIMESTAMP XER_DAY "%j")
 file(TO_CMAKE_PATH "${XER_PREFIX}" _ff_prefix)
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _ff_xwin)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "$(WINDRES) $(IFLAGS)")
-file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" "$(WINDRES) $(IFLAGS) -I'${_ff_prefix}/include' -I'${_ff_xwin}/VC/Tools/MSVC/14.44.17.14/include' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/ucrt' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/um' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/shared' -I'${_ff_xwin}/Windows Kits/10/include/10.0.22621/winrt'")
+file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" "$(WINDRES) $(IFLAGS) -I'${_ff_prefix}/include' -I'${_ff_xwin}/VC/Tools/MSVC/${XER_MSVC_VER}/include' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/um' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/shared' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'")
 
 ep_automake(ffmpeg
     GIT https://github.com/FFmpeg/FFmpeg.git
@@ -866,8 +881,8 @@ ep_automake(ffmpeg
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
          --host-cc=clang-cl
-         "--host-cflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin -fuse-ld=lld'"
-         "--host-ldflags='/winsysroot C:/Users/alino/repos/XER/third_party/toolchains/xwin -fuse-ld=lld'"
+         "--host-cflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'"
+         "--host-ldflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'"
          "--extra-version=XERBuild-7.1.1-${XER_YEAR}:${XER_DAY}"
          --nm=llvm-nm --ar=llvm-ar --ranlib=llvm-ranlib
          --strip=llvm-strip --x86asmexe=nasm
@@ -875,8 +890,8 @@ ep_automake(ffmpeg
          --windres=llvm-windres
          --pkg-config=pkg-config
          --pkg-config-flags=--static
-         --nvcc=C:/Users/alino/repos/XER/third_party/toolchains/llvm-project/bin/clang.exe
-         "--nvccflags='--cuda-path=C:/Users/alino/repos/XER/third_party/toolchains/cuda --cuda-gpu-arch=sm_86 -O2'" --disable-cuda-nvcc --enable-cuda-llvm
+         "--nvcc=${XER_TOOLCHAINS}/llvm-project/bin/clang.exe"
+         "--nvccflags='--cuda-path=${XER_TOOLCHAINS}/cuda --cuda-gpu-arch=sm_86 -O2'" --disable-cuda-nvcc --enable-cuda-llvm
          --enable-cuvid --enable-d3d11va --enable-d3d12va
          --enable-dxva2 --enable-ffnvcodec
          --enable-static --disable-shared
@@ -1040,7 +1055,7 @@ ExternalProject_Add(v8
     DOWNLOAD_COMMAND "${CMAKE_COMMAND}"
         "-DWORK=${_v8_work}"
         "-DDEPOT_TOOLS=${CMAKE_BINARY_DIR}/ep/v8/depot_tools"
-        "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+        "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
         "-DPWSH_DIR=${XER_TOOLCHAINS}/powershell"
         "-DREV=refs/branch-heads/12.4"
         -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Fetch.cmake"
@@ -1052,15 +1067,15 @@ ExternalProject_Add(v8
         "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
         "-DMSVC_RT=${XER_TOOLCHAINS}/msvcrt"
         "-DSDK=${XER_TOOLCHAINS}/win10sdk"
-        "-DSDK_VER=10.0.22621"
+        "-DSDK_VER=${XER_WINSDK_VER}"
         "-DPREFIX=${XER_PREFIX}"
-        "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+        "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
         -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Gen.cmake"
     BUILD_COMMAND "${CMAKE_COMMAND}"
         "-DOUT=${_v8_out}"
         "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
         "-DNINJA=${XER_TOOLCHAINS}/ninja/ninja.exe"
-        "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+        "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
         -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Build.cmake"
     INSTALL_COMMAND "${CMAKE_COMMAND}"
         "-DV8_SRC=${_v8_work}/v8"
@@ -1102,7 +1117,7 @@ set(_ossl_env
     "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
     "-DMSVC_RT=${XER_TOOLCHAINS}/msvcrt"
     "-DSDK=${XER_TOOLCHAINS}/win10sdk"
-    "-DSDK_VER=10.0.22621"
+    "-DSDK_VER=${XER_WINSDK_VER}"
     "-DPREFIX=${XER_PREFIX}")
 ExternalProject_Add(openssl
     GIT_REPOSITORY https://github.com/openssl/openssl.git
@@ -1252,7 +1267,10 @@ ep_cmake(mupdf
 
 # skia — 2D graphics for src/ui (ganesh D3D + skottie/svg/pdf modules).
 # gn gen pins the project clang-cl toolchain through skia's own args;
-# fauxvs/fauxsdk are junction views giving gn the classic VS layout.
+# fauxvs/fauxsdk are junction views giving gn the classic VS layout;
+# FAUX_VC_VER must match the dir name Install.ps1 creates under
+# toolchains/fauxvs/VC/Tools/MSVC/ ($FauxVcVer).
+set(FAUX_VC_VER "14.44.35207")
 set(_skia_work "${CMAKE_BINARY_DIR}/ep/skia/work")
 set(_skia_out "${_skia_work}/skia/out/xer")
 set(_skia_env
@@ -1261,11 +1279,11 @@ set(_skia_env
     "-DGN=${XER_TOOLCHAINS}/gn/gn.exe"
     "-DNINJA=${XER_TOOLCHAINS}/ninja/ninja.exe"
     "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
-    "-DPYTHON_DIR=C:/Users/alino/AppData/Local/Programs/Python/Python313"
+    "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
     "-DFAUX_VS=${XER_TOOLCHAINS}/fauxvs"
-    "-DVC_VER=14.44.35207"
+    "-DVC_VER=${FAUX_VC_VER}"
     "-DFAUX_SDK=${XER_TOOLCHAINS}/fauxsdk"
-    "-DSDK_VER=10.0.22621"
+    "-DSDK_VER=${XER_WINSDK_VER}"
     "-DPREFIX=${XER_PREFIX}")
 ExternalProject_Add(skia
     PREFIX "${CMAKE_BINARY_DIR}/ep/skia"

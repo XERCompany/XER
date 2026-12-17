@@ -156,7 +156,7 @@ int RunShell(HINSTANCE instance) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = ShellWndProc;
     wc.hInstance = instance;
-    wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512)); // IDC_ARROW
     wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
     wc.lpszClassName = L"XERBrowserShell";
     RegisterClassW(&wc);
@@ -202,8 +202,10 @@ int RunShell(HINSTANCE) {
 
 #endif  // XER_HAS_CEF
 
-int WINAPI WinMain(HINSTANCE instance, HINSTANCE, LPSTR, int) {
-    return RunShell(instance);
+// The project links every WIN32 exe with /ENTRY:mainCRTStartup, so the
+// entry point is plain main() — grab the HINSTANCE off the module handle.
+int main() {
+    return RunShell(GetModuleHandleW(nullptr));
 }
 
 #endif  // _WIN32

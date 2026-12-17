@@ -28,6 +28,14 @@ $ProgressPreference    = 'SilentlyContinue'   # IWR is unusably slow otherwise
 # Pinned versions — bump deliberately, never float.
 $LlvmVersion  = '21.1.0'
 $XwinVersion  = '0.6.5'
+$PyVersion    = '3.13.17'
+$MesonVersion = '1.12.1'
+$FauxVcVer    = '14.44.35207'
+# CUDA redist component versions (redist manifest for CUDA 13.5)
+$CudartVer    = '13.5.76'
+$CrtVer       = '13.5.79'
+$CcclVer      = '13.3.5.0.6'
+$LibNvvmVer   = '13.5.79'
 $NinjaVersion = '1.13.2'
 $MakeZipUrl   = 'https://sourceforge.net/projects/ezwinports/files/make-4.4.1-without-guile-w32-bin.zip/download'
 $BusyboxUrl   = 'https://frippery.org/files/busybox/busybox64u.exe'
@@ -120,6 +128,53 @@ if (-not (Test-Path "$xwinDir\Windows Kits")) {
     if ($LASTEXITCODE) { throw "xwin splat failed" }
 }
 Write-Host "ok        xwin          $xwinDir"
+
+# ---------------------------------------------------- vs compat junctions ---
+# OpenSSL/skia/v8 build scripts expect the classic VS layout
+# (VC/Tools/MSVC/<ver> and Windows Kits/<ver>) — junction views over the
+# xwin sysroot provide it without duplicating gigabytes of CRT/SDK payloads.
+$msvcrtDir  = Join-Path $ToolchainRoot 'msvcrt'
+$win10sdkDir = Join-Path $ToolchainRoot 'win10sdk'
+if (-not (Test-Path (Join-Path $msvcrtDir 'include'))) {
+    $vcSrc = Get-ChildItem (Join-Path $xwinDir 'VC/Tools/MSVC') -Directory |
+        Sort-Object Name -Descending | Select-Object -First 1
+    if (-not $vcSrc) { throw "xwin MSVC dir missing under $xwinDir" }
+    New-Item -ItemType Junction -Path $msvcrtDir -Target $vcSrc.FullName | Out-Null
+}
+if (-not (Test-Path (Join-Path $win10sdkDir 'Include'))) {
+    New-Item -ItemType Junction -Path $win10sdkDir -Target (Join-Path $xwinDir 'Windows Kits/10') | Out-Null
+}
+# skia's gn toolchain wants <vs>/VC/Tools/MSVC/<vc_ver> and
+# <root>/Windows Kits/10 — the faux views satisfy those lookups; the dir
+# name under MSVC/ is the token passed as gn's win_toolchain_version.
+$fauxVcDir = Join-Path $ToolchainRoot "fauxvs/VC/Tools/MSVC/$FauxVcVer"
+if (-not (Test-Path (Join-Path $fauxVcDir 'include'))) {
+    New-Item -ItemType Directory -Force $fauxVcDir | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $fauxVcDir 'include') -Target (Join-Path $msvcrtDir 'include') | Out-Null
+    New-Item -ItemType Junction -Path (Join-Path $fauxVcDir 'lib') -Target (Join-Path $msvcrtDir 'lib') | Out-Null
+}
+$fauxSdkDir = Join-Path $ToolchainRoot 'fauxsdk'
+$fauxKits = Join-Path $fauxSdkDir 'Windows Kits'
+if (-not (Test-Path (Join-Path $fauxKits '10'))) {
+    if (Test-Path $fauxKits) { (Get-Item $fauxKits).Delete() }
+    New-Item -ItemType Directory -Force $fauxSdkDir | Out-Null
+    New-Item -ItemType Junction -Path $fauxKits -Target (Join-Path $xwinDir 'Windows Kits') | Out-Null
+}
+Write-Host "ok        vs-junctions  msvcrt win10sdk fauxvs fauxsdk"
+
+# -------------------------------------------------------------- gbash -------
+# autoconf EPs need real GNU sed/gawk (busybox's are too weak); git-for-windows
+# ships them under usr/bin — junction the install instead of copying ~300MB.
+$gbashDir = Join-Path $ToolchainRoot 'gbash'
+if (-not (Test-Path (Join-Path $gbashDir 'usr/bin/sed.exe'))) {
+    $gitRoot = Join-Path $env:ProgramFiles 'Git'
+    if (Test-Path (Join-Path $gitRoot 'usr/bin/sed.exe')) {
+        New-Item -ItemType Junction -Path $gbashDir -Target $gitRoot | Out-Null
+    } else {
+        Write-Warning 'Git for Windows not found — autoconf deps need usr/bin/sed.exe + gawk.exe'
+    }
+}
+Write-Host "ok        gbash         $gbashDir"
 
 # ---------------------------------------------------------------- ninja ----
 $ninjaDir = Join-Path $ToolchainRoot 'ninja'
@@ -247,22 +302,78 @@ if (-not (Test-Path (Join-Path $perlDir 'perl/bin/perl.exe'))) {
 }
 Write-Host "ok        perl          $perlDir"
 
+# ------------------------------------------------------------- python -------
+# CPython (NuGet distro, self-contained under tools/) + meson — the meson
+# EPs (pixman/cairo/fontconfig) and the v8 depot scripts need both.
+$pyDir = Join-Path $ToolchainRoot 'python'
+if (-not (Test-Path (Join-Path $pyDir 'tools/python.exe'))) {
+    Write-Host '=== python (nuget) ==='
+    $zip = Join-Path $Dl "python-$PyVersion-nuget.zip"
+    Get-File "https://api.nuget.org/v3-flatcontainer/python/$PyVersion/python.$PyVersion.nupkg" $zip
+    Expand-ZipFile $zip $pyDir
+}
+Write-Host "ok        python        $pyDir"
+
+$mesonExe = Join-Path $pyDir 'tools/Scripts/meson.exe'
+if (-not (Test-Path $mesonExe)) {
+    Write-Host '=== meson (pip) ==='
+    & (Join-Path $pyDir 'tools/python.exe') -m pip install --disable-pip-version-check -q "meson==$MesonVersion"
+    if ($LASTEXITCODE) { throw "pip install meson failed" }
+}
+Write-Host "ok        meson         $mesonExe"
+
 # ------------------------------------------------------------ nmake ---------
 # nmake.exe is self-contained — mirrored from the local VS BuildTools install
 # (OpenSSL's generated makefile needs it; clang-cl covers compile/link).
+# Fallback: jom (Qt's nmake clone) on machines without VS, e.g. CI runners.
 $nmakeDir = Join-Path $ToolchainRoot 'nmake'
 if (-not (Test-Path (Join-Path $nmakeDir 'nmake.exe'))) {
-    $msvcBin = Get-ChildItem "$env:ProgramFiles(x86)/Microsoft Visual Studio/2022/*/VC/Tools/MSVC/*/bin/Hostx64/x64/nmake.exe" -ErrorAction SilentlyContinue |
+    $msvcBin = Get-ChildItem "$env:ProgramFiles(x86)/Microsoft Visual Studio/2022/*/VC/Tools/MSVC/*/bin/Hostx64/x64/nmake.exe",
+        "$env:ProgramFiles/Microsoft Visual Studio/2022/*/VC/Tools/MSVC/*/bin/Hostx64/x64/nmake.exe" -ErrorAction SilentlyContinue |
         Sort-Object FullName -Descending | Select-Object -First 1
+    New-Item -ItemType Directory -Force -Path $nmakeDir | Out-Null
     if ($msvcBin) {
-        Write-Host '=== nmake ==='
-        New-Item -ItemType Directory -Force -Path $nmakeDir | Out-Null
+        Write-Host '=== nmake (VS BuildTools) ==='
         Copy-Item $msvcBin.FullName $nmakeDir
     } else {
-        Write-Host 'skip      nmake (VS BuildTools nao encontrado)'
+        Write-Host '=== nmake (jom) ==='
+        $jzip = Join-Path $Dl 'jom.zip'
+        Get-File 'https://download.qt.io/official_releases/jom/jom_1_1_4.zip' $jzip
+        $jstage = Join-Path $Dl 'jom-stage'
+        Expand-ZipFile $jzip $jstage
+        Copy-Item (Join-Path $jstage 'jom.exe') (Join-Path $nmakeDir 'nmake.exe')
+        Remove-Item -Recurse -Force $jstage
     }
 }
 Write-Host "ok        nmake         $nmakeDir"
+
+# -------------------------------------------------------------- cuda --------
+# Minimal CUDA toolkit tree for clang's --cuda-path (ffmpeg compiles its .cu
+# kernels with clang -cuda_llvm, not nvcc): include/ headers + nvvm/libdevice.
+# Official NVIDIA redist archives — ~70MB vs the multi-GB installer.
+$cudaDir = Join-Path $ToolchainRoot 'cuda'
+if (-not (Test-Path (Join-Path $cudaDir 'nvvm/libdevice/libdevice.10.bc'))) {
+    Write-Host '=== cuda (redist subset) ==='
+    $redist = 'https://developer.download.nvidia.com/compute/cuda/redist'
+    $parts = @(
+        "cuda_cudart/windows-x86_64/cuda_cudart-windows-x86_64-$CudartVer-archive.zip",
+        "cuda_crt/windows-x86_64/cuda_crt-windows-x86_64-$CrtVer-archive.zip",
+        "cccl/windows-x86_64/cccl-windows-x86_64-$CcclVer-archive.zip",
+        "libnvvm/windows-x86_64/libnvvm-windows-x86_64-$LibNvvmVer-archive.zip")
+    New-Item -ItemType Directory -Force -Path $cudaDir | Out-Null
+    foreach ($p in $parts) {
+        $zip = Join-Path $Dl (Split-Path $p -Leaf)
+        Get-File "$redist/$p" $zip
+        $stage = Join-Path $Dl 'cuda-stage'
+        if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+        Expand-ZipFile $zip $stage
+        # every archive nests under <pkg>-<ver>-archive/ — merge its contents
+        $inner = Join-Path $stage ((Get-ChildItem $stage -Directory | Select-Object -First 1).Name)
+        Copy-Item -Recurse -Force (Join-Path $inner '*') $cudaDir
+        Remove-Item -Recurse -Force $stage
+    }
+}
+Write-Host "ok        cuda          $cudaDir"
 
 Write-Host ''
 Write-Host 'Toolchain ready. Configure deps superbuild with:'
