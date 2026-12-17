@@ -36,8 +36,9 @@ elseif(MSVC)
                 INTERFACE "${_ARCHIVE_DEP_${_dep}}")
         endif()
     endforeach()
-    # xmllite: CreateXmlReader for XAR TOC support — system import lib.
-    target_link_libraries(LibArchive::LibArchive INTERFACE xmllite)
+    # xmllite: CreateXmlReader for XAR TOC support; bcrypt: CNG Zip
+    # encryption helpers. Both are Windows system import libraries.
+    target_link_libraries(LibArchive::LibArchive INTERFACE xmllite bcrypt)
 endif()
 
 add_library(XER_Archive STATIC
