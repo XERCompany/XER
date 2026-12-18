@@ -894,17 +894,13 @@ void ReleaseVideoEncodeState(VideoEncodeState* state) {
     // the unbuffered capture names the exact free that hangs or crashes —
     // the failure sits somewhere in this teardown and the coarse mux-level
     // traces only bracketed it.
-    XER_MUX_LOG("release: video codec free begin
-");
+    XER_MUX_LOG("release: video codec free begin\n");
     avcodec_free_context(&state->codec_context);
-    XER_MUX_LOG("release: video codec free done
-");
+    XER_MUX_LOG("release: video codec free done\n");
     if (state->sws_context != nullptr) {
-        XER_MUX_LOG("release: sws free begin
-");
+        XER_MUX_LOG("release: sws free begin\n");
         sws_freeContext(state->sws_context);
-        XER_MUX_LOG("release: sws free done
-");
+        XER_MUX_LOG("release: sws free done\n");
         state->sws_context = nullptr;
     }
     state->stream = nullptr;
@@ -915,24 +911,18 @@ void ReleaseAudioEncodeState(AudioEncodeState* state) {
     if (state == nullptr) {
         return;
     }
-    XER_MUX_LOG("release: audio codec free begin
-");
+    XER_MUX_LOG("release: audio codec free begin\n");
     avcodec_free_context(&state->codec_context);
-    XER_MUX_LOG("release: audio codec free done
-");
+    XER_MUX_LOG("release: audio codec free done\n");
     if (state->swr_context != nullptr) {
-        XER_MUX_LOG("release: swr free begin
-");
+        XER_MUX_LOG("release: swr free begin\n");
         swr_free(&state->swr_context);
-        XER_MUX_LOG("release: swr free done
-");
+        XER_MUX_LOG("release: swr free done\n");
     }
     if (state->fifo != nullptr) {
-        XER_MUX_LOG("release: fifo free begin
-");
+        XER_MUX_LOG("release: fifo free begin\n");
         av_audio_fifo_free(state->fifo);
-        XER_MUX_LOG("release: fifo free done
-");
+        XER_MUX_LOG("release: fifo free done\n");
         state->fifo = nullptr;
     }
     state->stream = nullptr;
