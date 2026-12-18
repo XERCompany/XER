@@ -15,7 +15,10 @@ android {
         versionName = "1.0"
 
         ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            abiFilters += (System.getenv("XER_ANDROID_ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64")
+                .split(",")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
         }
         externalNativeBuild {
             cmake {

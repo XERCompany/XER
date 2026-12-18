@@ -1,19 +1,43 @@
 cmake_minimum_required(VERSION 3.22.1)
 project(xer_native_audio LANGUAGES CXX)
 
-# Minimal Android-oriented build of the audio pieces used by tools/native.
-# The full XER_AudioCore target intentionally is not reused here: it carries
+# Android-oriented build of the portable XER implementation subset. The full
+# desktop XER_AudioCore target intentionally is not reused here: it carries
 # desktop-only devices, SDL, VST3, pthreadpool/fxdiv and FFTW/MKL dependencies.
-# This target compiles the same public XER implementation files with the same
-# include roots, but only the codec/DSP/FX subset needed on Android.
+# Project libraries are mandatory and come from tools/build-deps/native in
+# third_party/prefix-native/<abi>; there are no source-level fallback
+# implementations for absl, range-v3, ICU, FFmpeg, or the codec dependencies.
 
 get_filename_component(XER_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
-set(XER_DEPS_PREFIX "" CACHE PATH "deps prefix (third_party/prefix)")
+set(XER_DEPS_PREFIX "" CACHE PATH "Android deps prefix root (third_party/prefix-native)")
+if(NOT ANDROID_ABI AND CMAKE_ANDROID_ARCH_ABI)
+    set(ANDROID_ABI "${CMAKE_ANDROID_ARCH_ABI}")
+endif()
+
+if(NOT XER_DEPS_PREFIX AND EXISTS "${XER_ROOT}/third_party/prefix-native/${ANDROID_ABI}/include")
+    set(XER_DEPS_PREFIX "${XER_ROOT}/third_party/prefix-native")
+endif()
 if(ANDROID AND XER_DEPS_PREFIX AND EXISTS "${XER_DEPS_PREFIX}/${ANDROID_ABI}/include")
-    # CI installs deps once per Android ABI below this
-    # directory; local single-ABI builds may still use the prefix directly.
     set(XER_DEPS_PREFIX "${XER_DEPS_PREFIX}/${ANDROID_ABI}")
 endif()
+if(NOT XER_DEPS_PREFIX OR NOT EXISTS "${XER_DEPS_PREFIX}/include")
+    message(FATAL_ERROR
+        "Android XER dependencies were not found. Build them with "
+        "tools/native/scripts/Build-AndroidDeps.sh or pass "
+        "-DXER_DEPS_PREFIX=<third_party/prefix-native>.")
+endif()
+
+foreach(required_header
+        absl/strings/ascii.h
+        range/v3/algorithm/copy.hpp
+        unicode/normalizer2.h
+        re2/re2.h
+        zlib.h
+        libavcodec/avcodec.h)
+    if(NOT EXISTS "${XER_DEPS_PREFIX}/include/${required_header}")
+        message(FATAL_ERROR "Missing Android dependency header: ${XER_DEPS_PREFIX}/include/${required_header}")
+    endif()
+endforeach()
 
 set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/async_io/log_and_debug/io_perf_counter.cc
@@ -48,20 +72,69 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/audio/spatial_panorama/fx_spatial_panorama.cc
     ${XER_ROOT}/src/audio/file_io_codecs/codec_wav_pcm.cc
     ${XER_ROOT}/src/audio/file_io_codecs/pcm_format.cc
+    ${XER_ROOT}/src/helper/string_utils.cc
+    ${XER_ROOT}/src/helper/buffer.cc
+    ${XER_ROOT}/src/helper/compression_codec.cc
+    ${XER_ROOT}/src/helper/file_diff.cc
+    ${XER_ROOT}/src/content/network/http/http_sync_request.cc
+    ${XER_ROOT}/src/wrapper/ffmpeg/ffmpeg_engine_bridge.cc
+    ${XER_ROOT}/src/wrapper/skia/skia_engine_bridge.cc
+    ${XER_ROOT}/src/wrapper/skia/skia_engine_bridge_fx.cc
+    ${XER_ROOT}/src/audio/file_io_codecs/codec_ffmpeg_decode_helper.cc
+    ${XER_ROOT}/src/audio/file_io_codecs/codec_ffmpeg_encode_helper.cc
+    ${XER_ROOT}/src/audio/file_io_codecs/codec_mp3_lame.cc
+    ${XER_ROOT}/src/audio/file_io_codecs/codec_ogg_vorbis.cc
+    ${XER_ROOT}/src/cache/cache_configuration.cc
+    ${XER_ROOT}/src/cache/cache_entry.cc
+    ${XER_ROOT}/src/cache/cache_manager.cc
+    ${XER_ROOT}/src/cache/cache_storage.cc
+    ${XER_ROOT}/src/cache/cache_utils.cc
+    ${XER_ROOT}/src/cache/persistent_storage.cc
+    ${XER_ROOT}/src/cache/temporary_storage.cc
+    ${XER_ROOT}/src/content/passwordgen/password_generator.cc
+    ${XER_ROOT}/src/sql/storage/sqlite_database.cc
+    ${XER_ROOT}/src/tz/tz.cc
+    ${XER_ROOT}/src/content/archive/archive_manager.cc
+    ${XER_ROOT}/src/node_graph/node_graph.cc
+    ${XER_ROOT}/src/node_graph/node_graph_builtins.cc
+    ${XER_ROOT}/src/node_graph/node_graph_executor.cc
+    ${XER_ROOT}/src/node_graph/node_graph_ext.cc
+    ${XER_ROOT}/src/node_graph/node_graph_history.cc
+    ${XER_ROOT}/src/node_graph/node_graph_json.cc
+    ${XER_ROOT}/src/node_graph/node_graph_registry.cc
+    ${XER_ROOT}/src/node_graph/node_graph_serializer.cc
+    ${XER_ROOT}/src/node_graph/node_graph_value.cc
+    ${XER_ROOT}/src/flux/core/flux_config.cc
+    ${XER_ROOT}/src/flux/core/logger.cc
+    ${XER_ROOT}/src/flux/terminal/terminal_buffer.cc
+    ${XER_ROOT}/src/flux/terminal/terminal_emulator.cc
+    ${XER_ROOT}/src/flux/terminal/terminal_interface.cc
+    ${XER_ROOT}/src/flux/terminal/terminal_manager.cc
+    ${XER_ROOT}/src/flux/terminal/terminal_output_renderer.cc
+    ${XER_ROOT}/src/flux/terminal/terminal_size_detector.cc
+    ${XER_ROOT}/src/image/core/color_space.cc
+    ${XER_ROOT}/src/image/core/image_buffer.cc
+    ${XER_ROOT}/src/image/core/image_descriptor.cc
+    ${XER_ROOT}/src/image/core/pixel_format.cc
+    ${XER_ROOT}/src/image/decoding/base_decoder.cc
+    ${XER_ROOT}/src/image/decoding/decoder_factory.cc
+    ${XER_ROOT}/src/image/decoding/magic_number_detector.cc
+    ${XER_ROOT}/src/image/decoding/multi_page_decoder.cc
+    ${XER_ROOT}/src/image/decoding/raster_decoder.cc
+    ${XER_ROOT}/src/image/formats/exr_decoder.cc
+    ${XER_ROOT}/src/image/formats/gif_decoder.cc
+    ${XER_ROOT}/src/image/formats/heif_decoder.cc
+    ${XER_ROOT}/src/image/formats/jpeg_decoder.cc
+    ${XER_ROOT}/src/image/formats/png_decoder.cc
+    ${XER_ROOT}/src/image/formats/psd_decoder.cc
+    ${XER_ROOT}/src/image/formats/raw_cr2_decoder.cc
+    ${XER_ROOT}/src/image/formats/tiff_decoder.cc
+    ${XER_ROOT}/src/image/formats/webp_decoder.cc
+    ${XER_ROOT}/src/image/io/image_loader.cc
+    ${XER_ROOT}/src/image/io/image_saver.cc
+    ${XER_ROOT}/src/image/tools/crop_tool.cc
+    ${XER_ROOT}/src/image/tools/transform_tool.cc
 )
-
-set(XER_ANDROID_HAVE_ABSL OFF)
-if(XER_DEPS_PREFIX AND EXISTS "${XER_DEPS_PREFIX}/include/absl/strings/ascii.h")
-    set(XER_ANDROID_HAVE_ABSL ON)
-    list(APPEND XER_NATIVE_AUDIO_SOURCES
-        ${XER_ROOT}/src/helper/string_utils.cc
-        ${XER_ROOT}/src/wrapper/ffmpeg/ffmpeg_engine_bridge.cc
-        ${XER_ROOT}/src/audio/file_io_codecs/codec_ffmpeg_decode_helper.cc
-        ${XER_ROOT}/src/audio/file_io_codecs/codec_ffmpeg_encode_helper.cc
-        ${XER_ROOT}/src/audio/file_io_codecs/codec_mp3_lame.cc
-        ${XER_ROOT}/src/audio/file_io_codecs/codec_ogg_vorbis.cc
-    )
-endif()
 
 add_library(xer_native_audio STATIC ${XER_NATIVE_AUDIO_SOURCES})
 target_compile_features(xer_native_audio PUBLIC cxx_std_23)
@@ -69,49 +142,153 @@ target_include_directories(xer_native_audio
     PUBLIC
         ${XER_ROOT}/src
         ${XER_ROOT}/src/audio
+        ${XER_DEPS_PREFIX}/include
 )
-if(XER_DEPS_PREFIX)
-    target_include_directories(xer_native_audio PUBLIC "${XER_DEPS_PREFIX}/include")
-    target_link_directories(xer_native_audio PUBLIC "${XER_DEPS_PREFIX}/lib")
-endif()
 target_compile_options(xer_native_audio PRIVATE -Wall -Wextra -Wpedantic -O2)
 target_compile_definitions(xer_native_audio PUBLIC
-    XER_ANDROID_HAVE_COMPRESSED_CODECS=$<IF:$<BOOL:${XER_ANDROID_HAVE_ABSL}>,1,0>
-    ENGINE_HAS_FFMPEG_AVFILTER=0
-    ENGINE_HAS_FFMPEG_AVDEVICE=0
-    ENGINE_HAS_ICU=0
+    XER_ANDROID_HAVE_COMPRESSED_CODECS=1
+    ENGINE_HAS_FFMPEG_BRIDGE=1
+    ENGINE_HAS_FFMPEG_AVFILTER=1
+    ENGINE_HAS_FFMPEG_AVDEVICE=1
+    ENGINE_HAS_ICU=1
+    U_STATIC_IMPLEMENTATION=1
+    XER_IMAGE_ENABLE_SKIA_SVG=0
+    ENGINE_HAS_SKIA_BRIDGE=1
 )
 
-# If an Android ABI FFmpeg build is present in the deps prefix, enable
-# the real XER FFmpeg bridge. Without it the same XER codec facade remains
-# linked and reports a clean backend-unavailable error for compressed formats.
-if(XER_ANDROID_HAVE_ABSL AND XER_DEPS_PREFIX)
-    find_path(XER_FFMPEG_INCLUDE_DIR libavcodec/avcodec.h
-        PATHS "${XER_DEPS_PREFIX}/include" NO_DEFAULT_PATH)
-    find_library(XER_AVFORMAT_LIBRARY NAMES avformat PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
-    find_library(XER_AVCODEC_LIBRARY NAMES avcodec PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
-    find_library(XER_AVUTIL_LIBRARY NAMES avutil PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
-    find_library(XER_SWRESAMPLE_LIBRARY NAMES swresample PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH)
-    if(XER_FFMPEG_INCLUDE_DIR AND XER_AVFORMAT_LIBRARY AND XER_AVCODEC_LIBRARY AND
-       XER_AVUTIL_LIBRARY AND XER_SWRESAMPLE_LIBRARY)
-        target_compile_definitions(xer_native_audio PUBLIC ENGINE_HAS_FFMPEG_BRIDGE=1)
-        target_link_libraries(xer_native_audio PUBLIC
-            ${XER_AVFORMAT_LIBRARY}
-            ${XER_AVCODEC_LIBRARY}
-            ${XER_SWRESAMPLE_LIBRARY}
-            ${XER_AVUTIL_LIBRARY}
-        )
-    else()
-        target_compile_definitions(xer_native_audio PUBLIC ENGINE_HAS_FFMPEG_BRIDGE=0)
-    endif()
+find_package(absl CONFIG REQUIRED PATHS "${XER_DEPS_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_package(re2 CONFIG QUIET PATHS "${XER_DEPS_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
+find_package(range-v3 CONFIG QUIET PATHS "${XER_DEPS_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 
-    find_package(absl CONFIG QUIET PATHS "${XER_DEPS_PREFIX}" NO_DEFAULT_PATH)
-    if(TARGET absl::strings)
-        target_link_libraries(xer_native_audio PUBLIC absl::strings)
-    endif()
-    if(TARGET absl::str_format)
-        target_link_libraries(xer_native_audio PUBLIC absl::str_format)
-    endif()
+function(xer_require_library out_var)
+    find_library(${out_var} NAMES ${ARGN} PATHS "${XER_DEPS_PREFIX}/lib" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH REQUIRED)
+    set(${out_var} "${${out_var}}" PARENT_SCOPE)
+endfunction()
+
+xer_require_library(XER_AVFORMAT_LIBRARY avformat)
+xer_require_library(XER_AVCODEC_LIBRARY avcodec)
+xer_require_library(XER_AVUTIL_LIBRARY avutil)
+xer_require_library(XER_AVFILTER_LIBRARY avfilter)
+xer_require_library(XER_POSTPROC_LIBRARY postproc)
+xer_require_library(XER_AVXERSOCKET_LIBRARY avxersocket)
+xer_require_library(XER_AVDEVICE_LIBRARY avdevice)
+xer_require_library(XER_SWRESAMPLE_LIBRARY swresample)
+xer_require_library(XER_SWSCALE_LIBRARY swscale)
+xer_require_library(XER_OPENSSL_SSL_LIBRARY ssl)
+xer_require_library(XER_OPENSSL_CRYPTO_LIBRARY crypto)
+xer_require_library(XER_ZLIB_LIBRARY z)
+xer_require_library(XER_ICUUC_LIBRARY icuuc)
+xer_require_library(XER_ICUDATA_LIBRARY icudata)
+xer_require_library(XER_ARCHIVE_LIBRARY archive)
+xer_require_library(XER_X264_LIBRARY x264)
+xer_require_library(XER_X265_LIBRARY x265)
+xer_require_library(XER_LAME_LIBRARY mp3lame lame)
+xer_require_library(XER_VORBIS_LIBRARY vorbis)
+xer_require_library(XER_VORBISENC_LIBRARY vorbisenc)
+xer_require_library(XER_OGG_LIBRARY ogg)
+xer_require_library(XER_OPUS_LIBRARY opus)
+xer_require_library(XER_WEBPDEMUX_LIBRARY webpdemux)
+xer_require_library(XER_WEBPMUX_LIBRARY webpmux)
+xer_require_library(XER_WEBP_LIBRARY webp)
+xer_require_library(XER_SHARPYUV_LIBRARY sharpyuv)
+xer_require_library(XER_AOM_LIBRARY aom)
+xer_require_library(XER_OPENJPEG_LIBRARY openjp2)
+xer_require_library(XER_FREETYPE_LIBRARY freetype)
+xer_require_library(XER_FONTCONFIG_LIBRARY fontconfig)
+xer_require_library(XER_HARFBUZZ_LIBRARY harfbuzz)
+xer_require_library(XER_XML2_LIBRARY xml2)
+xer_require_library(XER_LZMA_LIBRARY lzma)
+xer_require_library(XER_BZIP2_LIBRARY bz2)
+xer_require_library(XER_LZ4_LIBRARY lz4)
+xer_require_library(XER_ZSTD_LIBRARY zstd)
+xer_require_library(XER_EXPAT_LIBRARY expat)
+xer_require_library(XER_CURL_LIBRARY curl)
+xer_require_library(XER_SQLITE_LIBRARY sqlite3)
+xer_require_library(XER_SKIA_LIBRARY skia)
+xer_require_library(XER_PNG_LIBRARY png png16)
+xer_require_library(XER_JPEG_LIBRARY jpeg jpeg-static)
+xer_require_library(XER_BROTLI_DEC_LIBRARY brotlidec)
+xer_require_library(XER_BROTLI_COMMON_LIBRARY brotlicommon)
+
+# Static codec libraries have cyclic cross-references; repeating the FFmpeg
+# group is intentional and portable for both GNU-like and Android lld linkers.
+target_link_libraries(xer_native_audio PUBLIC
+    absl::strings
+    absl::str_format
+    ${XER_AVDEVICE_LIBRARY}
+    ${XER_AVFILTER_LIBRARY}
+    ${XER_POSTPROC_LIBRARY}
+    ${XER_AVXERSOCKET_LIBRARY}
+    ${XER_AVFORMAT_LIBRARY}
+    ${XER_AVCODEC_LIBRARY}
+    ${XER_SWRESAMPLE_LIBRARY}
+    ${XER_SWSCALE_LIBRARY}
+    ${XER_AVUTIL_LIBRARY}
+    ${XER_X264_LIBRARY}
+    ${XER_X265_LIBRARY}
+    ${XER_LAME_LIBRARY}
+    ${XER_VORBISENC_LIBRARY}
+    ${XER_VORBIS_LIBRARY}
+    ${XER_OGG_LIBRARY}
+    ${XER_OPUS_LIBRARY}
+    ${XER_WEBPDEMUX_LIBRARY}
+    ${XER_WEBPMUX_LIBRARY}
+    ${XER_WEBP_LIBRARY}
+    ${XER_SHARPYUV_LIBRARY}
+    ${XER_AOM_LIBRARY}
+    ${XER_OPENJPEG_LIBRARY}
+    ${XER_FREETYPE_LIBRARY}
+    ${XER_FONTCONFIG_LIBRARY}
+    ${XER_HARFBUZZ_LIBRARY}
+    ${XER_SKIA_LIBRARY}
+    ${XER_HARFBUZZ_LIBRARY}
+    ${XER_FONTCONFIG_LIBRARY}
+    ${XER_FREETYPE_LIBRARY}
+    ${XER_PNG_LIBRARY}
+    ${XER_JPEG_LIBRARY}
+    ${XER_BROTLI_DEC_LIBRARY}
+    ${XER_BROTLI_COMMON_LIBRARY}
+    ${XER_AVDEVICE_LIBRARY}
+    ${XER_AVFILTER_LIBRARY}
+    ${XER_POSTPROC_LIBRARY}
+    ${XER_AVXERSOCKET_LIBRARY}
+    ${XER_AVFORMAT_LIBRARY}
+    ${XER_AVCODEC_LIBRARY}
+    ${XER_SWRESAMPLE_LIBRARY}
+    ${XER_SWSCALE_LIBRARY}
+    ${XER_AVUTIL_LIBRARY}
+    ${XER_OPENSSL_SSL_LIBRARY}
+    ${XER_OPENSSL_CRYPTO_LIBRARY}
+    ${XER_CURL_LIBRARY}
+    ${XER_SQLITE_LIBRARY}
+    ${XER_ARCHIVE_LIBRARY}
+    ${XER_XML2_LIBRARY}
+    ${XER_LZMA_LIBRARY}
+    ${XER_BZIP2_LIBRARY}
+    ${XER_LZ4_LIBRARY}
+    ${XER_ZSTD_LIBRARY}
+    ${XER_EXPAT_LIBRARY}
+    ${XER_ZLIB_LIBRARY}
+    ${XER_ICUUC_LIBRARY}
+    ${XER_ICUDATA_LIBRARY}
+    m
+    dl
+    mediandk
+    camera2ndk
+)
+
+if(TARGET re2::re2)
+    target_link_libraries(xer_native_audio PUBLIC re2::re2)
+elseif(TARGET re2)
+    target_link_libraries(xer_native_audio PUBLIC re2)
+else()
+    xer_require_library(XER_RE2_LIBRARY re2)
+    target_link_libraries(xer_native_audio PUBLIC ${XER_RE2_LIBRARY})
+endif()
+if(TARGET range-v3::range-v3)
+    target_link_libraries(xer_native_audio PUBLIC range-v3::range-v3)
+elseif(TARGET range-v3)
+    target_link_libraries(xer_native_audio PUBLIC range-v3)
 endif()
 
 set_target_properties(xer_native_audio PROPERTIES POSITION_INDEPENDENT_CODE ON)

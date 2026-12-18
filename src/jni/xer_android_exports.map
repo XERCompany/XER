@@ -1,0 +1,6 @@
+{
+  global:
+    Java_com_xer_*;
+  local:
+    *;
+};

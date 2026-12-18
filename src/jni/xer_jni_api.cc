@@ -9,6 +9,7 @@
 #include "xer_fx_lab.h"
 #include "xer_spatial_audio.h"
 #include "xer_voice_transform.h"
+#include "xer_player_shared.h"
 
 namespace {
 
@@ -26,8 +27,7 @@ jstring ToJString(JNIEnv* env, const std::string& value) {
 }
 
 XER::AndroidAudio::XerAudioPlayer& Player() {
-    static auto* player = new XER::AndroidAudio::XerAudioPlayer();
-    return *player;
+    return XER::AndroidAudio::SharedAudioPlayer();
 }
 
 }  // namespace

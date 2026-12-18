@@ -1,8 +1,8 @@
 name: native-release
 
-# Tagged native SDK/APK release. This workflow deliberately does not use
-# actions/upload-artifact: every build job publishes its own file directly to
-# the GitHub Release for the native-v* tag.
+# Tagged native SDK/APK release. Native dependency prefixes are passed between
+# jobs as short-lived workflow artifacts; APK/SDK files are published directly
+# to the GitHub Release for the native-v* tag.
 
 on:
   push:
@@ -60,23 +60,49 @@ jobs:
               exit 1
             }
 
-  android-apks:
-    name: ${{ matrix.artifact }}
+  android-deps:
+    name: android-deps-${{ matrix.abi }}
     runs-on: ubuntu-22.04
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - app: AudioFXPlayer
-            artifact: xer-audiofx-player
-          - app: AudioConverter
-            artifact: xer-audio-converter
-          - app: AudioProbe
-            artifact: xer-audio-probe
-          - app: FxLab
-            artifact: xer-fxlab
-          - app: XERPlayer
-            artifact: xer-player
+        abi: [arm64-v8a, armeabi-v7a, x86_64]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install toolchain packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential git curl ca-certificates unzip python3-pip \
+            pkg-config nasm gperf perl python3 generate-ninja
+          pip3 install --user cmake ninja "meson>=1.3"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+
+      - name: Build strict Android native dependencies
+        env:
+          XER_NATIVE_JOBS: '4'
+        run: |
+          tools/native/scripts/Build-AndroidDeps.sh ${{ matrix.abi }}
+          mkdir -p out/native-prefix
+          tar -C third_party/prefix-native -czf \
+            "out/native-prefix/prefix-native-${{ matrix.abi }}.tar.gz" "${{ matrix.abi }}"
+
+      - name: Upload native prefix artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: prefix-native-${{ matrix.abi }}
+          path: out/native-prefix/prefix-native-${{ matrix.abi }}.tar.gz
+          compression-level: 0
+          retention-days: 1
+
+  android-apks:
+    name: android-apks
+    runs-on: ubuntu-22.04
+    needs: android-deps
 
     steps:
       - name: Checkout
@@ -92,9 +118,26 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential ninja-build git curl ca-certificates unzip python3-pip
-          pip3 install --user cmake
+            ca-certificates curl unzip python3-pip
+          pip3 install --user cmake ninja
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+
+      - name: Download native prefix artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: prefix-native-*
+          path: /tmp/xer-prefix-artifacts
+          merge-multiple: true
+
+      - name: Install native prefixes
+        run: |
+          set -euo pipefail
+          mkdir -p third_party/prefix-native
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            tar -xzf "/tmp/xer-prefix-artifacts/prefix-native-$abi.tar.gz" \
+              -C third_party/prefix-native
+          done
 
       - name: Install Gradle toolchain
         run: |
@@ -102,33 +145,42 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle-dist"
           echo "GRADLE_BIN=$RUNNER_TEMP/gradle-dist/gradle-8.10.2/bin/gradle" >> "$GITHUB_ENV"
 
-      - name: Build ${{ matrix.app }} release APK
-        working-directory: tools/native/${{ matrix.app }}
+      - name: Build release APKs
         env:
-          XER_DEPS_PREFIX: ${{ github.workspace }}/third_party/prefix-android
+          XER_DEPS_PREFIX: ${{ github.workspace }}/third_party/prefix-native
         run: |
-          "$GRADLE_BIN" --no-daemon assembleRelease
+          set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/out/native-release"
-          cp app/build/outputs/apk/release/app-release.apk \
-            "$GITHUB_WORKSPACE/out/native-release/${{ matrix.artifact }}-${{ env.RELEASE_TAG }}.apk"
+          for spec in \
+            AudioFXPlayer:xer-audiofx-player \
+            AudioConverter:xer-audio-converter \
+            AudioProbe:xer-audio-probe \
+            FxLab:xer-fxlab \
+            XERPlayer:xer-player \
+            XerApiConsole:xer-api-console; do
+            app="${spec%%:*}"
+            artifact="${spec##*:}"
+            echo "==> Building $app"
+            (cd "tools/native/$app" && "$GRADLE_BIN" --no-daemon assembleRelease)
+            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+              "$GITHUB_WORKSPACE/out/native-release/$artifact-${{ env.RELEASE_TAG }}.apk"
+          done
 
-      - name: Publish APK release asset
+      - name: Publish APK release assets
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
-          asset="out/native-release/${{ matrix.artifact }}-$TAG.apk"
           notes="XER native Android APKs and Windows SDK ${TAG} (${GITHUB_SHA})"
-          gh release create "$TAG" "$asset" \
+          gh release create "$TAG" \
             --title "XER native $TAG" \
             --notes "$notes" \
-            --target "$GITHUB_SHA" || \
-            gh release upload "$TAG" "$asset" --clobber || {
-              # Parallel matrix jobs can race the initial release creation.
-              for attempt in 1 2 3 4 5; do
-                sleep 2
-                gh release upload "$TAG" "$asset" --clobber && exit 0
-              done
-              exit 1
-            }
+            --target "$GITHUB_SHA" || true
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "$TAG" out/native-release/*.apk --clobber; then
+              exit 0
+            fi
+            sleep 2
+          done
+          exit 1

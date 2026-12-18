@@ -9,7 +9,9 @@
 #include "../formats/exr_decoder.h"
 #include "../formats/heif_decoder.h"
 #include "../formats/psd_decoder.h"
+#if !defined(XER_IMAGE_ENABLE_SKIA_SVG) || XER_IMAGE_ENABLE_SKIA_SVG
 #include "../formats/svg_decoder.h"
+#endif
 #include "../formats/raw_cr2_decoder.h"
 #include <filesystem>
 #include <algorithm>
@@ -40,7 +42,9 @@ void DecoderFactory::RegisterBuiltins() {
     Register(std::make_unique<ExrDecoder>());
     Register(std::make_unique<HeifDecoder>());
     Register(std::make_unique<PsdDecoder>());
+#if !defined(XER_IMAGE_ENABLE_SKIA_SVG) || XER_IMAGE_ENABLE_SKIA_SVG
     Register(std::make_unique<SvgDecoder>());
+#endif
     Register(std::make_unique<RawCr2Decoder>());
 }
 

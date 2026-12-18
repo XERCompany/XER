@@ -156,3 +156,11 @@ wave34.exit
 wave3.log
 zmq.log
 run-deps.bat
+third_party/prefix-native/
+third_party/.build-native*/
+# Android/Gradle build artifacts
+**/.gradle/
+**/.kotlin/
+**/app/.cxx/
+**/app/build/
+local.properties

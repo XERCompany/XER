@@ -19,6 +19,7 @@ add_library(xer_android_sdk STATIC
     xer_spatial_audio.cc
     xer_voice_transform.cc
     xer_audio_player.cc
+    xer_player_shared.cc
 )
 
 target_compile_features(xer_android_sdk PUBLIC cxx_std_23)
