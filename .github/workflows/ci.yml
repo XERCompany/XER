@@ -90,16 +90,14 @@ jobs:
       # steps whose recipe changed (patch scripts are copied, not tracked as
       # timestamped inputs). Cold rebuild after a deps-input change is the
       # correct cost.
-      - name: Cache deps prefix
-        uses: actions/cache@v4
+      - name: Restore deps cache
+        uses: actions/cache/restore@v4
+        id: deps-cache
         with:
           path: |
             third_party/prefix
             third_party/.build-deps
           key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
-          # CI is expected to fail while regressions are chased; the deps
-          # tree is the expensive part and must still be saved.
-          save-always: 'true'
 
       - name: Provision toolchain
         shell: pwsh
@@ -130,14 +128,14 @@ jobs:
 
       # ccache is keyed per-run but restored by prefix from the previous
       # run — content-hashed, so a TU that did not change never recompiles.
-      - name: Cache compiler cache
-        uses: actions/cache@v4
+      - name: Restore compiler cache
+        uses: actions/cache/restore@v4
+        id: ccache-cache
         with:
           path: .ccache
           key: ccache-windows-${{ github.run_id }}
           restore-keys: |
             ccache-windows-
-          save-always: 'true'
 
       - name: Configure
         shell: pwsh
@@ -165,10 +163,36 @@ jobs:
           & $exe --gtest_list_tests 2>&1 | Select-Object -First 15
           Write-Host "list exit: $LASTEXITCODE"
           Write-Host '--- test run ---'
-          & $exe 2>&1 | Out-Host
+          # cmd redirection to files, not pwsh pipes: stderr is unbuffered
+          # in the CRT, so everything the process wrote before a crash
+          # survives — a pwsh pipeline loses it when the process dies.
+          cmd /c "`"$exe`" 1> test-stdout.txt 2> test-stderr.txt"
           $code = $LASTEXITCODE
           Write-Host "run exit: $code"
+          Write-Host '--- test stderr ---'
+          if (Test-Path test-stderr.txt) { Get-Content test-stderr.txt -Tail 80 }
+          Write-Host '--- test stdout ---'
+          if (Test-Path test-stdout.txt) { Get-Content test-stdout.txt -Tail 40 }
           exit $code
+
+      # Save both caches even when the test/smoke steps fail — the split
+      # restore/save actions with if:always() are the supported pattern
+      # (save-always on actions/cache is deprecated and inert).
+      - name: Save deps cache
+        if: always() && steps.deps-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            third_party/prefix
+            third_party/.build-deps
+          key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
+
+      - name: Save compiler cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ccache-windows-${{ github.run_id }}
 
       # The .xexrj extension pipeline: pack the demo extension source
       # into TZ, then verify crc + OVERFLOW + required members — the
