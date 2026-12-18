@@ -137,16 +137,22 @@ jobs:
           restore-keys: |
             ccache-windows-
 
+      # ccache is wired as a cache variable — the equally named env vars
+      # do NOT initialize CMAKE_<LANG>_COMPILER_LAUNCHER (verified:
+      # nothing ends up in CMakeCache.txt), which is why the cache stayed
+      # empty. CCACHE_DIR must also be set at BUILD time, when the
+      # launcher actually runs.
       - name: Configure
         shell: pwsh
-        env:
-          CCACHE_DIR: ${{ github.workspace }}/.ccache
-          CMAKE_C_COMPILER_LAUNCHER: ${{ github.workspace }}/third_party/toolchains/ccache/ccache.exe
-          CMAKE_CXX_COMPILER_LAUNCHER: ${{ github.workspace }}/third_party/toolchains/ccache/ccache.exe
-        run: cmake --preset windows-deps
+        run: >
+          cmake --preset windows-deps
+          -DCMAKE_C_COMPILER_LAUNCHER=${{ github.workspace }}/third_party/toolchains/ccache/ccache.exe
+          -DCMAKE_CXX_COMPILER_LAUNCHER=${{ github.workspace }}/third_party/toolchains/ccache/ccache.exe
 
       - name: Build
         shell: pwsh
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: >
           cmake --build --preset windows-deps
           --target video_editor XER_VideoEditor_Tests video_editor_dist
@@ -157,6 +163,8 @@ jobs:
       # makes the overlap with the targeted build above nearly free.
       - name: Build all programs
         shell: pwsh
+        env:
+          CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: cmake --build --preset windows-deps
 
       - name: Tests
