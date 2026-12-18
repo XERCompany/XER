@@ -201,6 +201,12 @@ jobs:
               -RedirectStandardError test-stderr.txt
           if ($proc.WaitForExit(600000)) {
               $code = $proc.ExitCode
+              # WaitForExit(timeout) does NOT wait for the async stream
+              # readers that fill the redirect files — after a crash the
+              # pipe still holds the process output but nothing has
+              # copied it yet, leaving the files empty. The parameterless
+              # WaitForExit blocks until the readers finish flushing.
+              $proc.WaitForExit()
           } else {
               Write-Host 'test run exceeded 10 minutes — killing'
               Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
