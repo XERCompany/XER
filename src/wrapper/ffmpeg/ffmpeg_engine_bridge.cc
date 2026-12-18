@@ -867,6 +867,25 @@ struct AudioEncodeState {
     int preferred_frame_size = 0;
 };
 
+// XER_EXPORT_DEBUG=1 mux-encode tracing — same diagnostics contract as
+// export_engine.cc: stderr is unbuffered, so the last line before a
+// crash or hang survives in captured output. This exists to pin down
+// where exactly the mux encode stalls.
+static bool MuxDebugEnabled() {
+    static const bool enabled = [] {
+        const char* v = std::getenv("XER_EXPORT_DEBUG");
+        return v != nullptr && v[0] != '\0' && v[0] != '0';
+    }();
+    return enabled;
+}
+
+#define XER_MUX_LOG(...)                                      \
+    do {                                                      \
+        if (MuxDebugEnabled()) {                              \
+            std::fprintf(stderr, __VA_ARGS__);                \
+        }                                                     \
+    } while (0)
+
 void ReleaseVideoEncodeState(VideoEncodeState* state) {
     if (state == nullptr) {
         return;
@@ -2429,25 +2448,6 @@ bool EncodeAudioStream(const EncodeAudioParams& params,
     return false;
 #endif
 }
-
-// XER_EXPORT_DEBUG=1 mux-encode tracing — same diagnostics contract as
-// export_engine.cc: stderr is unbuffered, so the last line before a
-// crash or hang survives in captured output. This exists to pin down
-// where exactly the mux encode stalls.
-static bool MuxDebugEnabled() {
-    static const bool enabled = [] {
-        const char* v = std::getenv("XER_EXPORT_DEBUG");
-        return v != nullptr && v[0] != '\0' && v[0] != '0';
-    }();
-    return enabled;
-}
-
-#define XER_MUX_LOG(...)                                      \
-    do {                                                      \
-        if (MuxDebugEnabled()) {                              \
-            std::fprintf(stderr, __VA_ARGS__);                \
-        }                                                     \
-    } while (0)
 
 bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
                             std::size_t video_frame_count,
