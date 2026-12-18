@@ -166,11 +166,21 @@ jobs:
           # cmd redirection to files, not pwsh pipes: stderr is unbuffered
           # in the CRT, so everything the process wrote before a crash
           # survives — a pwsh pipeline loses it when the process dies.
-          cmd /c "`"$exe`" 1> test-stdout.txt 2> test-stderr.txt"
-          $code = $LASTEXITCODE
+          # The suite has hung inside encoder teardown before, so cap the
+          # run and still dump whatever the files captured.
+          $proc = Start-Process -PassThru -NoNewWindow -FilePath $exe `
+              -RedirectStandardOutput test-stdout.txt `
+              -RedirectStandardError test-stderr.txt
+          if ($proc.WaitForExit(600000)) {
+              $code = $proc.ExitCode
+          } else {
+              Write-Host 'test run exceeded 10 minutes — killing'
+              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+              $code = 124
+          }
           Write-Host "run exit: $code"
           Write-Host '--- test stderr ---'
-          if (Test-Path test-stderr.txt) { Get-Content test-stderr.txt -Tail 80 }
+          if (Test-Path test-stderr.txt) { Get-Content test-stderr.txt -Tail 120 }
           Write-Host '--- test stdout ---'
           if (Test-Path test-stdout.txt) { Get-Content test-stdout.txt -Tail 40 }
           exit $code
