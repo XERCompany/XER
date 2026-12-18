@@ -44,7 +44,10 @@
 #define HAVE_ELF_AUX_INFO 0
 #define HAVE_GETAUXVAL 0
 #define HAVE_SYSCONF 0
-#define HAVE_SYNC_FETCH_AND_ADD 0
+/* clang-cl exposes the GCC atomic builtins — upstream configure would
+ * detect them, and they are strictly safer than the mutex fallback that
+ * a wrong 0 here engaged for every frame-reference atomic in x264. */
+#define HAVE_SYNC_FETCH_AND_ADD 1
 #define HAVE_DOTPROD 0
 #define HAVE_I8MM 0
 #define HAVE_SVE 0
