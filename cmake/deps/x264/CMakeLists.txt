@@ -41,7 +41,14 @@ set(BD8_ASM sad-a)
 set(BD10_ASM sad16-a)
 
 set(NASM_INC -I${CMAKE_CURRENT_BINARY_DIR}/ -I${SRC}/ -I${SRC}/common/x86/)
-set(NASM_DEF -DARCH_X86_64=1 -DSTACK_ALIGNMENT=64)
+# Upstream x264's configure hard-codes stack_alignment=16 for x86_64 —
+# the Windows x64 ABI guarantees no more. x86inc.asm compares each
+# routine's required alignment against this value and SKIPS its own
+# stack realignment when required <= declared: with the bogus 64 here,
+# the AVX2/AVX512 kernels ran their aligned movs on a 16-aligned stack
+# and crashed nondeterministically (0xC0000005) depending on the rsp
+# alignment of the calling thread.
+set(NASM_DEF -DARCH_X86_64=1 -DSTACK_ALIGNMENT=16)
 
 set(ASM_OBJS)
 foreach(depth 8 10)
