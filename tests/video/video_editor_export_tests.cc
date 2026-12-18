@@ -347,7 +347,9 @@ int XER_VideoEditor_RunExportTests() {
                      err.c_str());
         return 0;
     }
+    std::fprintf(stderr, "export case: fixtures_done\n");
 
+    std::fprintf(stderr, "export case: video_only\n");
     // -- video-only project -> one video stream, no audio ------------
     {
         const auto output = dir / "export_video_only.mp4";
@@ -379,6 +381,7 @@ int XER_VideoEditor_RunExportTests() {
         }
     }
 
+    std::fprintf(stderr, "export case: audio_only\n");
     // -- audio-only project -> one audio stream, no video ------------
     {
         const auto output = dir / "export_audio_only.mp4";
@@ -413,6 +416,7 @@ int XER_VideoEditor_RunExportTests() {
         }
     }
 
+    std::fprintf(stderr, "export case: av\n");
     // -- A/V project -> one video + one audio stream -----------------
     {
         const auto output = dir / "export_av.mp4";
@@ -453,6 +457,7 @@ int XER_VideoEditor_RunExportTests() {
         }
     }
 
+    std::fprintf(stderr, "export case: missing_source\n");
     // -- missing source fails before a target/temp is produced -------
     {
         const auto output = dir / "export_missing.mp4";

@@ -25,7 +25,7 @@ on:
   workflow_call:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   linux-deps:
@@ -152,6 +152,13 @@ jobs:
           --target video_editor XER_VideoEditor_Tests video_editor_dist
           ztzmake ztzvertfy
 
+      # The release ships every XER program, so build the full default
+      # target set after the smoke-critical binaries are in place. ccache
+      # makes the overlap with the targeted build above nearly free.
+      - name: Build all programs
+        shell: pwsh
+        run: cmake --build --preset windows-deps
+
       - name: Tests
         shell: pwsh
         run: |
@@ -229,22 +236,97 @@ jobs:
           $dlls = (Get-ChildItem "$BIN/*.dll" -ErrorAction SilentlyContinue).Count
           Write-Host "deployed dlls: $dlls"
 
-      - name: Package dist zip
+      # Release packaging: FFmpeg (ff tools + av*/sw*/xersocket libs,
+      # headers, pkg-config) and the full XER program set + SDK API
+      # (xer include/lib/bin). Published to the rolling `latest` release
+      # on main pushes — no build artifacts, release assets only.
+      - name: Package xer-ffmpeg release zip
         shell: pwsh
         run: |
-          $src = 'out/build/windows-deps/dist/video_editor'
-          $zip = 'xer-studio-windows-x64.zip'
-          Compress-Archive -Path "$src/*" -DestinationPath $zip -Force
-          Get-Item $zip | Format-List Name, Length
+          $ErrorActionPreference = 'Stop'
+          $P = 'third_party/prefix'
+          $stage = 'out/release/stage-ffmpeg'
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force `
+            "$stage/bin", "$stage/lib", "$stage/include", `
+            "$stage/lib/pkgconfig", "$stage/licenses" | Out-Null
+          Copy-Item "$P/bin/ffmpeg.exe", "$P/bin/ffplay.exe", `
+            "$P/bin/ffprobe.exe" "$stage/bin/"
+          Copy-Item "$P/lib/libav*.a", "$P/lib/libsw*.a" "$stage/lib/"
+          Copy-Item "$P/lib/pkgconfig/libav*.pc", `
+            "$P/lib/pkgconfig/libsw*.pc" "$stage/lib/pkgconfig/" `
+            -ErrorAction SilentlyContinue
+          foreach ($d in 'libavcodec','libavdevice','libavfilter',
+                    'libavformat','libavutil','libavxersocket',
+                    'libswresample','libswscale') {
+            if (Test-Path "$P/include/$d") {
+              Copy-Item -Recurse "$P/include/$d" "$stage/include/"
+            }
+          }
+          Set-Content "$stage/VERSION.txt" `
+            "xer-ffmpeg`nffmpeg n7.1.1 + libavxersocket`ncommit $env:GITHUB_SHA`nbuild clang-cl + xwin, static /MT"
+          Compress-Archive -Path "$stage/*" `
+            -DestinationPath 'out/release/xer-ffmpeg-windows-x64.zip' -Force
+          Get-Item 'out/release/xer-ffmpeg-windows-x64.zip' |
+            Format-List Name, Length
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: xer-studio-windows-x64
-          path: xer-studio-windows-x64.zip
-          retention-days: 30
-          if-no-files-found: error
+      - name: Package xer full programs + SDK release zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $buildRoot = 'out/build/windows-deps'
+          $stage = 'out/release/stage-xer'
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force `
+            "$stage/bin", "$stage/lib", "$stage/include" | Out-Null
 
-      # Release publishing lives in studio-release.yml (v* tags) and
-      # nightly.yml — this workflow stays pure CI: build + tests +
-      # a debug artifact, no release writes.
+          # bin/ — every XER program and runtime dll the build produced
+          Get-ChildItem "$buildRoot/bin" -File -Include *.exe,*.dll -Recurse `
+            -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName "$stage/bin"
+          }
+
+          # lib/ — the XER static libraries
+          Get-ChildItem "$buildRoot/lib" -File -Include *.lib,*.a -Recurse `
+            -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item $_.FullName "$stage/lib"
+          }
+
+          # include/ — the public xer API headers, preserving the src tree
+          $srcRoot = (Resolve-Path 'src').Path
+          Get-ChildItem src -Recurse -File -Include *.h,*.hpp | ForEach-Object {
+            $relative = $_.FullName.Substring($srcRoot.Length).TrimStart('\', '/')
+            $target = Join-Path "$stage/include/src" $relative
+            New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+            Copy-Item $_.FullName $target
+          }
+
+          Set-Content "$stage/VERSION.txt" `
+            "xer full programs + SDK`ncommit $env:GITHUB_SHA`nbuild clang-cl + xwin, static /MT"
+          Compress-Archive -Path "$stage/*" `
+            -DestinationPath 'out/release/xer-full-windows-x64.zip' -Force
+          Get-Item 'out/release/xer-full-windows-x64.zip' |
+            Format-List Name, Length
+
+      - name: Publish rolling release
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="latest"
+          assets=(
+            "out/release/xer-ffmpeg-windows-x64.zip"
+            "out/release/xer-full-windows-x64.zip"
+          )
+          for asset in "${assets[@]}"; do test -f "$asset"; done
+          notes="XER windows-x64 rolling build — FFmpeg (n7.1.1 + libavxersocket) plus every XER program and the SDK API (xer include/lib/bin). clang-cl + xwin static /MT. Commit $GITHUB_SHA."
+          gh release create "$tag" "${assets[@]}"             --title "XER latest (windows-x64)"             --notes "$notes"             --target "$GITHUB_SHA" ||             gh release upload "$tag" "${assets[@]}" --clobber || {
+              for attempt in 1 2 3 4 5; do
+                sleep 2
+                gh release upload "$tag" "${assets[@]}" --clobber && exit 0
+              done
+              exit 1
+            }
+          gh release edit "$tag" --target "$GITHUB_SHA" || true
