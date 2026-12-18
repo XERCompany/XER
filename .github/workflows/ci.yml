@@ -109,19 +109,14 @@ jobs:
 
       # A cache hit on this exact key means these exact deps inputs
       # already produced this prefix — rebuilding them adds nothing.
-      # The completion marker guards against partial caches: a run that
-      # failed mid-deps saves its tree too (if: always()), but without
-      # the marker file the next run must not trust it and rebuilds.
+      # Partial trees never enter the cache because the save step below
+      # only runs when the deps build itself succeeded, so a hit is
+      # always a complete prefix and the build can be skipped outright.
       - name: Build all deps into shared prefix
-        if: steps.deps-cache.outputs.cache-hit != 'true' || !hashFiles('third_party/prefix/.xer-deps-complete')
+        id: deps-build
+        if: steps.deps-cache.outputs.cache-hit != 'true'
         shell: pwsh
-        run: |
-          cmake --build third_party/.build-deps
-          if ($LASTEXITCODE -eq 0) {
-            New-Item -ItemType File -Force third_party/prefix/.xer-deps-complete | Out-Null
-          } else {
-            exit $LASTEXITCODE
-          }
+        run: cmake --build third_party/.build-deps
 
       # ExternalProject writes the compiler/configure output into per-step
       # logs and only echoes the failing wrapper command to CI. Upload those
@@ -223,7 +218,7 @@ jobs:
       # restore/save actions with if:always() are the supported pattern
       # (save-always on actions/cache is deprecated and inert).
       - name: Save deps cache
-        if: always() && steps.deps-cache.outputs.cache-hit != 'true'
+        if: always() && steps.deps-cache.outputs.cache-hit != 'true' && steps.deps-build.outcome == 'success'
         uses: actions/cache/save@v4
         with:
           path: |
