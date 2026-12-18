@@ -35,7 +35,50 @@ int XER_VideoEditor_RunNetClientTests();
 int XER_VideoEditor_RunScriptHostTests();
 int XER_VideoEditor_RunExtHostTests();
 
+// Runs one suite by lowercase name (e.g. "export", "model"). Returns
+// false when the name is unknown. Exists so CI/stress harnesses can
+// isolate or repeat a single suite without paying for the full run —
+// the mux export instability is nondeterministic and needs repetition.
+static bool XER_VideoEditor_RunSuiteByName(std::string_view suite) {
+    if (suite == "model") { XER_VideoEditor_RunModelTests(); return true; }
+    if (suite == "history") { XER_VideoEditor_RunHistoryTests(); return true; }
+    if (suite == "store") { XER_VideoEditor_RunStoreTests(); return true; }
+    if (suite == "catalog") { XER_VideoEditor_RunCatalogTests(); return true; }
+    if (suite == "poster") { XER_VideoEditor_RunPosterTests(); return true; }
+    if (suite == "decoder") { XER_VideoEditor_RunDecoderTests(); return true; }
+    if (suite == "compositor") { XER_VideoEditor_RunCompositorTests(); return true; }
+    if (suite == "compositor2") { XER_VideoEditor_RunCompositor2Tests(); return true; }
+    if (suite == "mixer") { XER_VideoEditor_RunMixerTests(); return true; }
+    if (suite == "export") { XER_VideoEditor_RunExportTests(); return true; }
+    if (suite == "exportpreset") { XER_VideoEditor_RunExportPresetTests(); return true; }
+    if (suite == "vst3") { XER_VideoEditor_RunVst3Tests(); return true; }
+    if (suite == "lab") { XER_VideoEditor_RunLabTests(); return true; }
+    if (suite == "lab2") { XER_VideoEditor_RunLab2Tests(); return true; }
+    if (suite == "playback") { XER_VideoEditor_RunPlaybackTests(); return true; }
+    if (suite == "ops") { XER_VideoEditor_RunOpsTests(); return true; }
+    if (suite == "generatedexport") { XER_VideoEditor_RunGeneratedExportTests(); return true; }
+    if (suite == "model2") { XER_VideoEditor_RunModel2Tests(); return true; }
+    if (suite == "timecode") { XER_VideoEditor_RunTimecodeTests(); return true; }
+    if (suite == "autosave") { XER_VideoEditor_RunAutosaveTests(); return true; }
+    if (suite == "mediaprep") { XER_VideoEditor_RunMediaPrepTests(); return true; }
+    if (suite == "sourceedit") { XER_VideoEditor_RunSourceEditTests(); return true; }
+    if (suite == "pluginhost") { XER_VideoEditor_RunPluginHostTests(); return true; }
+    if (suite == "appruntime") { XER_VideoEditor_RunAppRuntimeTests(); return true; }
+    if (suite == "scripthost") { XER_VideoEditor_RunScriptHostTests(); return true; }
+    if (suite == "exthost") { XER_VideoEditor_RunExtHostTests(); return true; }
+    if (suite == "netclient") { XER_VideoEditor_RunNetClientTests(); return true; }
+    return false;
+}
+
 int main(int argc, char** argv) {
+    // The CRT fully buffers stderr when it is redirected to a file (as the
+    // CI test step does). Everything the suites print then lives in the
+    // userspace buffer and dies with the process when the mux teardown
+    // crashes — the capture files stay empty and the failure point is
+    // invisible. Forcing both streams unbuffered trades a little I/O for
+    // output that survives any crash.
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
     // Keep a short feedback loop for asset/runtime regressions without
     // running the codec and real-time playback suites on every edit.
     if (argc == 3 && std::string_view(argv[1]) == "--suite" &&
@@ -59,10 +102,22 @@ int main(int argc, char** argv) {
         std::printf("media_prep_tests: %d failure(s)\n", failures);
         return failures > 255 ? 255 : failures;
     }
+    if (argc == 3 && std::string_view(argv[1]) == "--suite") {
+        const std::string_view name(argv[2]);
+        if (!XER_VideoEditor_RunSuiteByName(name)) {
+            std::fprintf(stderr, "unknown suite: %.*s\n",
+                         static_cast<int>(name.size()), name.data());
+            return 2;
+        }
+        const int failures = XER::VideoEditor::Test::Failures();
+        std::printf("suite %.*s: %d failure(s)\n",
+                    static_cast<int>(name.size()), name.data(), failures);
+        return failures > 255 ? 255 : failures;
+    }
     if (argc != 1) {
         std::fprintf(stderr,
                      "Usage: XER_VideoEditor_Tests"
-                     " [--suite runtime|net|mediaprep]\n");
+                     " [--suite runtime|net|mediaprep|<name>]\n");
         return 2;
     }
     std::fprintf(stderr, "suite: Model\n");
