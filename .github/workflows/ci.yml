@@ -107,9 +107,21 @@ jobs:
         shell: pwsh
         run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
 
+      # A cache hit on this exact key means these exact deps inputs
+      # already produced this prefix — rebuilding them adds nothing.
+      # The completion marker guards against partial caches: a run that
+      # failed mid-deps saves its tree too (if: always()), but without
+      # the marker file the next run must not trust it and rebuilds.
       - name: Build all deps into shared prefix
+        if: steps.deps-cache.outputs.cache-hit != 'true' || !hashFiles('third_party/prefix/.xer-deps-complete')
         shell: pwsh
-        run: cmake --build third_party/.build-deps
+        run: |
+          cmake --build third_party/.build-deps
+          if ($LASTEXITCODE -eq 0) {
+            New-Item -ItemType File -Force third_party/prefix/.xer-deps-complete | Out-Null
+          } else {
+            exit $LASTEXITCODE
+          }
 
       # ExternalProject writes the compiler/configure output into per-step
       # logs and only echoes the failing wrapper command to CI. Upload those
