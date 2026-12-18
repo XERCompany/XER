@@ -6,6 +6,8 @@
 #include "export_engine.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cmath>
 #include <exception>
@@ -33,6 +35,25 @@ bool SetStartError(std::string* error_out, const std::string& error) {
     }
     return false;
 }
+
+// XER_EXPORT_DEBUG=1 turns on stderr tracing of the export pipeline
+// stages. Diagnostics-only: stderr is unbuffered, so the last line
+// before a crash or hang survives in captured output — this exists to
+// pin down where exactly an export stalls.
+bool ExportDebugEnabled() {
+    static const bool enabled = [] {
+        const char* v = std::getenv("XER_EXPORT_DEBUG");
+        return v != nullptr && v[0] != '\0' && v[0] != '0';
+    }();
+    return enabled;
+}
+
+#define XER_EXPORT_LOG(...)                                   \
+    do {                                                      \
+        if (ExportDebugEnabled()) {                           \
+            std::fprintf(stderr, __VA_ARGS__);                \
+        }                                                     \
+    } while (0)
 
 }  // namespace
 
@@ -279,6 +300,7 @@ void ExportEngine::RunImpl() {
                                             fs_error);
     }
 
+    XER_EXPORT_LOG("export: compositor init begin\n");
     std::string error;
     if (has_video_ &&
         !compositor_.Init(project_, CompositorOptions{}, &error)) {
@@ -297,6 +319,7 @@ void ExportEngine::RunImpl() {
         FinishError(error.empty() ? "audio mixer init failed" : error);
         return;
     }
+    XER_EXPORT_LOG("export: engines initialized\n");
     if (cancel_requested_.load(std::memory_order_acquire)) {
         FinishCancelled();
         return;
@@ -403,10 +426,14 @@ void ExportEngine::RunImpl() {
                          static_cast<double>(frame_index) *
                              static_cast<double>(project_.fps_den) /
                              static_cast<double>(project_.fps_num);
+        XER_EXPORT_LOG("export: render frame %llu begin\n",
+                       static_cast<unsigned long long>(frame_index));
         std::vector<std::uint8_t> bgra;
         if (!compositor_.RenderFrameAt(t, &bgra, provider_error)) {
             return false;
         }
+        XER_EXPORT_LOG("export: render frame %llu done\n",
+                       static_cast<unsigned long long>(frame_index));
         out_frame->width = compositor_.CanvasWidth();
         out_frame->height = compositor_.CanvasHeight();
         out_frame->pixel_format = "bgra";
@@ -544,6 +571,10 @@ void ExportEngine::RunImpl() {
     audio_params.sample_format = "s16";
     audio_params.bit_rate = options_.audio_bit_rate;
 
+    XER_EXPORT_LOG("export: encode begin (mux=%d video=%d audio=%d vtotal=%llu atotal=%llu)\n",
+                   mux ? 1 : 0, has_video_ ? 1 : 0, has_audio_ ? 1 : 0,
+                   static_cast<unsigned long long>(video_total),
+                   static_cast<unsigned long long>(audio_total));
     bool encoded = false;
     if (mux) {
         Report("mux");
@@ -565,6 +596,7 @@ void ExportEngine::RunImpl() {
             audio_provider, &error);
     }
 
+    XER_EXPORT_LOG("export: encode returned %d\n", encoded ? 1 : 0);
     if (!encoded) {
         std::filesystem::remove(temp_path, fs_error);
         if (cancel_requested_.load(std::memory_order_acquire)) {

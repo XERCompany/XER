@@ -175,6 +175,7 @@ jobs:
           # survives — a pwsh pipeline loses it when the process dies.
           # The suite has hung inside encoder teardown before, so cap the
           # run and still dump whatever the files captured.
+          $env:XER_EXPORT_DEBUG = '1'
           $proc = Start-Process -PassThru -NoNewWindow -FilePath $exe `
               -RedirectStandardOutput test-stdout.txt `
               -RedirectStandardError test-stderr.txt
