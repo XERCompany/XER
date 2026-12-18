@@ -2398,6 +2398,25 @@ bool EncodeAudioStream(const EncodeAudioParams& params,
 #endif
 }
 
+// XER_EXPORT_DEBUG=1 mux-encode tracing — same diagnostics contract as
+// export_engine.cc: stderr is unbuffered, so the last line before a
+// crash or hang survives in captured output. This exists to pin down
+// where exactly the mux encode stalls.
+static bool MuxDebugEnabled() {
+    static const bool enabled = [] {
+        const char* v = std::getenv("XER_EXPORT_DEBUG");
+        return v != nullptr && v[0] != '\0' && v[0] != '0';
+    }();
+    return enabled;
+}
+
+#define XER_MUX_LOG(...)                                      \
+    do {                                                      \
+        if (MuxDebugEnabled()) {                              \
+            std::fprintf(stderr, __VA_ARGS__);                \
+        }                                                     \
+    } while (0)
+
 bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
                             std::size_t video_frame_count,
                             const VideoFrameProvider& video_provider,
@@ -2485,6 +2504,8 @@ bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
             const bool take_video = video_done < video_frame_count &&
                 (audio_done >= audio_frame_count || video_next_time <= audio_next_time);
             if (take_video) {
+                XER_MUX_LOG("mux: video %llu provider\n",
+                            static_cast<unsigned long long>(video_done));
                 VideoFrameInfo input;
                 if (video_done == 0u) {
                     input = std::move(first_video_frame);
@@ -2492,14 +2513,20 @@ bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
                     success = false;
                     break;
                 }
+                XER_MUX_LOG("mux: video %llu feed\n",
+                            static_cast<unsigned long long>(video_done));
                 if (!FeedVideoEncoderFrame(output_context, &video_state, input,
                                            packet, out_error)) {
                     success = false;
                     break;
                 }
+                XER_MUX_LOG("mux: video %llu fed\n",
+                            static_cast<unsigned long long>(video_done));
                 video_next_time += video_frame_seconds;
                 ++video_done;
             } else {
+                XER_MUX_LOG("mux: audio %llu provider\n",
+                            static_cast<unsigned long long>(audio_done));
                 AudioFrameInfo input;
                 if (audio_done == 0u) {
                     input = std::move(first_audio_frame);
@@ -2507,11 +2534,16 @@ bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
                     success = false;
                     break;
                 }
+                XER_MUX_LOG("mux: audio %llu feed (%d samples)\n",
+                            static_cast<unsigned long long>(audio_done),
+                            input.sample_count);
                 if (!FeedAudioEncoderFrame(output_context, &audio_state, input,
                                            packet, out_error)) {
                     success = false;
                     break;
                 }
+                XER_MUX_LOG("mux: audio %llu fed\n",
+                            static_cast<unsigned long long>(audio_done));
                 if (input.sample_rate > 0) {
                     audio_next_time += static_cast<double>(input.sample_count) /
                                        static_cast<double>(input.sample_rate);
@@ -2519,24 +2551,30 @@ bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
                 ++audio_done;
             }
         }
+        XER_MUX_LOG("mux: flush video\n");
         if (success &&
             !FlushEncoderCodec(output_context, video_state.codec_context,
                                video_state.stream, packet, out_error)) {
             success = false;
         }
+        XER_MUX_LOG("mux: flush audio fifo\n");
         if (success && has_audio &&
             !FlushAudioEncoderFifo(output_context, &audio_state, packet, out_error)) {
             success = false;
         }
+        XER_MUX_LOG("mux: flush audio codec\n");
         if (success && has_audio &&
             !FlushEncoderCodec(output_context, audio_state.codec_context,
                                audio_state.stream, packet, out_error)) {
             success = false;
         }
+        XER_MUX_LOG("mux: flush done\n");
     }
 
     if (header_written) {
+        XER_MUX_LOG("mux: write trailer\n");
         result = av_write_trailer(output_context);
+        XER_MUX_LOG("mux: trailer done\n");
         if (success && result < 0) {
             success = false;
             SetError(out_error, "av_write_trailer failed: " + ErrorString(result));
@@ -2549,9 +2587,12 @@ bool EncodeAudioVideoStream(const EncodeAudioVideoParams& params,
     if ((output_context->oformat->flags & AVFMT_NOFILE) == 0 && output_context->pb != nullptr) {
         avio_closep(&output_context->pb);
     }
+    XER_MUX_LOG("mux: release states\n");
     ReleaseVideoEncodeState(&video_state);
     ReleaseAudioEncodeState(&audio_state);
+    XER_MUX_LOG("mux: free context\n");
     avformat_free_context(output_context);
+    XER_MUX_LOG("mux: done\n");
     return success;
 #else
     (void)params;
