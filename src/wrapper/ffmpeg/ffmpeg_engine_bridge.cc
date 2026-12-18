@@ -977,6 +977,12 @@ bool SetupVideoEncoder(AVFormatContext* output_context,
         codec_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
     }
 
+    // DIAGNOSTIC (x264 threads): the mux export intermittently hangs or
+    // crashes inside encoder teardown on Windows while single-stream
+    // encodes complete. Pinning the encoder to one thread removes x264's
+    // internal threadpool from the equation — if the teardown becomes
+    // stable, the bug lives in the threaded encode path, not the muxer.
+    codec_context->thread_count = 1;
     int result = avcodec_open2(codec_context, codec, nullptr);
     if (result < 0) {
         SetError(out_error, "avcodec_open2 failed: " + ErrorString(result));
