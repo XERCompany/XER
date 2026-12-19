@@ -100,12 +100,24 @@ jobs:
 
       - name: Build strict Android native dependencies
         env:
-          XER_NATIVE_JOBS: '4'
+          # ExternalProject starts nested Make/Ninja builds with the same job
+          # count. Keep outer parallelism at two so ffmpeg/skia cannot create
+          # a quadratic compiler fan-out and exhaust the hosted runner.
+          XER_NATIVE_JOBS: '2'
         run: |
           tools/native/scripts/Build-AndroidDeps.sh ${{ matrix.abi }}
           mkdir -p out/native-prefix
           tar -C third_party/prefix-native -czf \
             "out/native-prefix/prefix-native-${{ matrix.abi }}.tar.gz" "${{ matrix.abi }}"
+
+      - name: Print dependency build failure logs
+        if: failure()
+        run: |
+          find third_party -path '*src/*-stamp/*-build-*.log' -print0 2>/dev/null |
+          while IFS= read -r -d '' log; do
+            echo "===== $log ====="
+            tail -160 "$log" || true
+          done
 
       - name: Upload native prefix artifact
         uses: actions/upload-artifact@v4
