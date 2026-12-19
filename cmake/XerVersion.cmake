@@ -1,22 +1,22 @@
 # Canonical XER version shared by CMake, Android Gradle, and release packaging.
-# The repository root VERSION file is the single source of truth.
+# The repository root XER_VERSION.txt file is the single source of truth.
 if(NOT XER_VERSION_FILE)
     if(DEFINED XER_CONFIG_ROOT)
-        set(XER_VERSION_FILE "${XER_CONFIG_ROOT}/VERSION")
+        set(XER_VERSION_FILE "${XER_CONFIG_ROOT}/XER_VERSION.txt")
     else()
-        set(XER_VERSION_FILE "${CMAKE_SOURCE_DIR}/VERSION")
+        set(XER_VERSION_FILE "${CMAKE_SOURCE_DIR}/XER_VERSION.txt")
     endif()
 endif()
 if(NOT EXISTS "${XER_VERSION_FILE}")
     message(FATAL_ERROR "XER version file not found: ${XER_VERSION_FILE}")
 endif()
-# VERSION is an input to configure_file(); make incremental Android/desktop
+# XER_VERSION.txt is an input to configure_file(); make incremental Android/desktop
 # builds regenerate config.h automatically when it changes.
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${XER_VERSION_FILE}")
 file(STRINGS "${XER_VERSION_FILE}" XER_VERSION_STRING LIMIT_COUNT 1)
 string(STRIP "${XER_VERSION_STRING}" XER_VERSION_STRING)
 if(NOT XER_VERSION_STRING MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")
-    message(FATAL_ERROR "VERSION must contain MAJOR.MINOR.PATCH, got '${XER_VERSION_STRING}'")
+    message(FATAL_ERROR "XER_VERSION.txt must contain MAJOR.MINOR.PATCH, got '${XER_VERSION_STRING}'")
 endif()
 set(XER_VERSION_MAJOR "${CMAKE_MATCH_1}")
 set(XER_VERSION_MINOR "${CMAKE_MATCH_2}")

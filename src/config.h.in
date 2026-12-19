@@ -46,7 +46,7 @@
 #endif
 
 // ---------------------------------------------------------------------------
-// XER version — configured from the repository-root VERSION file.
+// XER version — configured from the repository-root XER_VERSION.txt file.
 // Bump PATCH for fixes, MINOR for features, MAJOR for breaking changes.
 #define XER_VERSION_MAJOR @XER_VERSION_MAJOR@
 #define XER_VERSION_MINOR @XER_VERSION_MINOR@

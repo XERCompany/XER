@@ -44,7 +44,7 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
+          version="$(tr -d '[:space:]' < XER_VERSION.txt)"
           IFS=. read -r version_major version_minor version_patch <<< "$version"
           version_code=$((10#$version_major * 10000 + 10#$version_minor * 100 + 10#$version_patch))
           asset="out/native-release/xer-windows-sdk-$version+$version_code.zip"
@@ -197,7 +197,7 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < VERSION)"
+          version="$(tr -d '[:space:]' < XER_VERSION.txt)"
           IFS=. read -r version_major version_minor version_patch <<< "$version"
           version_code=$((10#$version_major * 10000 + 10#$version_minor * 100 + 10#$version_patch))
           export XER_VERSION="$version" XER_VERSION_CODE="$version_code" XER_BUILD_TAG="$TAG"

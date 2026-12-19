@@ -878,6 +878,197 @@ ep_meson(cairo
 ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontconfig pixman)
 
 
+
+# --- wave 6b: extended ffmpeg codec/system library set ----------------------
+# Portable libraries consumed by the extended ffmpeg feature set. Everything
+# builds from source (or the documented prebuilt C distribution) through this
+# superbuild into the shared prefix — no system package managers anywhere.
+#
+# Documented exclusions for this Windows x64 build:
+#   mmal / omx-rpi / omx / rkmpp — ARM SoC vendor pipelines (Raspberry Pi /
+#       Rockchip); no x64 Windows implementation exists at all.
+#   decklink — requires the license-gated Blackmagic Desktop Video SDK,
+#       which cannot be fetched automatically.
+#   rav1e / librsvg — require a Rust toolchain, not provisioned here.
+#   libtorch — prebuilt binaries are MSVC /MD and clash with the static
+#       /MT CRT of this toolchain; a source build is a separate effort.
+#   libopenvino — prebuilt runtime staging is a follow-up (size/ABI).
+#   libxavs / libxavs2 — custom unix-only build scripts (no cmake/meson,
+#       no configure); not portable to the clang-cl shim.
+#   libtheora / libzvbi / libklvanc — autotools-only upstreams without
+#       msvc support; they need bootstrap autoconf the posix shim lacks.
+#       Tracked as follow-up overlay ports.
+#   libshaderc — glslang/spirv integration needs the dawn-chain wiring;
+#       follow-up. libplacebo dlopens shaderc at runtime and builds without.
+#   libvapoursynth — needs the VSScript import library staged from the
+#       portable release archive; follow-up.
+#   jni — Android-only ffmpeg feature; belongs to the Android native deps
+#       build, not the Windows desktop toolchain.
+#   libmfx — superseded upstream by oneVPL (already in this superbuild);
+#       --enable-libvpl covers the same Quick Sync path.
+
+ep_meson(fribidi
+    GIT https://github.com/fribidi/fribidi.git
+    TAG v1.0.16
+    OPTIONS -Dtests=false -Ddocs=false -Dbin=false
+)
+
+ep_meson(liblc3
+    GIT https://github.com/google/liblc3.git
+    TAG v1.1.3
+)
+
+ep_meson(rubberband
+    GIT https://github.com/breakfastquay/rubberband.git
+    TAG v3.3.0
+)
+
+ep_meson(libdvdread
+    GIT https://code.videolan.org/videolan/libdvdread.git
+    TAG 7.1.1
+)
+
+ep_meson(libdvdnav
+    GIT https://code.videolan.org/videolan/libdvdnav.git
+    TAG 7.0.0
+)
+ExternalProject_Add_StepDependencies(libdvdnav configure libdvdread)
+
+ep_cmake(qrencode
+    GIT https://github.com/fukuchi/libqrencode.git
+    TAG v4.1.1
+    DEFINES WITH_TOOLS=OFF WITH_TESTS=OFF BUILD_SHARED_LIBS=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(quirc
+    GIT https://github.com/dlbeer/quirc.git
+    TAG v1.2
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/quirc/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# quirc ships no .pc upstream — ffmpeg probes it through pkg-config
+file(WRITE "${XER_PREFIX}/lib/pkgconfig/quirc.pc"
+"prefix=${XER_PREFIX}
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+Name: quirc
+Description: QR code decoder library
+Version: 1.2
+Libs: -L\${libdir} -lquirc
+Cflags: -I\${includedir}
+")
+
+ep_cmake(gsm
+    URL https://www.quut.com/gsm/gsm-1.0.19.tar.gz
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/gsm/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+ep_cmake(libmysofa
+    GIT https://github.com/hoene/libmysofa.git
+    TAG v1.3.5
+    DEFINES BUILD_TESTS=OFF BUILD_SHARED_LIBS=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+ExternalProject_Add_StepDependencies(libmysofa configure zlib)
+
+ep_cmake(xeve
+    GIT https://github.com/mpeg5/xeve.git
+    TAG v0.7.1
+    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(kvazaar
+    GIT https://github.com/ultravideo/kvazaar.git
+    TAG v2.3.2
+    DEFINES BUILD_SHARED_LIBS=OFF
+)
+
+ep_cmake(lcevcdec
+    GIT https://github.com/v-novaltd/LCEVCdec.git
+    TAG 4.3.2
+    DEFINES VN_SDK_TESTS=OFF VN_SDK_SAMPLE_SOURCE=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(lensfun
+    GIT https://github.com/lensfun/lensfun.git
+    TAG v0.3.95
+    DEFINES BUILD_TESTS=OFF BUILD_LENSTOOL=OFF BUILD_SHARED_LIBS=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(pocketsphinx
+    GIT https://github.com/cmusphinx/pocketsphinx.git
+    TAG v5.1.1
+    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(rabbitmq-c
+    GIT https://github.com/alanxz/rabbitmq-c.git
+    TAG v0.18.1
+    DEFINES BUILD_SHARED_LIBS=OFF ENABLE_SSL_SUPPORT=OFF
+            BUILD_EXAMPLES=OFF BUILD_TOOLS=OFF BUILD_TESTS=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(gme
+    GIT https://github.com/libgme/game-music-emu.git
+    TAG 0.6.6
+    DEFINES BUILD_SHARED_LIBS=OFF ENABLE_UBSAN=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_cmake(uavs3d
+    GIT https://github.com/uavs3/uavs3d.git
+    TAG v1.1
+    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+# uavs3d ships no .pc upstream — ffmpeg probes it through pkg-config
+file(WRITE "${XER_PREFIX}/lib/pkgconfig/uavs3d.pc"
+"prefix=${XER_PREFIX}
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+Name: uavs3d
+Description: AVS3 decoder library
+Version: 1.1
+Libs: -L\${libdir} -luavs3d
+Cflags: -I\${includedir}
+")
+
+ep_cmake(opencl-headers
+    GIT https://github.com/KhronosGroup/OpenCL-Headers.git
+    TAG v2024.10.24
+    DEFINES BUILD_TESTING=OFF OPENCLHEADERS_INSTALL=ON
+)
+
+ep_cmake(opencl-icd-loader
+    GIT https://github.com/KhronosGroup/OpenCL-ICD-Loader.git
+    TAG v2024.10.24
+    DEFINES BUILD_TESTING=OFF
+            "OPENCL_ICD_LOADER_HEADERS_DIR=${XER_PREFIX}/include"
+)
+ExternalProject_Add_StepDependencies(opencl-icd-loader configure opencl-headers)
+
+ep_cmake(xxhash
+    GIT https://github.com/Cyan4973/xxHash.git
+    TAG v0.8.3
+    SOURCE_SUBDIR cmake_unofficial
+    DEFINES BUILD_SHARED_LIBS=OFF XXHASH_BUILD_XXHSUM=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+
+ep_meson(libplacebo
+    GIT https://code.videolan.org/videolan/libplacebo.git
+    TAG v6.338.2
+    OPTIONS -Dtests=false -Ddemos=false -Dopengl=disabled -Dlcms=disabled
+            -Dd3d11=enabled
+)
+ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers)
+
 string(TIMESTAMP XER_YEAR "%Y")
 string(TIMESTAMP XER_DAY "%j")
 
@@ -922,10 +1113,24 @@ ep_automake(ffmpeg
          --enable-libopus --enable-libvorbis
          --enable-libwebp --enable-libaom --enable-libopenjpeg
          --enable-libfreetype --enable-libfontconfig --enable-libharfbuzz
+         --enable-libdvdread --enable-libdvdnav --enable-libfribidi
+         --enable-libgsm --enable-libgme
+         --enable-libkvazaar --enable-liblc3 --enable-liblcevc-dec
+         --enable-libplacebo --enable-librubberband
+         --enable-librabbitmq --enable-libquirc --enable-libqrencode
+         --enable-libuavs3d --enable-libxeve
+         --enable-libmysofa --enable-libtensorflow
+         --enable-opencl --enable-opengl --enable-openssl
+         --enable-pocketsphinx --enable-libvpl --enable-libnpp
+         --enable-nvdec --enable-nvenc
          --enable-gpl --enable-version3 --enable-nonfree
 )
 ExternalProject_Add_StepDependencies(ffmpeg configure
-    zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers)
+    zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
+    fribidi liblc3 rubberband libdvdread libdvdnav
+    qrencode quirc gsm libmysofa xeve kvazaar lcevcdec lensfun
+    pocketsphinx rabbitmq-c gme uavs3d libplacebo
+    opencl-headers opencl-icd-loader libvpl libtensorflow openssl)
 
 
 # pkg-config metadata for the hand-written codec builds — ffmpeg detection

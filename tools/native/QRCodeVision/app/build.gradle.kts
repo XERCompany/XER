@@ -4,7 +4,7 @@ plugins {
 }
 
 val xerVersionName = System.getenv("XER_VERSION")?.takeIf { it.isNotBlank() }
-    ?: rootDir.parentFile.parentFile.parentFile.resolve("VERSION").readText().trim()
+    ?: rootDir.parentFile.parentFile.parentFile.resolve("XER_VERSION.txt").readText().trim()
 val xerVersionParts = xerVersionName.split(".").map { it.toInt() }
 require(xerVersionParts.size == 3) { "VERSION must use MAJOR.MINOR.PATCH: $xerVersionName" }
 val xerVersionCode = System.getenv("XER_VERSION_CODE")?.toIntOrNull()
