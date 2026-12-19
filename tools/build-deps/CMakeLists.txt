@@ -1174,7 +1174,7 @@ ep_cmake(pocketsphinx
     DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
     # ffmpeg probes pocketsphinx/pocketsphinx.h — upstream v5 installs the
     # main header flat; mirror it into the conventional subdir layout.
-    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=install(FILES ${CMAKE_BINARY_DIR}/pocketsphinx.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)" "-DAFTER=install(FILES include/pocketsphinx.h DESTINATION include/pocketsphinx)" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/pocketsphinx/pcinstall_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/pocketsphinx/pcinstall_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(rabbitmq-c
