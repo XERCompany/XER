@@ -12,6 +12,7 @@ xer_android_meson_dep(pixman
     GIT https://gitlab.freedesktop.org/pixman/pixman.git
     TAG pixman-0.44.2
     OPTIONS -Dtests=disabled -Ddemos=disabled -Dgtk=disabled
+            -Dcpu-features-path=${XER_ANDROID_NDK}/sources/android/cpufeatures
 )
 
 xer_android_meson_dep(cairo
