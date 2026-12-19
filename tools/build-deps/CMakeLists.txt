@@ -1325,6 +1325,7 @@ ep_automake(ffmpeg
          COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" "-DPATCH_DIR=${CMAKE_SOURCE_DIR}/ffmpeg-xersocket" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpFfmpegXerSocket.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/dnn/dnn_backend_tf.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/vf_lcevc.c" "<SOURCE_DIR>/libavfilter/vf_lcevc.c"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavformat/libamqp.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/amqp_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/amqp_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
          --host-cc=clang-cl
