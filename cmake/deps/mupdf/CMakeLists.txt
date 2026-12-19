@@ -77,9 +77,11 @@ else()
     set_source_files_properties(${FONT_SRC} PROPERTIES COMPILE_OPTIONS -O0)
 endif()
 
-# lcms2 ships as its own archive so the rest of XER can link it directly
-# (unofficial::lcms2::lcms2 in deps_compat); mupdf pulls it transitively.
+# lcms2 ships as its own archive; mupdf pulls it transitively.
 add_library(lcms2 STATIC ${LCMS_SRC})
+# upstream lcms2 (the ffmpeg ep) is the canonical prefix provider; the bundled
+# fork installs under its own historical name so it cannot shadow it.
+set_target_properties(lcms2 PROPERTIES OUTPUT_NAME lcms2mt)
 target_include_directories(lcms2 PUBLIC ${TPD}/lcms2/include)
 target_include_directories(lcms2 PRIVATE ${TPD}/lcms2/src)
 
