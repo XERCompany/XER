@@ -30,16 +30,33 @@
             app:cardElevation="0dp" app:strokeColor="@color/xer_outline" app:strokeWidth="1dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="18dp">
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Colors" android:textColor="@color/xer_text" android:textSize="17sp" android:textStyle="bold" />
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Foreground" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Background" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Gradient end" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                <LinearLayout android:id="@+id/foregroundColorButton" android:layout_width="match_parent" android:layout_height="58dp" android:layout_marginTop="10dp" android:background="@drawable/bg_input" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
+                    <View android:id="@+id/foregroundColorSwatch" android:layout_width="34dp" android:layout_height="34dp" android:background="#000000" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Foreground" android:textColor="@color/xer_text" android:textSize="13sp" />
+                        <TextView android:id="@+id/foregroundColorHex" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="#000000" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pick" android:textColor="@color/xer_accent" android:textSize="12sp" android:textStyle="bold" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="horizontal">
-                    <EditText android:id="@+id/foregroundInput" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:background="@drawable/bg_input" android:hint="#000000" android:importantForAutofill="no" android:inputType="text" android:paddingHorizontal="10dp" android:text="#000000" android:textColor="@color/xer_text" android:textColorHint="@color/xer_text_muted" android:textSize="13sp" />
-                    <EditText android:id="@+id/backgroundInput" android:layout_width="0dp" android:layout_height="50dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@drawable/bg_input" android:hint="#FFFFFF" android:importantForAutofill="no" android:inputType="text" android:paddingHorizontal="10dp" android:text="#FFFFFF" android:textColor="@color/xer_text" android:textColorHint="@color/xer_text_muted" android:textSize="13sp" />
-                    <EditText android:id="@+id/gradientInput" android:layout_width="0dp" android:layout_height="50dp" android:layout_marginStart="8dp" android:layout_weight="1" android:background="@drawable/bg_input" android:hint="#7C3AED" android:importantForAutofill="no" android:inputType="text" android:paddingHorizontal="10dp" android:text="#7C3AED" android:textColor="@color/xer_text" android:textColorHint="@color/xer_text_muted" android:textSize="13sp" />
+
+                <LinearLayout android:id="@+id/backgroundColorButton" android:layout_width="match_parent" android:layout_height="58dp" android:layout_marginTop="8dp" android:background="@drawable/bg_input" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
+                    <View android:id="@+id/backgroundColorSwatch" android:layout_width="34dp" android:layout_height="34dp" android:background="#FFFFFF" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Background" android:textColor="@color/xer_text" android:textSize="13sp" />
+                        <TextView android:id="@+id/backgroundColorHex" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="#FFFFFF" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pick" android:textColor="@color/xer_accent" android:textSize="12sp" android:textStyle="bold" />
                 </LinearLayout>
+
+                <LinearLayout android:id="@+id/gradientColorButton" android:layout_width="match_parent" android:layout_height="58dp" android:layout_marginTop="8dp" android:background="@drawable/bg_input" android:gravity="center_vertical" android:orientation="horizontal" android:paddingHorizontal="12dp">
+                    <View android:id="@+id/gradientColorSwatch" android:layout_width="34dp" android:layout_height="34dp" android:background="#7C3AED" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="12dp" android:layout_weight="1" android:orientation="vertical">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Gradient end" android:textColor="@color/xer_text" android:textSize="13sp" />
+                        <TextView android:id="@+id/gradientColorHex" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="#7C3AED" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                    </LinearLayout>
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Pick" android:textColor="@color/xer_accent" android:textSize="12sp" android:textStyle="bold" />
+                </LinearLayout>
+
                 <CheckBox android:id="@+id/useGradient" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Use vertical foreground gradient" android:textColor="@color/xer_text" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>

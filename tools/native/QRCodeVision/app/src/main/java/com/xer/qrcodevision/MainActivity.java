@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
@@ -68,9 +69,12 @@ public final class MainActivity extends AppCompatActivity {
     private EditText versionInput;
     private EditText scaleInput;
     private EditText quietInput;
-    private EditText foregroundInput;
-    private EditText backgroundInput;
-    private EditText gradientInput;
+    private TextView foregroundColorHex;
+    private TextView backgroundColorHex;
+    private TextView gradientColorHex;
+    private View foregroundColorSwatch;
+    private View backgroundColorSwatch;
+    private View gradientColorSwatch;
     private EditText logoFractionInput;
     private EditText backdropLightenInput;
     private EditText qualityInput;
@@ -93,6 +97,9 @@ public final class MainActivity extends AppCompatActivity {
     private String lastGeneratedPath;
     private String logoPath = "";
     private String backdropPath = "";
+    private int foregroundColor = 0xFF000000;
+    private int backgroundColor = 0xFFFFFFFF;
+    private int gradientColor = 0xFF7C3AED;
     private byte[] scanBuffer;
 
     private ActivityResultLauncher<String> cameraPermissionLauncher;
@@ -121,9 +128,12 @@ public final class MainActivity extends AppCompatActivity {
         versionInput = findViewById(R.id.versionInput);
         scaleInput = findViewById(R.id.scaleInput);
         quietInput = findViewById(R.id.quietInput);
-        foregroundInput = findViewById(R.id.foregroundInput);
-        backgroundInput = findViewById(R.id.backgroundInput);
-        gradientInput = findViewById(R.id.gradientInput);
+        foregroundColorHex = findViewById(R.id.foregroundColorHex);
+        backgroundColorHex = findViewById(R.id.backgroundColorHex);
+        gradientColorHex = findViewById(R.id.gradientColorHex);
+        foregroundColorSwatch = findViewById(R.id.foregroundColorSwatch);
+        backgroundColorSwatch = findViewById(R.id.backgroundColorSwatch);
+        gradientColorSwatch = findViewById(R.id.gradientColorSwatch);
         logoFractionInput = findViewById(R.id.logoFractionInput);
         backdropLightenInput = findViewById(R.id.backdropLightenInput);
         qualityInput = findViewById(R.id.qualityInput);
@@ -138,6 +148,7 @@ public final class MainActivity extends AppCompatActivity {
         saveButton = findViewById(R.id.saveQrButton);
         ecSpinner.setSelection(1);
         styleSpinner.setSelection(1);
+        updateColorUi();
 
         cameraExecutor = Executors.newSingleThreadExecutor();
         ioExecutor = Executors.newSingleThreadExecutor();
@@ -185,6 +196,21 @@ public final class MainActivity extends AppCompatActivity {
             generateQr();
             bottomTabs.setSelectedItemId(R.id.tab_create);
         });
+        findViewById(R.id.foregroundColorButton).setOnClickListener(v ->
+                ColorPickerDialog.show(this, "Foreground color", foregroundColor, color -> {
+                    foregroundColor = color;
+                    updateColorUi();
+                }));
+        findViewById(R.id.backgroundColorButton).setOnClickListener(v ->
+                ColorPickerDialog.show(this, "Background color", backgroundColor, color -> {
+                    backgroundColor = color;
+                    updateColorUi();
+                }));
+        findViewById(R.id.gradientColorButton).setOnClickListener(v ->
+                ColorPickerDialog.show(this, "Gradient end color", gradientColor, color -> {
+                    gradientColor = color;
+                    updateColorUi();
+                }));
         findViewById(R.id.logoPickButton).setOnClickListener(v -> logoPickerLauncher.launch("image/*"));
         findViewById(R.id.backdropPickButton).setOnClickListener(v -> backdropPickerLauncher.launch("image/*"));
         findViewById(R.id.logoClearButton).setOnClickListener(v -> {
@@ -432,12 +458,12 @@ public final class MainActivity extends AppCompatActivity {
         options.version = readInt(versionInput, 0, 0, 40);
         options.scale = readInt(scaleInput, 8, 1, 32);
         options.quiet = readInt(quietInput, 4, 0, 16);
-        options.foreground = foregroundInput.getText().toString().trim();
-        options.background = backgroundInput.getText().toString().trim();
+        options.foreground = formatColor(foregroundColor);
+        options.background = formatColor(backgroundColor);
         options.invert = invertColors.isChecked();
         options.style = styles[Math.max(0, Math.min(4, styleSpinner.getSelectedItemPosition()))];
         options.useGradient = useGradient.isChecked();
-        options.gradient = gradientInput.getText().toString().trim();
+        options.gradient = formatColor(gradientColor);
         options.circularFinders = circularFinders.isChecked();
         options.logoPath = logoPath;
         options.logoFraction = readDouble(logoFractionInput, 0.22, 0.08, 0.35);
@@ -463,6 +489,26 @@ public final class MainActivity extends AppCompatActivity {
                 runOnUiThread(() -> setStatus("QR create failed: " + error.getMessage()));
             }
         });
+    }
+
+
+    private String formatColor(int color) {
+        return String.format(Locale.US, "#%06X", color & 0xFFFFFF);
+    }
+
+    private void updateColorUi() {
+        setSwatch(foregroundColorSwatch, foregroundColorHex, foregroundColor);
+        setSwatch(backgroundColorSwatch, backgroundColorHex, backgroundColor);
+        setSwatch(gradientColorSwatch, gradientColorHex, gradientColor);
+    }
+
+    private void setSwatch(View swatch, TextView hex, int color) {
+        final GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(10 * getResources().getDisplayMetrics().density);
+        shape.setStroke(Math.max(1, Math.round(getResources().getDisplayMetrics().density)), 0xFF3F3F46);
+        swatch.setBackground(shape);
+        hex.setText(formatColor(color));
     }
 
     private int readInt(EditText input, int fallback, int min, int max) {
