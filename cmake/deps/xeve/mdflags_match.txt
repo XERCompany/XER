@@ -1,0 +1,5 @@
+    add_compile_options(
+        $<$<CONFIG:>:/MD> #---------|
+        $<$<CONFIG:Debug>:/MDd> #---|-- Dynamically link the runtime libraries
+        $<$<CONFIG:Release>:/MD> #--|
+    )

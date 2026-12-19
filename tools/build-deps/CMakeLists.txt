@@ -1130,6 +1130,7 @@ ep_cmake(xeve
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=add_subdirectory(app)" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_main/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/dyninstall_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/dyninstall_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/mdflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/mdflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ep_cmake(kvazaar
     GIT https://github.com/ultravideo/kvazaar.git
@@ -1224,6 +1225,7 @@ ep_cmake(opencl-icd-loader
     TAG v2024.10.24
     DEFINES BUILD_TESTING=OFF
             "OPENCL_ICD_LOADER_HEADERS_DIR=${XER_PREFIX}/include"
+     PATCH COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/OpenCL.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/opencl/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/opencl/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(opencl-icd-loader configure opencl-headers)
 

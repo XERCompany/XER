@@ -1,0 +1,2 @@
+Libs: -L${libdir} -lOpenCL
+Libs.private: -lcfgmgr32 -ladvapi32
