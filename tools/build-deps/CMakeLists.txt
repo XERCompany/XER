@@ -1329,6 +1329,7 @@ ep_automake(ffmpeg
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavformat/libamqp.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/amqp_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/amqp_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavcodec/lcevcdec.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd1_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd1_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavcodec/lcevcdec.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd2_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd2_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/af_asr.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/asrfree_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/asrfree_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
          --host-cc=clang-cl

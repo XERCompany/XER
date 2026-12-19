@@ -1,0 +1,1 @@
+ps_config_free(s->config);
