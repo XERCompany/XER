@@ -5,7 +5,7 @@ project(flite VERSION 2.2 LANGUAGES C)
 # the library split ffmpeg expects: core + cmulex/usenglish + the cmu voices.
 # audio backends are compile-time optional — only au_none/au_win survive on
 # windows, the unix backends (alsa/oss/pulse/sun/palmos/wince) are excluded.
-set(FLITE_CORE_DIRS cg hrg lexicon regex speechutils stats synth utils wavesynth)
+set(FLITE_CORE_DIRS cg hrg lexicon regex speech stats synth utils wavesynth)
 set(FLITE_SRCS "")
 foreach(d IN LISTS FLITE_CORE_DIRS)
     file(GLOB d_srcs "${CMAKE_CURRENT_SOURCE_DIR}/src/${d}/*.c")

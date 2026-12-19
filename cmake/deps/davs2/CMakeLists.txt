@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(davs2 VERSION 1.7.0 LANGUAGES C CXX)
+project(davs2 VERSION 1.7.0 LANGUAGES C CXX ASM_NASM)
 
 # davs2 upstream ships vs2013 projects and a linux makefile; this overlay
 # builds the decoder library directly. configw.h is the upstream windows
@@ -25,6 +25,19 @@ file(GLOB DAVS2_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/source/common/*.cc")
 # (upstream: "we do not have 64-bit asm"); avx2 units carry -mavx2.
 file(GLOB DAVS2_VEC "${CMAKE_CURRENT_SOURCE_DIR}/source/common/vec/*.cc")
 list(APPEND DAVS2_SRCS ${DAVS2_VEC})
+# x86_64 still links the nasm units (x264-style x86inc framework) — the
+# "no 64-bit asm" comment in the linux makefile is stale, ASMSRC is active.
+set(DAVS2_ASM
+    source/common/x86/const-a.asm
+    source/common/x86/blockcopy8.asm
+    source/common/x86/cpu-a.asm
+    source/common/x86/dct8.asm
+    source/common/x86/mc-a2.asm
+    source/common/x86/pixeladd8.asm
+    source/common/x86/quant8.asm)
+set(CMAKE_ASM_NASM_FLAGS "${CMAKE_ASM_NASM_FLAGS} -DARCH_X86_64=1 -I${CMAKE_CURRENT_SOURCE_DIR}/source/common/x86/")
+enable_language(ASM_NASM)
+list(APPEND DAVS2_SRCS ${DAVS2_ASM})
 # the avx2 units use msvc-only union member access on vector types that
 # clang/gcc reject; the sse units cover the same entry points.
 # list(FILTER DAVS2_SRCS EXCLUDE REGEX "intrinsic_.*avx")
