@@ -1270,6 +1270,7 @@ endforeach()
 # <pthread.h>; the shim maps mutex/cond/thread creation onto windows
 # primitives. deployed with the toolchain headers, never compiled as a lib.
 file(COPY "${CMAKE_SOURCE_DIR}/../../cmake/deps/win32pthreads/pthread.h"
+          "${CMAKE_SOURCE_DIR}/../../cmake/deps/win32pthreads/unistd.h"
      DESTINATION "${XER_PREFIX}/include")
 
 ep_cmake(opencl-headers
@@ -1494,6 +1495,60 @@ ep_cmake(modplug
     TAG e1930a2f23607ae1af0ed2362bcc9e49293e2fc7
     DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libmodplug.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+# ffmpeg --enable-libxvid: upstream autotools+nasm asm; overlay compiles the
+# portable C fallbacks with ARCH_IS_GENERIC (asm dirs excluded).
+ep_cmake(xvidcore
+    GIT https://github.com/Distrotech/xvidcore.git
+    TAG d5edc00031c3c662102b74c5c587d9c46d514573
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/xvidcore/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# ffmpeg --enable-libflite: upstream autotools; overlay mirrors the library split
+# ffmpeg links (core + cmulex/usenglish + cmu voices).
+ep_cmake(flite
+    GIT https://github.com/festvox/flite.git
+    TAG v2.2
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/flite/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# ffmpeg --enable-libcelt: upstream autotools; overlay compiles the float build
+# (fixed-point static modes are mutually exclusive upstream).
+ep_cmake(celt
+    GIT https://gitlab.xiph.org/xiph/celt.git
+    TAG e18de7747fb1655e66bf8d291560587036bfe53c
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/celt/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# ffmpeg --enable-libaribb24: upstream autotools; overlay compiles the five
+# core C sources (png-dependent drcs rendering is optional and off).
+ep_cmake(aribb24
+    GIT https://github.com/nkoriyama/aribb24.git
+    TAG 5e9be272f96e00f15a2f3c5f8ba7e124862aec38
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/aribb24/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# ffmpeg --enable-libzimg: upstream autotools; overlay mirrors the per-file isa
+# flag layout (-mavx512f family, -mavx2, -mf16c) and compiles the x86 dispatch.
+ep_cmake(zimg
+    GIT https://github.com/sekrit-twc/zimg.git
+    TAG release-3.0.5
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/zimg/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid: upstream cmake-native resampler.
+ep_cmake(soxr
+    GIT https://github.com/chirlu/soxr.git
+    TAG 0.1.3
+    DEFINES BUILD_SHARED_LIBS=OFF WITH_OPENMP=OFF BUILD_TESTS=OFF BUILD_EXAMPLES=OFF
+            WITH_LSR_BINDINGS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 # ffmpeg --enable-libilbc: webrtc iLBC repackaged with upstream cmake.
 ep_cmake(ilbc
@@ -1652,7 +1707,7 @@ ep_automake(ffmpeg
          --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
          --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
          --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
-         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-librtmp --enable-hardcoded-tables --enable-gray
+         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
@@ -1669,7 +1724,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
     dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
-    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump)
+    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,
