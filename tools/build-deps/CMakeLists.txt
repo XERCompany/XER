@@ -957,6 +957,9 @@ ep_meson(libdvdread
 ep_meson(libdvdnav
     GIT https://code.videolan.org/videolan/libdvdnav.git
     TAG 7.0.0
+    # WIN32_LEAN_AND_MEAN keeps winsock.h out of windows.h — its unguarded
+    # struct timeval would otherwise collide with the sys/time.h shim.
+    OPTIONS -Dc_args=-DWIN32_LEAN_AND_MEAN
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define vsnprintf _vsnprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#include <direct.h>" "-DAFTER=#include <io.h>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
@@ -964,6 +967,7 @@ ep_meson(libdvdnav
          COMMAND "${CMAKE_COMMAND}" -E rm -f "<SOURCE_DIR>/msvc/include/inttypes.h"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/sys/time.h" "-DMATCH=#include <time.h>" "-DAFTER_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/dvdnav/systime_tail.h" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/dvdnav_internal.h" "-DMATCH=#ifdef _MSC_VER" "-DREPLACE=#if 0" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/read_cache.c" "-DMATCH=#ifdef _MSC_VER" "-DREPLACE=#if 0" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(libdvdnav configure libdvdread)
 
