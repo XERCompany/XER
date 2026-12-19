@@ -5,6 +5,7 @@
 # there is no mingw sysroot.
 exec "@XER_TOOLCHAINS@/llvm-project/bin/clang" --target=x86_64-pc-windows-msvc \
     -nostdinc \
+    -I"@XER_CLANG_RES@" \
     -I"@XER_XWIN@/VC/Tools/MSVC/@XER_MSVC_VER@/include" \
     -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/ucrt" \
     -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/um" \

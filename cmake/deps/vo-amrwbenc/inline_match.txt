@@ -1,1 +1,1 @@
-__inline Word32
+__inline 

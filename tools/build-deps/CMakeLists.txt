@@ -1504,6 +1504,11 @@ ep_cmake(modplug
 # lld-link compatible). vpx refuses in-tree builds — configure runs in the
 # binary dir against the pristine sources.
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" XER_XWIN_FW)
+# clang's own resource headers (emmintrin & friends) must precede the xwin
+# MSVC headers in gnu-driver mode: MSVC's intrinsic headers use extern decls
+# the gnu driver does not implement, which leaves undefined _mm_* symbols.
+file(GLOB _clang_res "${XER_TOOLCHAINS}/llvm-project/lib/clang/*/include")
+list(GET _clang_res 0 XER_CLANG_RES)
 set(XER_PREFIX_FW "${XER_PREFIX}")
 file(TO_CMAKE_PATH "${XER_PREFIX}" XER_PREFIX_FW)
 set(XER_XWIN "${XER_XWIN_FW}")
