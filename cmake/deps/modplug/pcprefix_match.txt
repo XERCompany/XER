@@ -1,0 +1,1 @@
+  set(prefix ${CMAKE_INSTALL_PREFIX})

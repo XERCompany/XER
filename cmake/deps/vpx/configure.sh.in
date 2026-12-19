@@ -1,0 +1,14 @@
+#!/bin/sh
+# vpx refuses in-tree builds; configure runs in the binary dir against the
+# pristine source. Host-side helper tools are compiled for the build machine,
+# so a real host cc must exist — the linux build VM has one, Windows uses the
+# posix shim's gcc-free flow (vpx falls back to clang for host tools).
+set -e
+. '@CMAKE_BINARY_DIR@/ep/vpx-env.sh'
+cd "$1" || exit 1
+exec sh "@Vpx_SOURCE_DIR@/configure" --target=x86_64-win64-gcc \
+    --prefix=@XER_PREFIX_FW@ \
+    --enable-static --disable-shared \
+    --enable-vp8 --enable-vp9 \
+    --disable-examples --disable-tools --disable-docs --disable-unit-tests \
+    --disable-webm-io --disable-libyuv

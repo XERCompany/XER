@@ -1497,7 +1497,54 @@ ep_cmake(modplug
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libmodplug.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+        COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pcprefix_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pcprefix_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
+# ffmpeg --enable-libvpx: upstream configure/make only speaks gcc flags, so the
+# build uses clang in gnu driver mode targeting the MSVC ABI (objects are
+# lld-link compatible). vpx refuses in-tree builds — configure runs in the
+# binary dir against the pristine sources.
+file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" XER_XWIN_FW)
+set(XER_PREFIX_FW "${XER_PREFIX}")
+file(TO_CMAKE_PATH "${XER_PREFIX}" XER_PREFIX_FW)
+set(XER_XWIN "${XER_XWIN_FW}")
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/cc.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/vpx-cc.sh" @ONLY)
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/cxx.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/vpx-cxx.sh" @ONLY)
+file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/posix" _vpx_posix)
+file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _vpx_llvmbin)
+file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/nasm" _vpx_nasm)
+file(WRITE "${CMAKE_BINARY_DIR}/ep/vpx-env.sh"
+    "export PATH='${_vpx_posix}:${_vpx_llvmbin}:${_vpx_nasm}:$ENV{PATH}'
+"
+    "export CC='sh ${CMAKE_BINARY_DIR}/ep/vpx-cc.sh'
+"
+    "export CXX='sh ${CMAKE_BINARY_DIR}/ep/vpx-cxx.sh'
+"
+    "export LD='sh ${CMAKE_BINARY_DIR}/ep/vpx-cc.sh'
+"
+    "export AR=llvm-ar
+"
+    "export STRIP=llvm-strip
+"
+)
+set(XER_XWIN "${XER_XWIN_FW}")
+set(Vpx_SOURCE_DIR "${CMAKE_BINARY_DIR}/ep/vpx/src/vpx")
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/configure.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/vpx-configure.sh" @ONLY)
+ExternalProject_Add(vpx
+    GIT_REPOSITORY https://github.com/webmproject/libvpx.git
+    GIT_TAG v1.13.1
+    GIT_SHALLOW TRUE
+    PREFIX "${CMAKE_BINARY_DIR}/ep/vpx"
+    INSTALL_DIR "${XER_PREFIX}"
+    CONFIGURE_COMMAND "${XER_SH}" -c "cd <BINARY_DIR> && sh '${CMAKE_BINARY_DIR}/ep/vpx-configure.sh' <BINARY_DIR>"
+    BUILD_COMMAND "${XER_SH}" -c ". '${CMAKE_BINARY_DIR}/ep/vpx-env.sh' && cd <BINARY_DIR> && exec '${XER_MAKE}' -j4"
+    INSTALL_COMMAND "${XER_SH}" -c ". '${CMAKE_BINARY_DIR}/ep/vpx-env.sh' && cd <BINARY_DIR> && exec '${XER_MAKE}' install"
+    LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+    USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
+)
+
 # ffmpeg --enable-lv2: the drobilla/lv2 meson chain — zix, serd, sord, sratom,
 # lilv plus the lv2 spec bundle. No release tags are continuous here, so each
 # ep pins the verified master commit.
@@ -1605,7 +1652,7 @@ ep_cmake(zimg
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/zimg/CMakeLists.txt"
             "<SOURCE_DIR>/"
 )
-# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2: upstream cmake-native resampler.
+# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx: upstream cmake-native resampler.
 ep_cmake(soxr
     GIT https://github.com/chirlu/soxr.git
     TAG 0.1.3
@@ -1737,7 +1784,7 @@ ep_automake(ffmpeg
          # clang-cl only honours INCLUDE/LIB on Windows hosts — spell the
          # prefix search paths out so probes work on any host. ffmpeg's
          # msvc flags filter rewrites -L into -libpath: itself.
-         "--extra-cflags='-I${_ff_prefix}/include -I${XER_TOOLCHAINS}/cuda/include'"
+         "--extra-cflags='-I${_ff_prefix}/include -I${XER_TOOLCHAINS}/cuda/include -DLIBTWOLAME_STATIC'"
          "--extra-ldflags='-L${_ff_prefix}/lib -L${XER_TOOLCHAINS}/cuda/lib/x64'"
          --nm=llvm-nm --ar=llvm-ar --ranlib=llvm-ranlib
          --strip=llvm-strip --x86asmexe=nasm
@@ -1769,7 +1816,7 @@ ep_automake(ffmpeg
          --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
          --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
          --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
-         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-librtmp --enable-hardcoded-tables --enable-gray
+         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
@@ -1786,7 +1833,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
     dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
-    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr lilv)
+    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr lilv vpx)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,

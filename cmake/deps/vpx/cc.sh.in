@@ -1,0 +1,16 @@
+#!/bin/sh
+# clang in gnu driver mode targeting the MSVC ABI: libvpx configure/make only
+# speaks gcc-style flags, but the objects must link with the clang-cl/lld
+# toolchain everything else uses. xwin headers come in via -nostdinc since
+# there is no mingw sysroot.
+exec "@XER_TOOLCHAINS@/llvm-project/bin/clang" --target=x86_64-pc-windows-msvc \
+    -nostdinc \
+    -I"@XER_XWIN@/VC/Tools/MSVC/@XER_MSVC_VER@/include" \
+    -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/ucrt" \
+    -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/um" \
+    -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/shared" \
+    -Wno-everything -fuse-ld=lld \
+    -L"@XER_XWIN@/VC/Tools/MSVC/@XER_MSVC_VER@/lib/x64" \
+    -L"@XER_XWIN@/Windows Kits/10/Lib/@XER_WINSDK_VER@/ucrt/x64" \
+    -L"@XER_XWIN@/Windows Kits/10/Lib/@XER_WINSDK_VER@/um/x64" \
+    "$@"

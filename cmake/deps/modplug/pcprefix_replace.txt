@@ -1,0 +1,6 @@
+  if(WIN32)
+    # CSoundFile pulls wsprintfA (user32); the MSVC STL needs no separate
+    # link library, and pkg-config 0.29.2 does not honor Cflags.private.
+    set(LIBS_PRIVATE "-luser32")
+  endif()
+  set(prefix ${CMAKE_INSTALL_PREFIX})

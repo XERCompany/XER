@@ -1,0 +1,14 @@
+#!/bin/sh
+# C++17 goes last: the vpx makefile appends its own -std=c++11, and the last
+# flag wins — the MSVC STL needs C++14 minimum.
+exec "@XER_TOOLCHAINS@/llvm-project/bin/clang++" --target=x86_64-pc-windows-msvc \
+    -nostdinc -nostdinc++ \
+    -I"@XER_XWIN@/VC/Tools/MSVC/@XER_MSVC_VER@/include" \
+    -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/ucrt" \
+    -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/um" \
+    -I"@XER_XWIN@/Windows Kits/10/Include/@XER_WINSDK_VER@/shared" \
+    -Wno-everything -fuse-ld=lld \
+    -L"@XER_XWIN@/VC/Tools/MSVC/@XER_MSVC_VER@/lib/x64" \
+    -L"@XER_XWIN@/Windows Kits/10/Lib/@XER_WINSDK_VER@/ucrt/x64" \
+    -L"@XER_XWIN@/Windows Kits/10/Lib/@XER_WINSDK_VER@/um/x64" \
+    "$@" -std=c++17

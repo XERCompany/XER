@@ -1,6 +1,2 @@
 if (TRUE)
-  # clang-cl is MSVC-like but still wants the pc; the MSVC STL needs no
-  # separate link library, so LIBS_PRIVATE stays empty on win32.
-  if(WIN32)
-    set(LIBS_PRIVATE "")
-  endif()
+  # clang-cl is MSVC-like but still wants the pc installed.
