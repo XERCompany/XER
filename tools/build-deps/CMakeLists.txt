@@ -1682,6 +1682,15 @@ ep_cmake(celt
         COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/celt/PrefixSymbols.cmake"
             "<SOURCE_DIR>/"
+        # celt.h maps EXPORT to __declspec(dllexport) on WIN32 unconditionally;
+        # in a static archive that emits /EXPORT:<plain-name> linker directives
+        # the celt011 objcopy renaming cannot rewrite — the linker then demands
+        # the un-prefixed symbols. Gate the dllexport behind an opt-in macro.
+        COMMAND "${CMAKE_COMMAND}"
+            "-DFILE=<SOURCE_DIR>/libcelt/celt.h"
+            "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/celt/dllexport_match.txt"
+            "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/celt/dllexport_replace.txt"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 # ffmpeg --enable-libaribb24: upstream autotools; overlay compiles the five
 # core C sources (png-dependent drcs rendering is optional and off).

@@ -1,0 +1,1 @@
+defined(WIN32) && defined(CELT_DLL_EXPORT)
