@@ -12,7 +12,7 @@ foreach(d IN LISTS FLITE_CORE_DIRS)
     list(APPEND FLITE_SRCS ${d_srcs})
 endforeach()
 file(GLOB FLITE_AUDIO "${CMAKE_CURRENT_SOURCE_DIR}/src/audio/*.c")
-list(FILTER FLITE_AUDIO EXCLUDE REGEX "au_alsa|au_oss|au_pulseaudio|au_sun|au_palmos|au_wince|au_streaming|au_command")
+list(FILTER FLITE_AUDIO EXCLUDE REGEX "au_alsa|au_oss|au_pulseaudio|au_sun|au_palmos|au_wince")
 list(APPEND FLITE_SRCS ${FLITE_AUDIO})
 # upstream picks exactly one cst_file backend through configure; stdio is the
 # portable one, palmos/wince are dead platforms.
@@ -21,7 +21,7 @@ list(FILTER FLITE_SRCS EXCLUDE REGEX "cst_file_palmos|cst_file_wince")
 # the client/server streaming helpers are optional flite extras ffmpeg never
 # calls into (and cst_url includes <WinSock.h> with the wrong case for the
 # case-sensitive cross sysroot).
-list(FILTER FLITE_SRCS EXCLUDE REGEX "cst_mmap_posix|cst_url|auclient|auserver")
+list(FILTER FLITE_SRCS EXCLUDE REGEX "cst_mmap_posix|auclient|auserver")
 add_library(flite STATIC ${FLITE_SRCS})
 target_include_directories(flite PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_compile_definitions(flite PRIVATE _CRT_SECURE_NO_WARNINGS CST_AUDIO_NONE)

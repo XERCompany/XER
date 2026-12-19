@@ -1498,6 +1498,43 @@ ep_cmake(modplug
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libmodplug.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
+# ffmpeg --enable-lv2: the drobilla/lv2 meson chain — zix, serd, sord, sratom,
+# lilv plus the lv2 spec bundle. No release tags are continuous here, so each
+# ep pins the verified master commit.
+ep_meson(zix
+    GIT https://github.com/drobilla/zix.git
+    TAG 3a026cd65b26eba0c8c60c7f8fdaa9acd97ba4b6
+    OPTIONS -Dtests=disabled -Dbenchmarks=disabled -Ddocs=disabled
+)
+ep_meson(lv2spec
+    GIT https://github.com/lv2/lv2.git
+    TAG 3c57dae600a5ad8d05acd53ee3490f7d91cb7be6
+    OPTIONS -Ddocs=disabled -Dbundles=false -Dlint=false
+)
+ep_meson(serd
+    GIT https://github.com/drobilla/serd.git
+    TAG 3c7e7b1c1376083c4236e95f13e4f495dfb2e5cc
+    OPTIONS -Dtests=disabled -Dtools=disabled -Ddocs=disabled
+)
+ep_meson(sord
+    GIT https://github.com/drobilla/sord.git
+    TAG 4b5232bb91e7f2f1b84df384494d073fabbcd312
+    OPTIONS -Dtests=disabled -Dtools=disabled -Ddocs=disabled
+)
+ep_meson(sratom
+    GIT https://github.com/lv2/sratom.git
+    TAG 9e8ee84eed502e6030ce8bb49694fd28542b08fc
+    OPTIONS -Dtests=disabled -Ddocs=disabled
+)
+ep_meson(lilv
+    GIT https://github.com/lv2/lilv.git
+    TAG 4b8f30055fa5cb4134a2eb45fc1555bc04289314
+    OPTIONS -Dtests=disabled -Dtools=disabled -Ddocs=disabled -Dbindings_cpp=disabled -Dbindings_py=disabled
+)
+ExternalProject_Add_StepDependencies(sord configure zix serd)
+ExternalProject_Add_StepDependencies(sratom configure serd lv2spec sord)
+ExternalProject_Add_StepDependencies(lilv configure zix serd sord sratom lv2spec)
+
 # ffmpeg --enable-libopencore-amrnb/wb: autotools over the PacketVideo OpenCORE
 # tree; overlay compiles amr_nb dec+enc and amr_wb dec with upstream exclusions.
 ep_cmake(opencore-amr
@@ -1536,6 +1573,10 @@ ep_cmake(flite
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/flite/CMakeLists.txt"
             "<SOURCE_DIR>/"
+        COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/utils/cst_url.c"
+            "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/flite/winsock_match.txt"
+            "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/flite/winsock_replace.txt"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 # ffmpeg --enable-libcelt: upstream autotools; overlay compiles the float build
 # (fixed-point static modes are mutually exclusive upstream).
@@ -1564,7 +1605,7 @@ ep_cmake(zimg
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/zimg/CMakeLists.txt"
             "<SOURCE_DIR>/"
 )
-# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb: upstream cmake-native resampler.
+# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2: upstream cmake-native resampler.
 ep_cmake(soxr
     GIT https://github.com/chirlu/soxr.git
     TAG 0.1.3
@@ -1728,7 +1769,7 @@ ep_automake(ffmpeg
          --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
          --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
          --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
-         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-librtmp --enable-hardcoded-tables --enable-gray
+         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
@@ -1745,7 +1786,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
     dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
-    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr)
+    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr lilv)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,
