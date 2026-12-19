@@ -381,9 +381,9 @@ function(ep_automake name)
 "
         "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/include;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/um;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/shared;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'
 "
-        "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig'
+        "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig:${_prefix_fw}/share/pkgconfig'
 "
-        "export PKG_CONFIG_LIBDIR='${_prefix_fw}/lib/pkgconfig'
+        "export PKG_CONFIG_LIBDIR='${_prefix_fw}/lib/pkgconfig:${_prefix_fw}/share/pkgconfig'
 "
     )
     foreach(_ev IN LISTS E_ENV)
