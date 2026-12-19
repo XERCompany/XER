@@ -1,0 +1,2 @@
+Libs: -L${libdir} -lshaderc_combined
+Libs.private: -lstdc++

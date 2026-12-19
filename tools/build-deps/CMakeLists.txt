@@ -1009,8 +1009,6 @@ ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontco
 #       Tracked as follow-up overlay ports.
 #   liblensfun — hard GLIB2 dependency upstream (even master); needs the
 #       glib stack ported first, same follow-up as librsvg.
-#   libshaderc — glslang/spirv integration needs the dawn-chain wiring;
-#       follow-up. libplacebo dlopens shaderc at runtime and builds without.
 #   libvapoursynth — needs the VSScript import library staged from the
 #       portable release archive; follow-up.
 #   jni — Android-only ffmpeg feature; belongs to the Android native deps
@@ -1080,6 +1078,15 @@ ep_cmake(qrencode
             CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
+ep_cmake(shaderc
+    GIT https://github.com/google/shaderc.git
+    TAG v2026.5
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpShadercDeps.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/cmake/shaderc.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/shaderc/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/shaderc/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+    DEFINES SHADERC_SKIP_TESTS=ON SHADERC_ENABLE_TESTS=OFF BUILD_SHARED_LIBS=OFF
+            SPIRV_SKIP_TESTS=ON SPIRV_WERROR=OFF ENABLE_GLSLANG_BINARIES=OFF
+            ENABLE_HLSL=OFF
+)
 ep_cmake(theora
     # autotools-only upstream; the overlay port mirrors the Makefile.am
     # decoder/encoder static archive split, C fallbacks instead of x86 asm.
@@ -1374,7 +1381,7 @@ ep_automake(ffmpeg
          --enable-libgsm --enable-libgme
          --enable-libkvazaar --enable-liblc3 --enable-liblcevc-dec
          --enable-libplacebo --enable-librubberband
-         --enable-librabbitmq --enable-libquirc --enable-libqrencode --enable-libtheora
+         --enable-librabbitmq --enable-libquirc --enable-libqrencode --enable-libtheora --enable-libshaderc
          --enable-libuavs3d --enable-libxeve --enable-librav1e
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
@@ -1388,7 +1395,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     fribidi liblc3 rubberband libdvdread libdvdnav
     qrencode quirc gsm libmysofa xeve kvazaar lcevcdec
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
-    opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora)
+    opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,
