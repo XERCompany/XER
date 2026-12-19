@@ -469,7 +469,11 @@ ep_cmake(jsoncpp
 ep_cmake(libpng
     GIT https://github.com/pnggroup/libpng.git
     TAG v1.6.47
+    # upstream generates .pc only when WIN32 is false but installs them when
+    # the HOST is non-Windows — the gates disagree on posix cross hosts.
+    # The superbuild synthesizes libpng.pc itself regardless.
     DEFINES PNG_TESTS=OFF PNG_SHARED=OFF "ZLIB_ROOT=${XER_PREFIX}"
+            SKIP_INSTALL_FILES=ON
     # zlib ships first — png configure probes it
 )
 ExternalProject_Add_StepDependencies(libpng configure zlib)
@@ -1160,6 +1164,9 @@ ep_cmake(pocketsphinx
     GIT https://github.com/cmusphinx/pocketsphinx.git
     TAG v5.1.1
     DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+    # ffmpeg probes pocketsphinx/pocketsphinx.h — upstream v5 installs the
+    # main header flat; mirror it into the conventional subdir layout.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=install(FILES ${CMAKE_BINARY_DIR}/pocketsphinx.pc DESTINATION ${CMAKE_INSTALL_LIBDIR}/pkgconfig)" "-DAFTER=install(FILES include/pocketsphinx.h DESTINATION include/pocketsphinx)" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(rabbitmq-c
@@ -1292,6 +1299,11 @@ ep_automake(ffmpeg
          "--host-cflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'"
          "--host-ldflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'"
          "--extra-version=XERBuild-7.1.1-${XER_YEAR}:${XER_DAY}"
+         # clang-cl only honours INCLUDE/LIB on Windows hosts — spell the
+         # prefix search paths out so probes work on any host. ffmpeg's
+         # msvc flags filter rewrites -L into -libpath: itself.
+         "--extra-cflags='-I${_ff_prefix}/include -I${XER_TOOLCHAINS}/cuda/include'"
+         "--extra-ldflags='-L${_ff_prefix}/lib -L${XER_TOOLCHAINS}/cuda/lib/x64'"
          --nm=llvm-nm --ar=llvm-ar --ranlib=llvm-ranlib
          --strip=llvm-strip --x86asmexe=nasm
          --cxx=clang-cl --stdcxx=c++17
@@ -1331,6 +1343,27 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl)
 
+
+# stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,
+# but the MSVC STL needs no such library; an empty archive satisfies the probe.
+set(_stdcpp_stub "${XER_PREFIX}/lib/stdc++.lib")
+if(NOT EXISTS "${_stdcpp_stub}")
+    file(WRITE "${CMAKE_BINARY_DIR}/stdcpp_stub.c" "void xer_stdcpp_stub(void){}
+")
+    execute_process(
+        COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/clang-cl.exe"
+                /nologo /MT "/winsysroot${XER_TOOLCHAINS}/xwin" /c
+                "${CMAKE_BINARY_DIR}/stdcpp_stub.c"
+                "/Fo${CMAKE_BINARY_DIR}/stdcpp_stub.obj"
+        RESULT_VARIABLE _sc_rc OUTPUT_QUIET ERROR_QUIET)
+    if(_sc_rc EQUAL 0)
+        execute_process(
+            COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe"
+                    /nologo "/OUT:${_stdcpp_stub}"
+                    "${CMAKE_BINARY_DIR}/stdcpp_stub.obj"
+            RESULT_VARIABLE _sc_rc OUTPUT_QUIET ERROR_QUIET)
+    endif()
+endif()
 
 # pkg-config metadata for the hand-written codec builds — ffmpeg detection
 # relies on .pc files the upstreams would have generated themselves.

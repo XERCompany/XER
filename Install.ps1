@@ -420,6 +420,22 @@ if (-not (Test-Path (Join-Path $cudaDir 'nvvm/libdevice/libdevice.10.bc'))) {
 }
 Write-Host "ok        cuda          $cudaDir"
 
+# libnpp — ffmpeg's --enable-libnpp probe links nppig/nppicc/nppc/nppidei/
+# nppif import libs; the redist archive merges into the same cuda tree.
+$NppVer = '13.2.0.93'
+if (-not (Test-Path (Join-Path $cudaDir 'include/npp.h'))) {
+    Write-Host '=== libnpp (redist) ==='
+    $zip = Join-Path $Dl 'libnpp-archive.zip'
+    Get-File "https://developer.download.nvidia.com/compute/cuda/redist/libnpp/windows-x86_64/libnpp-windows-x86_64-$NppVer-archive.zip" $zip
+    $stage = Join-Path $Dl 'npp-stage'
+    if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
+    Expand-ZipFile $zip $stage
+    $inner = Join-Path $stage ((Get-ChildItem $stage -Directory | Select-Object -First 1).Name)
+    Copy-Item -Recurse -Force (Join-Path $inner '*') $cudaDir
+    Remove-Item -Recurse -Force $stage
+}
+Write-Host "ok        libnpp        $cudaDir"
+
 Write-Host ''
 Write-Host 'Toolchain ready. Configure deps superbuild with:'
 Write-Host '  cmake -S tools/build-deps -B third_party/.build-deps -G Ninja `' -NoNewline
