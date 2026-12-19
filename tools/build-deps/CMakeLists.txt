@@ -1128,8 +1128,9 @@ ep_cmake(xeve
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xeve_util.c" "-DMATCH=#elif defined(__GNUC__)" "-DREPLACE=#else" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_main/CMakeLists.txt" "-DMATCH=include(GenerateExportHeader)" "-DAFTER_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/msvc_isa_flags.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=add_subdirectory(app)" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
-)
 
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_main/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/dyninstall_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/dyninstall_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
 ep_cmake(kvazaar
     GIT https://github.com/ultravideo/kvazaar.git
     TAG v2.3.2
@@ -1153,8 +1154,8 @@ ep_cmake(lcevcdec
             # MSVC's unguarded intrinsics. clang enforces target features, so
             # build the whole library at the sse4.1 baseline (universal since
             # Penryn 2008). AVX2 stays dispatch-gated on __AVX2__ upstream.
-            "CMAKE_C_FLAGS=-msse4.1 /winsysroot ${XER_TOOLCHAINS}/xwin /MT"
-            "CMAKE_CXX_FLAGS=-msse4.1 /winsysroot ${XER_TOOLCHAINS}/xwin /MT"
+            "CMAKE_C_FLAGS=-msse4.1 -DVNDisablePublicAPI -DVNDisablePipelineAPI /winsysroot ${XER_TOOLCHAINS}/xwin /MT"
+            "CMAKE_CXX_FLAGS=-msse4.1 -DVNDisablePublicAPI -DVNDisablePipelineAPI /winsysroot ${XER_TOOLCHAINS}/xwin /MT"
     # upstream clang-cl path includes MSVC.cmake bare, but the Compiler dir
     # is not on CMAKE_MODULE_PATH — anchor it to the including file.
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/cmake/modules/Compiler/ClangMSVC.cmake" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/msvc_include_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/msvc_include.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
@@ -1374,13 +1375,35 @@ endif()
 # m.lib / c++.lib stubs — unix-ism references in upstream pkg-config files
 # (lcevc -lc++, xeve -lm); the MSVC CRT carries both, empty archives satisfy
 # the probe links. z.lib is the -lz spelling of the real zlibstatic.lib.
+# compiler-rt 128-bit division builtins — clang-cl lowers __int128 division
+# to __udivti3 et al but the MSVC runtime world provides nothing.
+set(_rt128_obj "")
+if(NOT EXISTS "${XER_PREFIX}/lib/rt128.lib")
+    execute_process(
+        COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/clang-cl.exe"
+                /nologo /MT "/winsysroot${XER_TOOLCHAINS}/xwin" /c
+                "${CMAKE_CURRENT_LIST_DIR}/rt128_stub.c"
+                "/Fo${CMAKE_BINARY_DIR}/rt128_stub.obj"
+        RESULT_VARIABLE _rt_rc OUTPUT_QUIET ERROR_QUIET)
+    if(_rt_rc EQUAL 0)
+        execute_process(
+            COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe"
+                    /nologo "/OUT:${XER_PREFIX}/lib/rt128.lib"
+                    "${CMAKE_BINARY_DIR}/rt128_stub.obj"
+                    OUTPUT_QUIET ERROR_QUIET)
+        set(_rt128_obj "${CMAKE_BINARY_DIR}/rt128_stub.obj")
+    endif()
+endif()
+if(EXISTS "${CMAKE_BINARY_DIR}/rt128_stub.obj")
+    set(_rt128_obj "${CMAKE_BINARY_DIR}/rt128_stub.obj")
+endif()
 foreach(_stub m c++)
     set(_stub_lib "${XER_PREFIX}/lib/${_stub}.lib")
     if(NOT EXISTS "${_stub_lib}" AND EXISTS "${CMAKE_BINARY_DIR}/stdcpp_stub.obj")
         execute_process(
             COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe"
                     /nologo "/OUT:${_stub_lib}"
-                    "${CMAKE_BINARY_DIR}/stdcpp_stub.obj"
+                    "${CMAKE_BINARY_DIR}/stdcpp_stub.obj" ${_rt128_obj}
                     OUTPUT_QUIET ERROR_QUIET)
     endif()
 endforeach()

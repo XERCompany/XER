@@ -69,6 +69,42 @@ elseif(STEP STREQUAL "install")
     file(INSTALL "${SRC}/include/openssl"
         DESTINATION "${PREFIX}/include"
         FILES_MATCHING PATTERN "*.h")
+    # ffmpeg's fallback probe links -lssl/-lcrypto — spellings the nmake
+    # output names do not cover; publish aliases.
+    foreach(_pair "libssl.lib:ssl.lib" "libcrypto.lib:crypto.lib")
+        string(REPLACE ":" ";" _pp "${_pair}")
+        list(GET _pp 0 _src_name)
+        list(GET _pp 1 _dst_name)
+        if(NOT EXISTS "${PREFIX}/lib/${_dst_name}")
+            file(COPY_FILE "${PREFIX}/lib/${_src_name}" "${PREFIX}/lib/${_dst_name}" ONLY_IF_DIFFERENT)
+        endif()
+    endforeach()
+    # no .pc generation in the nmake build — synthesize so the pkg-config
+    # probe path works too.
+    if(NOT EXISTS "${PREFIX}/lib/pkgconfig/openssl.pc")
+        file(MAKE_DIRECTORY "${PREFIX}/lib/pkgconfig")
+        file(WRITE "${PREFIX}/lib/pkgconfig/openssl.pc"
+            "prefix=${PREFIX}
+"
+            "libdir=\${prefix}/lib
+"
+            "includedir=\${prefix}/include
+"
+            "
+"
+            "Name: openssl
+"
+            "Description: Secure Sockets Layer and cryptography libraries
+"
+            "Version: 3.5.1
+"
+            "Libs: -L\${libdir} -lssl -lcrypto
+"
+            "Libs.private: -lws2_32 -lgdi32 -lcrypt32
+"
+            "Cflags: -I\${includedir}
+")
+    endif()
     message(STATUS "EpOpenSSL: installed to ${PREFIX}")
 else()
     message(FATAL_ERROR "EpOpenSSL: unknown STEP ${STEP}")
