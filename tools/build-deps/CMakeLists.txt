@@ -1545,6 +1545,39 @@ ExternalProject_Add(vpx
     USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
 )
 
+# ffmpeg --enable-libopenmpt: GNU-makefile build (no configure); the mingw
+# cross prefix in config-mingw-w64.mk is overridden by plain CC/CXX/AR make
+# variables pointing at the gnu-driver clang wrappers shared with libvpx.
+foreach(w cc cxx)
+    configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/${w}.sh.in"
+        "${CMAKE_BINARY_DIR}/ep/openmpt-${w}.sh" @ONLY)
+endforeach()
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/ccfilt.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/openmpt-ccfilt.sh" @ONLY)
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/cxxfilt.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/openmpt-cxxfilt.sh" @ONLY)
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/build.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/openmpt-build.sh" @ONLY)
+configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/install.sh.in"
+    "${CMAKE_BINARY_DIR}/ep/openmpt-install.sh" @ONLY)
+file(WRITE "${CMAKE_BINARY_DIR}/ep/openmpt-env.sh"
+    "export PATH='${_vpx_posix}:${_vpx_llvmbin}:$ENV{PATH}'
+"
+)
+ExternalProject_Add(openmpt
+    GIT_REPOSITORY https://github.com/OpenMPT/openmpt.git
+    GIT_TAG libopenmpt-0.7.9
+    GIT_SHALLOW TRUE
+    PREFIX "${CMAKE_BINARY_DIR}/ep/openmpt"
+    INSTALL_DIR "${XER_PREFIX}"
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E echo "openmpt needs no configure"
+    BUILD_COMMAND "${XER_SH}" "${CMAKE_BINARY_DIR}/ep/openmpt-build.sh" <SOURCE_DIR>
+    INSTALL_COMMAND "${XER_SH}" "${CMAKE_BINARY_DIR}/ep/openmpt-install.sh" <SOURCE_DIR>
+    BUILD_IN_SOURCE TRUE
+    LOG_BUILD TRUE LOG_INSTALL TRUE
+    USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
+)
+
 # ffmpeg --enable-lv2: the drobilla/lv2 meson chain — zix, serd, sord, sratom,
 # lilv plus the lv2 spec bundle. No release tags are continuous here, so each
 # ep pins the verified master commit.
@@ -1652,7 +1685,7 @@ ep_cmake(zimg
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/zimg/CMakeLists.txt"
             "<SOURCE_DIR>/"
 )
-# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx: upstream cmake-native resampler.
+# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx --enable-libopenmpt: upstream cmake-native resampler.
 ep_cmake(soxr
     GIT https://github.com/chirlu/soxr.git
     TAG 0.1.3
@@ -1673,6 +1706,10 @@ ep_cmake(vo-amrwbenc
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/vo-amrwbenc/CMakeLists.txt"
             "<SOURCE_DIR>/"
+        COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/amrwbenc/src/oper_32b.c"
+            "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/vo-amrwbenc/inline_match.txt"
+            "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/vo-amrwbenc/inline_replace.txt"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 # ffmpeg --enable-libshine: upstream autotools; overlay compiles src/lib sans the
 # x86/arm assembly kernel variants (the C kernel table covers x64 windows).
@@ -1816,7 +1853,7 @@ ep_automake(ffmpeg
          --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
          --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
          --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
-         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx --enable-librtmp --enable-hardcoded-tables --enable-gray
+         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx --enable-libopenmpt --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
@@ -1833,7 +1870,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
     dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
-    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr lilv vpx)
+    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr lilv vpx openmpt)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,

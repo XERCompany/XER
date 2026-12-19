@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 project(vo-amrwbenc VERSION 0.1.3 LANGUAGES C)
 
-file(GLOB AMRWB_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/amrwbenc/*.c"
+file(GLOB AMRWB_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/amrwbenc/src/*.c"
      "${CMAKE_CURRENT_SOURCE_DIR}/common/*.c")
 add_library(vo-amrwbenc STATIC ${AMRWB_SRCS} wrapper.c)
 target_include_directories(vo-amrwbenc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"

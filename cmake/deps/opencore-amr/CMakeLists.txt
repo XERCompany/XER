@@ -27,7 +27,7 @@ target_include_directories(opencore-amrnb PUBLIC
 target_compile_definitions(opencore-amrnb PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 file(GLOB AMRWB_DEC "${AMRWB_BASE}/dec/src/*.cpp")
-list(FILTER AMRWB_DEC EXCLUDE REGEX "decoder_amr_wb")
+list(FILTER AMRWB_DEC EXCLUDE REGEX "/decoder_amr_wb\\.cpp")
 add_library(opencore-amrwb STATIC amrwb/wrapper.cpp ${AMRWB_DEC})
 target_include_directories(opencore-amrwb PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}/amrwb"

@@ -1,0 +1,9 @@
+#!/bin/sh
+args=""
+for a in "$@"; do
+    case "$a" in
+        -mthreads|-municode|-mwin32|-fno-ipa-ra|-mno-ms-bitfields) ;;
+        *) args="$args '$a'" ;;
+    esac
+done
+eval "exec sh @CMAKE_BINARY_DIR@/ep/openmpt-cc.sh $args"

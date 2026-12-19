@@ -11,4 +11,5 @@ exec "@XER_TOOLCHAINS@/llvm-project/bin/clang++" --target=x86_64-pc-windows-msvc
     -L"@XER_XWIN@/VC/Tools/MSVC/@XER_MSVC_VER@/lib/x64" \
     -L"@XER_XWIN@/Windows Kits/10/Lib/@XER_WINSDK_VER@/ucrt/x64" \
     -L"@XER_XWIN@/Windows Kits/10/Lib/@XER_WINSDK_VER@/um/x64" \
+    -L"@XER_PREFIX_FW@/lib" \
     "$@" -std=c++17
