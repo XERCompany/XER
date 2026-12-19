@@ -1109,6 +1109,16 @@ Version: 1.4.303
 Libs: -L\${libdir} -lvulkan-1
 Cflags: -I\${includedir}
 ")
+# libplacebo's d3d11 path compiles HLSL-generated SPIR-V through the
+# spirv-cross C API — build the upstream shared wrapper with the CLI and
+# tests off.
+ep_cmake(spirv-cross
+    GIT https://github.com/KhronosGroup/SPIRV-Cross.git
+    TAG vulkan-sdk-1.4.304.0
+    DEFINES SPIRV_CROSS_CLI=OFF SPIRV_CROSS_ENABLE_TESTS=OFF
+            SPIRV_CROSS_SHARED=ON SPIRV_CROSS_STATIC=ON
+            SPIRV_CROSS_ENABLE_C_API=ON
+)
 ep_meson(libplacebo
     GIT https://code.videolan.org/videolan/libplacebo.git
     TAG v6.338.2
@@ -1116,7 +1126,7 @@ ep_meson(libplacebo
             -Dd3d11=enabled -Dvulkan=enabled
             "-Dvulkan-registry=${XER_PREFIX}/share/vulkan/registry/vk.xml"
 )
-ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers vulkan-loader)
+ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers vulkan-loader spirv-cross)
 
 string(TIMESTAMP XER_YEAR "%Y")
 string(TIMESTAMP XER_DAY "%j")
