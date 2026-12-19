@@ -1125,6 +1125,9 @@ ep_meson(libplacebo
     OPTIONS -Dtests=false -Ddemos=false -Dopengl=disabled -Dlcms=disabled
             -Dd3d11=enabled -Dvulkan=enabled
             "-Dvulkan-registry=${XER_PREFIX}/share/vulkan/registry/vk.xml"
+    # Python 3.12+ rejects passing an ElementTree into the ElementTree
+    # constructor — v6.338.2 predates the strictness; parse the root element.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/vulkan/utils_gen.py" "-DMATCH=VkXML(ET.parse(xmlfile))" "-DREPLACE=VkXML(ET.parse(xmlfile).getroot())" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers vulkan-loader spirv-cross)
 
