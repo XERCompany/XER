@@ -21,8 +21,20 @@ add_custom_command(TARGET celt0 POST_BUILD
         -P "${CMAKE_CURRENT_SOURCE_DIR}/PrefixSymbols.cmake"
     VERBATIM)
 install(TARGETS celt0 ARCHIVE DESTINATION lib)
-install(FILES libcelt/celt_types.h libcelt/celt_header.h
-        DESTINATION include/celt)
+install(FILES libcelt/celt_types.h DESTINATION include/celt)
+# celt_header.h is included directly by ffmpeg's decoder wrapper — shim it
+# with the same macro mapping.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/libcelt/celt_header.h" _celt_hdr)
+set(_hdr_shim "/* auto-generated: symbol collision shim, see PrefixSymbols.cmake */
+")
+foreach(_f celt_header_init celt_header_from_packet celt_header_to_packet)
+    string(APPEND _hdr_shim "#define ${_f} celt011_${_f}
+")
+endforeach()
+string(APPEND _hdr_shim "
+${_celt_hdr}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/celt_header.h" "${_hdr_shim}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/celt_header.h" DESTINATION include/celt)
 # shim celt.h: macro-map the public API onto the prefixed symbols, then pull
 # in the upstream declarations verbatim.
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/libcelt/celt.h" _celt_h)
@@ -33,7 +45,8 @@ set(_celt_api celt_check_int celt_check_int_ptr celt_check_mode_ptr_ptr
     celt_encode celt_encode_float celt_encoder_create celt_encoder_create_custom
     celt_encoder_ctl celt_encoder_destroy celt_encoder_get_size
     celt_encoder_get_size_custom celt_encoder_init celt_encoder_init_custom
-    celt_mode_create celt_mode_destroy celt_strerror)
+    celt_mode_create celt_mode_destroy celt_strerror
+    celt_header_init celt_header_from_packet celt_header_to_packet)
 set(_shim "/* auto-generated: symbol collision shim, see PrefixSymbols.cmake */
 ")
 foreach(_f IN LISTS _celt_api)
