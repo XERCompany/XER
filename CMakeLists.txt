@@ -133,11 +133,12 @@ option(XER_BUILD_XBUILD "Build the xbuild configuration utility" OFF)
 
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Configure-time feature detection -> src/config.h (generated from
-# src/config.h.in; committed on purpose). Runs before the MINGW linker
+# Configure-time feature detection generates config.h from src/config.h.in
+# into this build tree. It runs before the MINGW linker
 # flag block below so the try_compile probes are not affected by the
 # static-runtime -Wl,-Bstatic,... flags appended there.
 include(cmake/config_checks.cmake)
+include_directories("${XER_CONFIG_INCLUDE_DIR}")
 
 set(SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/main.cc)
 file(GLOB HEADERS ${CMAKE_CURRENT_SOURCE_DIR}/main.h)

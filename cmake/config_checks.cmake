@@ -9,13 +9,23 @@
 # toolchain cannot compile degrades to 0, never to an empty token or a
 # configure error, so cross-toolchain presets stay safe.
 #
-# The result is written into the source tree on purpose: src/config.h is
-# committed (do NOT gitignore it) and is refreshed on every configure.
+# The result is written into the caller's CMake binary tree. config.h is
+# intentionally not committed because probe results are toolchain-specific.
 
 include(CheckIncludeFile)
 include(CheckIncludeFileCXX)
 include(CheckIncludeFiles)
 include(CheckCXXSourceCompiles)
+
+# XER_CONFIG_ROOT is explicit when this module is reused by the Android JNI
+# subbuild (where CMAKE_CURRENT_SOURCE_DIR is not the repository root).
+if(NOT XER_CONFIG_ROOT)
+    get_filename_component(XER_CONFIG_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+endif()
+if(NOT XER_CONFIG_OUTPUT)
+    set(XER_CONFIG_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/config.h")
+endif()
+include("${XER_CONFIG_ROOT}/cmake/XerVersion.cmake")
 
 # xer_probe_header(<header> <C|CXX>)
 #   Maps <header> to XER_HAVE_<NAME> (uppercased, '/' and '.' -> '_'),
@@ -138,9 +148,11 @@ foreach(_xer_h IN ITEMS
     xer_probe_header("${_xer_h}" CXX)
 endforeach()
 
-# Every XER_HAVE_* is now a literal 0/1 — generate src/config.h in the
-# source tree (committed on purpose; see src/config.h.in).
+# Every XER_HAVE_* is now a literal 0/1 — generate config.h into the
+# caller's binary tree. The header is platform-specific and is not committed.
+get_filename_component(XER_CONFIG_INCLUDE_DIR "${XER_CONFIG_OUTPUT}" DIRECTORY)
+file(MAKE_DIRECTORY "${XER_CONFIG_INCLUDE_DIR}")
 configure_file(
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/config.h.in"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/config.h"
+    "${XER_CONFIG_ROOT}/src/config.h.in"
+    "${XER_CONFIG_OUTPUT}"
     @ONLY)

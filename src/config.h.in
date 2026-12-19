@@ -1,7 +1,7 @@
 #pragma once
 
 // Platform detection macros for XER
-// Sets one of XER_PLATFORM_WINDOWS, XER_PLATFORM_LINUX, XER_PLATFORM_MACOS, XER_PLATFORM_UBUNTU, XER_PLATFORM_OPENBSD, XER_PLATFORM_POSIX
+// Sets one of XER_PLATFORM_WINDOWS, XER_PLATFORM_LINUX, XER_PLATFORM_ANDROID, XER_PLATFORM_MACOS, XER_PLATFORM_UBUNTU, XER_PLATFORM_OPENBSD, XER_PLATFORM_POSIX
 
 #if defined(_WIN32) || defined(_WIN64)
     #define XER_PLATFORM_WINDOWS 1
@@ -15,10 +15,16 @@
     #define XER_PLATFORM_MACOS 0
 #endif
 
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     #define XER_PLATFORM_LINUX 1
 #else
     #define XER_PLATFORM_LINUX 0
+#endif
+
+#if defined(__ANDROID__)
+    #define XER_PLATFORM_ANDROID 1
+#else
+    #define XER_PLATFORM_ANDROID 0
 #endif
 
 #if defined(__linux__) && defined(__ubuntu__)
@@ -40,14 +46,16 @@
 #endif
 
 // ---------------------------------------------------------------------------
-// XER version — initial release line 1.0.01.
-// Bump PATCH for fixes, MINOR for features, MAJOR for breaking changes;
-// keep XER_VERSION_STRING and XER_VERSION_NUMBER in sync with the triplet.
-#define XER_VERSION_MAJOR 1
-#define XER_VERSION_MINOR 0
-#define XER_VERSION_PATCH 1
-#define XER_VERSION_STRING "1.0.01"
-#define XER_VERSION_NUMBER 10001  /* major*10000 + minor*100 + patch */
+// XER version — configured from the repository-root VERSION file.
+// Bump PATCH for fixes, MINOR for features, MAJOR for breaking changes.
+#define XER_VERSION_MAJOR @XER_VERSION_MAJOR@
+#define XER_VERSION_MINOR @XER_VERSION_MINOR@
+#define XER_VERSION_PATCH @XER_VERSION_PATCH@
+#define XER_VERSION_STRING "@XER_VERSION_STRING@"
+#define XER_VERSION_NUMBER @XER_VERSION_NUMBER@  /* major*10000 + minor*100 + patch */
+#define XER_VERSION_CODE @XER_VERSION_CODE@
+#define XER_BUILD_TAG "@XER_BUILD_TAG@"
+#define XER_BUILD_COMMIT "@XER_BUILD_COMMIT@"
 
 // ===========================================================================
 // >>> GENERATED BLOCK — DO NOT EDIT BY HAND <<<
@@ -58,8 +66,9 @@
 // of a real check_include_file() / check_include_file_cxx() /
 // check_include_file_objcxx() probe run at configure time — a header that
 // the toolchain cannot compile degrades to 0, never to a configure error.
-// src/config.h is intentionally generated into the source tree and stays
-// committed; re-run CMake configure to refresh the values.
+// config.h is generated into the CMake binary tree by config_checks.cmake;
+// it is intentionally not committed because probe results are toolchain-
+// and platform-specific. Re-run CMake configure to refresh the values.
 
 // --- WinAPI ---------------------------------------------------------------
 #define XER_HAVE_WINDOWS_H @XER_HAVE_WINDOWS_H@

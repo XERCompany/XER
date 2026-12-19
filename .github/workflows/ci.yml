@@ -327,6 +327,12 @@ jobs:
             Copy-Item $_.FullName $target
           }
 
+          $generatedConfig = Join-Path $buildRoot 'generated/config.h'
+          if (-not (Test-Path $generatedConfig)) {
+            throw "generated config.h not found: $generatedConfig"
+          }
+          Copy-Item $generatedConfig "$stage/include/src/config.h"
+
           Set-Content "$stage/VERSION.txt" `
             "xer full programs + SDK`ncommit $env:GITHUB_SHA`nbuild clang-cl + xwin, static /MT"
           Compress-Archive -Path "$stage/*" `

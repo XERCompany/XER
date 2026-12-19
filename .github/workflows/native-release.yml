@@ -44,21 +44,37 @@ jobs:
           TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
-          asset="out/native-release/xer-windows-sdk-$TAG.zip"
+          version="$(tr -d '[:space:]' < VERSION)"
+          IFS=. read -r version_major version_minor version_patch <<< "$version"
+          version_code=$((10#$version_major * 10000 + 10#$version_minor * 100 + 10#$version_patch))
+          asset="out/native-release/xer-windows-sdk-$version+$version_code.zip"
+          latest_asset="out/native-release/xer-windows-sdk-$version+latest.zip"
           test -f "$asset"
-          notes="XER native Windows SDK ${TAG} (${GITHUB_SHA})"
-          gh release create "$TAG" "$asset" \
+          cp "$asset" "$latest_asset"
+          notes="XER native Android APKs and Windows SDK ${TAG} (${GITHUB_SHA})"
+          gh release create "$TAG" \
             --title "XER native $TAG" \
             --notes "$notes" \
-            --target "$GITHUB_SHA" || \
-            gh release upload "$TAG" "$asset" --clobber || {
-              # Parallel matrix jobs can race the initial release creation.
-              for attempt in 1 2 3 4 5; do
-                sleep 2
-                gh release upload "$TAG" "$asset" --clobber && exit 0
-              done
-              exit 1
-            }
+            --target "$GITHUB_SHA" || true
+          for attempt in 1 2 3 4 5; do
+            if gh release upload "$TAG" "$asset" --clobber; then
+              break
+            fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep 2
+          done
+          gh release create latest \
+            --title "XER latest" \
+            --notes "Rolling XER native build ${GITHUB_SHA}" \
+            --target "$GITHUB_SHA" || true
+          for attempt in 1 2 3 4 5; do
+            if gh release upload latest "$latest_asset" --clobber; then
+              gh release edit latest --target "$GITHUB_SHA" || true
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep 2
+          done
 
   android-deps:
     name: android-deps-${{ matrix.abi }}
@@ -145,12 +161,19 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle-dist"
           echo "GRADLE_BIN=$RUNNER_TEMP/gradle-dist/gradle-8.10.2/bin/gradle" >> "$GITHUB_ENV"
 
-      - name: Build release APKs
+      - name: Build versioned release APKs
         env:
           XER_DEPS_PREFIX: ${{ github.workspace }}/third_party/prefix-native
+          TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
-          mkdir -p "$GITHUB_WORKSPACE/out/native-release"
+          version="$(tr -d '[:space:]' < VERSION)"
+          IFS=. read -r version_major version_minor version_patch <<< "$version"
+          version_code=$((10#$version_major * 10000 + 10#$version_minor * 100 + 10#$version_patch))
+          export XER_VERSION="$version" XER_VERSION_CODE="$version_code" XER_BUILD_TAG="$TAG"
+          release_dir="$GITHUB_WORKSPACE/out/native-release"
+          latest_dir="$release_dir/latest"
+          mkdir -p "$release_dir" "$latest_dir"
           for spec in \
             AudioFXPlayer:xer-audiofx-player \
             AudioConverter:xer-audio-converter \
@@ -160,11 +183,23 @@ jobs:
             XerApiConsole:xer-api-console; do
             app="${spec%%:*}"
             artifact="${spec##*:}"
-            echo "==> Building $app"
+            echo "==> Building $app $version+$version_code"
             (cd "tools/native/$app" && "$GRADLE_BIN" --no-daemon assembleRelease)
             cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
-              "$GITHUB_WORKSPACE/out/native-release/$artifact-${{ env.RELEASE_TAG }}.apk"
+              "$release_dir/$artifact-$version+$version_code.apk"
+            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+              "$latest_dir/$artifact-$version+latest.apk"
           done
+          cat > "$release_dir/xer-android-version.json" <<EOF
+          {
+            "version": "$version",
+            "versionCode": $version_code,
+            "releaseTag": "$TAG",
+            "commit": "$GITHUB_SHA",
+            "abis": ["arm64-v8a", "armeabi-v7a", "x86_64"]
+          }
+          EOF
+          cp "$release_dir/xer-android-version.json" "$latest_dir/xer-android-version.json"
 
       - name: Publish APK release assets
         env:
@@ -178,9 +213,24 @@ jobs:
             --notes "$notes" \
             --target "$GITHUB_SHA" || true
           for attempt in 1 2 3 4 5; do
-            if gh release upload "$TAG" out/native-release/*.apk --clobber; then
-              exit 0
+            if gh release upload "$TAG" out/native-release/*.apk out/native-release/xer-android-version.json --clobber; then
+              break
             fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
             sleep 2
           done
-          exit 1
+
+          # Rolling aliases use the Version+latest naming scheme while exact
+          # tag releases keep the reproducible Version+versionCode scheme.
+          gh release create latest \
+            --title "XER latest" \
+            --notes "Rolling XER native build ${GITHUB_SHA}" \
+            --target "$GITHUB_SHA" || true
+          for attempt in 1 2 3 4 5; do
+            if gh release upload latest out/native-release/latest/*.apk out/native-release/latest/xer-android-version.json --clobber; then
+              gh release edit latest --target "$GITHUB_SHA" || true
+              exit 0
+            fi
+            if [ "$attempt" -eq 5 ]; then exit 1; fi
+            sleep 2
+          done

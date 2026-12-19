@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-project(xer_native_audio LANGUAGES CXX)
+project(xer_native_audio LANGUAGES C CXX)
 
 # Android-oriented build of the portable XER implementation subset. The full
 # desktop XER_AudioCore target intentionally is not reused here: it carries
@@ -26,6 +26,19 @@ if(NOT XER_DEPS_PREFIX OR NOT EXISTS "${XER_DEPS_PREFIX}/include")
         "tools/native/scripts/Build-AndroidDeps.sh or pass "
         "-DXER_DEPS_PREFIX=<third_party/prefix-native>.")
 endif()
+
+# XER is a C++23 project; configure probes must run with the same standard
+# as the JNI/library targets or generated feature macros will be stale.
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Generate the Android toolchain-specific config.h beside this ABI build.
+# The committed tree contains only src/config.h.in; generated config.h files
+# are build artifacts because header probes differ per platform/toolchain.
+set(XER_CONFIG_ROOT "${XER_ROOT}")
+set(XER_CONFIG_OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/config.h")
+include("${XER_ROOT}/cmake/config_checks.cmake")
 
 foreach(required_header
         absl/strings/ascii.h
@@ -143,6 +156,7 @@ target_include_directories(xer_native_audio
         ${XER_ROOT}/src
         ${XER_ROOT}/src/audio
         ${XER_DEPS_PREFIX}/include
+        ${XER_CONFIG_INCLUDE_DIR}
 )
 target_compile_options(xer_native_audio PRIVATE -Wall -Wextra -Wpedantic -O2)
 target_compile_definitions(xer_native_audio PUBLIC

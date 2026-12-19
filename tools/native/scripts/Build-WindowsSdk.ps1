@@ -9,6 +9,11 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 Set-Location $repoRoot
 
+$Version = (Get-Content (Join-Path $repoRoot "VERSION") -First 1).Trim()
+$parts = $Version.Split(".")
+if ($parts.Count -ne 3) { throw "VERSION must use MAJOR.MINOR.PATCH: $Version" }
+$VersionCode = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
+
 # Toolchain provisioning (llvm-project/clang-cl, xwin sysroot, ninja,
 # busybox posix) — idempotent, skips tools already present.
 powershell -ExecutionPolicy Bypass -File (Join-Path $repoRoot "Install.ps1")
@@ -25,7 +30,7 @@ cmake --preset windows-deps
 cmake --build --preset windows-deps --target XER_AudioCore audioconvert audioapplyeffect audioprobe
 
 $stage = Join-Path $repoRoot "out\native-release\windows-sdk"
-$zip = Join-Path $repoRoot "out\native-release\xer-windows-sdk-$Tag.zip"
+$zip = Join-Path $repoRoot "out\native-release\xer-windows-sdk-$Version+$VersionCode.zip"
 Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path `
     (Join-Path $stage "bin"), `
@@ -50,6 +55,10 @@ Get-ChildItem src -Recurse -File -Include *.h,*.hpp | ForEach-Object {
     New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
     Copy-Item $_.FullName $target
 }
+
+$generatedConfig = Join-Path $buildRoot "generated\config.h"
+if (-not (Test-Path $generatedConfig)) { throw "generated config.h not found: $generatedConfig" }
+Copy-Item $generatedConfig (Join-Path $stage "include\src\config.h")
 
 Remove-Item -Force $zip -ErrorAction SilentlyContinue
 Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $zip -CompressionLevel Optimal

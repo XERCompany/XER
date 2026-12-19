@@ -3,6 +3,13 @@ plugins {
     kotlin("android")
 }
 
+val xerVersionName = System.getenv("XER_VERSION")?.takeIf { it.isNotBlank() }
+    ?: rootDir.parentFile.parentFile.parentFile.resolve("VERSION").readText().trim()
+val xerVersionParts = xerVersionName.split(".").map { it.toInt() }
+require(xerVersionParts.size == 3) { "VERSION must use MAJOR.MINOR.PATCH: $xerVersionName" }
+val xerVersionCode = System.getenv("XER_VERSION_CODE")?.toIntOrNull()
+    ?: (xerVersionParts[0] * 10000 + xerVersionParts[1] * 100 + xerVersionParts[2])
+
 android {
     namespace = "com.xer.audioconverter"
     compileSdk = 35
@@ -11,8 +18,8 @@ android {
         applicationId = "com.xer.audioconverter"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = xerVersionCode
+        versionName = xerVersionName
 
         ndk {
             abiFilters += (System.getenv("XER_ANDROID_ABIS") ?: "arm64-v8a,armeabi-v7a,x86_64")

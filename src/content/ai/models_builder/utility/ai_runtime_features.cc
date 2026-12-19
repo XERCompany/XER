@@ -9,7 +9,7 @@
 #include <limits>
 #include <thread>
 
-#include "../../../../config.h"
+#include "config.h"
 
 #if __has_include(<absl/strings/str_cat.h>)
 #include <absl/strings/str_cat.h>

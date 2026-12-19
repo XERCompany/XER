@@ -10,7 +10,7 @@ endif()
 add_library(xer_native_app SHARED
     native_bridge.cpp
     ${XER_ROOT}/src/jni/xer_jni_api.cc
-    ${XER_ROOT}/src/jni/xer_extended_api.cc
+    $<TARGET_OBJECTS:xer_jni_modules>
 )
 
 target_compile_features(xer_native_app PRIVATE cxx_std_23)
