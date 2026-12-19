@@ -8,7 +8,11 @@ get_filename_component(_cmake_dir "${CMAKE_COMMAND}" DIRECTORY)
 set(ENV{PATH} "${LLVM_BIN}${XER_HOST_PATHSEP}${NINJA_DIR}${XER_HOST_PATHSEP}${PYTHON_DIR}${XER_HOST_PATHSEP}${PYTHON_DIR}/Scripts${XER_HOST_PATHSEP}${NASM_DIR}${XER_HOST_PATHSEP}${PKGCONFIG_DIR}${XER_HOST_PATHSEP}${_cmake_dir}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 # system dependencies come from the shared prefix only — never let meson
 # fetch wrap subprojects
-set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig;${INSTALL_PREFIX}/share/pkgconfig")
+if(CMAKE_HOST_WIN32)
+    set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig;${INSTALL_PREFIX}/share/pkgconfig")
+else()
+    set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig:${INSTALL_PREFIX}/share/pkgconfig")
+endif()
 set(ENV{CMAKE_PREFIX_PATH} "${INSTALL_PREFIX}")
 # meson's cmake-dependency probe would otherwise default to "Unix Makefiles"
 # / ancient VS generators — pin the same generator the whole superbuild uses.
