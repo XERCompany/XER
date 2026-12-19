@@ -8,7 +8,7 @@ if(NOT OUT OR NOT NINJA)
     message(FATAL_ERROR "EpV8Build: OUT/NINJA required")
 endif()
 
-set(ENV{PATH} "${LLVM}/bin;${PYTHON_DIR};${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${LLVM}/bin${XER_HOST_PATHSEP}${PYTHON_DIR}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{TMP} "C:/tmp")
 set(ENV{TEMP} "C:/tmp")

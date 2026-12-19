@@ -1,0 +1,2 @@
+if(MSVC)
+  target_include_directories(kvazaar PUBLIC src/threadwrapper/include)

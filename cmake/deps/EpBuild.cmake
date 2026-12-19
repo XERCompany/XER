@@ -4,7 +4,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # CMAKE_C_FLAGS with its own -D (opus passes /arch:AVX2 that way) drops the
 # toolchain /winsysroot flag, and clang-cl then cannot find CRT/SDK headers
 # while compiling.
-set(ENV{PATH} "${NASM_DIR};${NINJA_DIR};${LLVM_BIN};${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${NASM_DIR}${XER_HOST_PATHSEP}${NINJA_DIR}${XER_HOST_PATHSEP}${LLVM_BIN}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 file(GLOB _xwin_incs
     "${XWIN_ROOT}/VC/Tools/MSVC/*/include"
     "${XWIN_ROOT}/Windows Kits/10/Include/*/ucrt"
@@ -20,9 +20,13 @@ list(JOIN _xwin_libs ";" _xwin_libenv)
 set(ENV{INCLUDE} "${_xwin_incenv}")
 set(ENV{LIB} "${_xwin_libenv}")
 # llvm-rc needs a writable temp dir; the caller env may lack TMP/TEMP.
-file(MAKE_DIRECTORY "C:/tmp")
-set(ENV{TMP} "C:\\tmp")
-set(ENV{TEMP} "C:\\tmp")
+if(CMAKE_HOST_UNIX)
+    file(MAKE_DIRECTORY "/tmp")
+else()
+    file(MAKE_DIRECTORY "C:/tmp")
+    set(ENV{TMP} "C:\\tmp")
+    set(ENV{TEMP} "C:\\tmp")
+endif()
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}"

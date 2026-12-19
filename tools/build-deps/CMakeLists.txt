@@ -226,6 +226,82 @@ endfunction()
 set(XER_SH "${XER_TOOLCHAINS}/posix/sh.exe")
 set(XER_MAKE "${XER_TOOLCHAINS}/posix/make.exe")
 
+# cargo-c based Rust cdylib/staticlib ports (rav1e). The linker is
+# overridden to lld-link and the xwin CRT/SDK libs ride -L flags so no
+# MSVC installation is ever consulted.
+function(ep_cargo_c name)
+    cmake_parse_arguments(E "" "TAG" "GIT;CONF" ${ARGN})
+    file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _xwin_fw)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvmbin)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/rust/cargo/bin" _rustbin)
+    if(CMAKE_HOST_UNIX)
+        set(_pathsep ":")
+    else()
+        set(_pathsep ";")
+    endif()
+    # rustflags MUST NOT ride RUSTFLAGS: cargo whitespace-splits the env var
+    # and the space in 'Windows Kits' shatters the -L paths. The array form
+    # of .cargo/config.toml keeps every element a single argv item.
+    set(_cargosh "${CMAKE_BINARY_DIR}/ep/${name}-cargo.sh")
+    file(WRITE "${_cargosh}"
+        "#!/bin/sh
+"
+        "export PATH='${_rustbin}${_pathsep}${_llvmbin}${_pathsep}$ENV{PATH}'
+"
+        "export CARGO_NET_GIT_FETCH_WITH_CLI=true
+"
+        "cd \"$1\" || exit 1
+"
+        "mkdir -p .cargo
+"
+        "cat > .cargo/config.toml <<'XEREOF'
+"
+        "[target.x86_64-pc-windows-msvc]
+"
+        "rustflags = [
+"
+        "  \"-C\", \"linker=lld-link\",
+"
+        "  \"-L\", \"native=${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/lib/x64\",
+"
+        "  \"-L\", \"native=${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/ucrt/x64\",
+"
+        "  \"-L\", \"native=${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/um/x64\",
+"
+        "  \"-L\", \"native=${_prefix_fw}/lib\",
+"
+        "]
+"
+        "XEREOF
+"
+        "exec cargo cinstall --release \
+"
+        "  --target x86_64-pc-windows-msvc \
+"
+        "  --prefix '${_prefix_fw}' --libdir '${_prefix_fw}/lib' \
+"
+        "  --includedir '${_prefix_fw}/include' \
+"
+        "  --library-type staticlib ${E_CONF}
+"
+    )
+    if(CMAKE_HOST_UNIX)
+        set(_sh sh)
+    else()
+        set(_sh "${XER_TOOLCHAINS}/posix/sh.exe")
+    endif()
+    ExternalProject_Add(${name}
+        GIT_REPOSITORY "${E_GIT}"
+        GIT_TAG "${E_TAG}"
+        GIT_SHALLOW TRUE
+        GIT_PROGRESS TRUE
+        CONFIGURE_COMMAND ""
+        BUILD_COMMAND ""
+        INSTALL_COMMAND "${_sh}" "${_cargosh}" "<SOURCE_DIR>"
+    )
+endfunction()
+
 function(ep_automake name)
     file(MAKE_DIRECTORY "C:/tmp")
     cmake_parse_arguments(E "FULL_CLONE" "TAG;MAKE;JOBS;URL;URL_HASH" "GIT;DIR;CONF;PATCH;ENV;PATH_PREPEND" ${ARGN})
@@ -261,9 +337,22 @@ function(ep_automake name)
         file(TO_CMAKE_PATH "${_pp}" _pp_fw)
         string(APPEND _path_prepend "${_pp_fw};")
     endforeach()
+    if(CMAKE_HOST_UNIX)
+        set(_pathsep ":")
+        set(_sysdir "")
+    else()
+        set(_pathsep ";")
+        set(_sysdir ";C:/Windows/System32")
+    endif()
+    string(REPLACE ";" "${_pathsep}" _path_prepend_h "${_path_prepend}")
+    if(CMAKE_HOST_UNIX)
+        set(_pathtail "${_pathsep}$ENV{PATH}")
+    else()
+        set(_pathtail "")
+    endif()
     set(_envsh "${CMAKE_BINARY_DIR}/ep/${name}-env.sh")
     file(WRITE "${_envsh}"
-        "export PATH='${_path_prepend}${_posix};${_llvmbin};${_nasm};${_pkgconf_dir};${_cuda_bin};C:/Windows/System32'
+        "export PATH='${_path_prepend_h}${_posix}${_pathsep}${_llvmbin}${_pathsep}${_nasm}${_pathsep}${_pkgconf_dir}${_pathsep}${_cuda_bin}${_sysdir}${_pathtail}'
 "
         "export CC=clang-cl
 "
@@ -282,10 +371,6 @@ function(ep_automake name)
         "export LIB='${_prefix_fw}/lib;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/lib/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/um/x64'
 "
         "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/include;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/um;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/shared;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'
-"
-        "export TMP='C:\\tmp'
-"
-        "export TEMP='C:\\tmp'
 "
         "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig'
 "
@@ -899,7 +984,8 @@ ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontco
 #       Rockchip); no x64 Windows implementation exists at all.
 #   decklink — requires the license-gated Blackmagic Desktop Video SDK,
 #       which cannot be fetched automatically.
-#   rav1e / librsvg — require a Rust toolchain, not provisioned here.
+#   librsvg — needs the glib/gobject chain ported first (same blocker as
+#       lensfun); the Rust side is now provisioned via cargo-c (rav1e).
 #   libtorch — prebuilt binaries are MSVC /MD and clash with the static
 #       /MT CRT of this toolchain; a source build is a separate effort.
 #   libopenvino — prebuilt runtime staging is a follow-up (size/ABI).
@@ -935,7 +1021,10 @@ ep_meson(liblc3
 ep_meson(rubberband
     GIT https://github.com/breakfastquay/rubberband.git
     TAG v3.3.0
-    OPTIONS -Dcpp_std=c++17
+    # jni/ladspa/vamp are end-user plugin hosts, useless to ffmpeg — and the
+    # jni auto-probe picks up any stray host JDK, which cannot compile for
+    # the Windows target.
+    OPTIONS -Dcpp_std=c++17 -Djni=disabled -Dladspa=disabled -Dvamp=disabled
 )
 
 # The bundled msvc compat headers predate the UCRT: snprintf/vsnprintf are
@@ -1016,12 +1105,25 @@ ep_cmake(xeve
     GIT https://github.com/mpeg5/xeve.git
     TAG v0.7.1
     DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+    # upstream MSVC branch never assigns the ISA compile flags (MSVC cl does
+    # not gate intrinsics) — clang-cl does, and it also rejects the trailing
+    # space in `#include <intrin.h >` that cl tolerates.
+    # clang-cl has no __xgetbv anywhere in its headers (clang spells it
+    # _xgetbv) — use upstream's own inline-asm fallback instead of intrin.h.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xeve_util.c" "-DMATCH=#include <intrin.h >" "-DREPLACE=#include <intrin.h>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xeve_util.c" "-DMATCH=#if (defined(_WIN64) || defined(_WIN32)) && !defined(__GNUC__)" "-DREPLACE=#if 0" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xeve_util.c" "-DMATCH=#elif defined(__GNUC__)" "-DREPLACE=#else" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_main/CMakeLists.txt" "-DMATCH=include(GenerateExportHeader)" "-DAFTER_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xeve/msvc_isa_flags.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=add_subdirectory(app)" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(kvazaar
     GIT https://github.com/ultravideo/kvazaar.git
     TAG v2.3.2
     DEFINES BUILD_SHARED_LIBS=OFF
+    # same MSVC-branch intrinsics assumption as xeve — clang-cl needs the
+    # sse4.1 target feature flag on the sse41 strategy units.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/kvazaar/msvc_anchor_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/kvazaar/msvc_anchor_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(lcevcdec
@@ -1029,6 +1131,20 @@ ep_cmake(lcevcdec
     TAG 4.3.2
     DEFINES VN_SDK_TESTS=OFF VN_SDK_SAMPLE_SOURCE=OFF
             CMAKE_POLICY_VERSION_MINIMUM=3.5
+            # VN_SDK_FEATURE(SSE) is a compile-time feature; upstream assumes
+            # MSVC's unguarded intrinsics. clang enforces target features, so
+            # build the whole library at the sse4.1 baseline (universal since
+            # Penryn 2008). AVX2 stays dispatch-gated on __AVX2__ upstream.
+            "CMAKE_C_FLAGS=-msse4.1 /winsysroot ${XER_TOOLCHAINS}/xwin /MT"
+            "CMAKE_CXX_FLAGS=-msse4.1 /winsysroot ${XER_TOOLCHAINS}/xwin /MT"
+    # upstream clang-cl path includes MSVC.cmake bare, but the Compiler dir
+    # is not on CMAKE_MODULE_PATH — anchor it to the including file.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/cmake/modules/Compiler/ClangMSVC.cmake" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/msvc_include_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/msvc_include.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # clang-cl implements neither _div128 nor the mingw fallback gate —
+         # enable upstream's portable __int128 fallbacks for clang, and pull
+         # intrin.h for __cpuid (MSVC gets it transitively, clang does not).
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/common/include/LCEVC/common/detail/clock_win32.h" "-DMATCH=#ifdef __MINGW32__" "-DREPLACE=#if defined(__MINGW32__) || defined(__clang__)" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/common/src/acceleration.c" "-DMATCH=#include <cpuid.h>" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/cpuid_include.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(pocketsphinx
@@ -1127,7 +1243,11 @@ ep_meson(libplacebo
             "-Dvulkan-registry=${XER_PREFIX}/share/vulkan/registry/vk.xml"
     # Python 3.12+ rejects passing an ElementTree into the ElementTree
     # constructor — v6.338.2 predates the strictness; parse the root element.
+    # llvm-rc cannot read the UTF-8 copyright sign in the version resource
+    # (no code_page 65001 support) — ASCII-fy it.
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/vulkan/utils_gen.py" "-DMATCH=VkXML(ET.parse(xmlfile))" "-DREPLACE=VkXML(ET.parse(xmlfile).getroot())" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/win32/libplacebo.rc.in" "-DMATCH=Copyright © 2017-2023" "-DREPLACE=Copyright (c) 2017-2023" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/win32/demos.rc.in" "-DMATCH=Copyright © 2017-2023" "-DREPLACE=Copyright (c) 2017-2023" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers vulkan-loader spirv-cross)
 
@@ -1141,6 +1261,14 @@ file(TO_CMAKE_PATH "${XER_PREFIX}" _ff_prefix)
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _ff_xwin)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "$(WINDRES) $(IFLAGS)")
 file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" "$(WINDRES) $(IFLAGS) -I'${_ff_prefix}/include' -I'${_ff_xwin}/VC/Tools/MSVC/${XER_MSVC_VER}/include' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/um' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/shared' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'")
+
+# ---------------------------------------------------------------- rav1e ---
+# Pure-Rust AV1 encoder — the C-API packaging goes through cargo-c. The Rust
+# toolchain is provisioned by Install.ps1 into third_party/toolchains/rust.
+ep_cargo_c(rav1e
+    GIT https://github.com/xiph/rav1e.git
+    TAG v0.7.1
+)
 
 ep_automake(ffmpeg
     GIT https://github.com/FFmpeg/FFmpeg.git
@@ -1180,7 +1308,7 @@ ep_automake(ffmpeg
          --enable-libkvazaar --enable-liblc3 --enable-liblcevc-dec
          --enable-libplacebo --enable-librubberband
          --enable-librabbitmq --enable-libquirc --enable-libqrencode
-         --enable-libuavs3d --enable-libxeve
+         --enable-libuavs3d --enable-libxeve --enable-librav1e
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          --enable-pocketsphinx --enable-libvpl --enable-libnpp
@@ -1191,7 +1319,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
     fribidi liblc3 rubberband libdvdread libdvdnav
     qrencode quirc gsm libmysofa xeve kvazaar lcevcdec
-    pocketsphinx rabbitmq-c gme uavs3d libplacebo
+    pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl)
 
 

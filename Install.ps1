@@ -323,6 +323,32 @@ if (-not (Test-Path $mesonExe)) {
 }
 Write-Host "ok        meson         $mesonExe"
 
+# ------------------------------------------------------------- rust ---------
+# rustup + pinned stable toolchain + cargo-c — rav1e's C-API packaging.
+# The target linker is overridden to lld-link in the superbuild, so no MSVC
+# installation is ever consulted.
+$RustVersion = '1.85.0'
+$rustDir = Join-Path $ToolchainRoot 'rust'
+$env:CARGO_HOME  = Join-Path $rustDir 'cargo'
+$env:RUSTUP_HOME = Join-Path $rustDir 'rustup'
+if (-not (Test-Path (Join-Path $rustDir 'cargo/bin/cargo.exe'))) {
+    Write-Host '=== rustup ==='
+    $rustupExe = Join-Path $Dl 'rustup-init.exe'
+    Get-File 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe' $rustupExe
+    & $rustupExe -y --quiet --profile minimal --default-toolchain "$RustVersion" `
+        --default-host x86_64-pc-windows-msvc --target x86_64-pc-windows-msvc --no-modify-path
+    if ($LASTEXITCODE) { throw "rustup-init failed" }
+}
+Write-Host "ok        rust          $rustDir"
+
+if (-not (Test-Path (Join-Path $rustDir 'cargo/bin/cargo-cinstall.exe'))) {
+    Write-Host '=== cargo-c (compiles once, a few minutes) ==='
+    $env:PATH = "$(Join-Path $rustDir 'cargo/bin');$env:PATH"
+    & (Join-Path $rustDir 'cargo/bin/cargo.exe') install --quiet cargo-c
+    if ($LASTEXITCODE) { throw "cargo install cargo-c failed" }
+}
+Write-Host "ok        cargo-c       $rustDir/cargo"
+
 # ------------------------------------------------------------ nmake ---------
 # nmake.exe is self-contained — mirrored from the local VS BuildTools install
 # (OpenSSL's generated makefile needs it; clang-cl covers compile/link).

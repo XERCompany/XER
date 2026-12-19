@@ -1,0 +1,3 @@
+#include <cpuid.h>
+#else
+#include <intrin.h>

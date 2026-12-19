@@ -67,7 +67,7 @@ foreach(_pair IN ITEMS
 endforeach()
 file(TO_CMAKE_PATH "${_syslibs}" _syslibs_fwd)
 
-set(ENV{PATH} "${_llvmbin};${_shim};${PYTHON_DIR};${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${_llvmbin}${XER_HOST_PATHSEP}${_shim}${XER_HOST_PATHSEP}${PYTHON_DIR}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{MSYS2_ARG_CONV_EXCL} "*")
 set(ENV{TMP} "C:/tmp")

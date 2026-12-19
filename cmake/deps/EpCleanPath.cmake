@@ -7,6 +7,14 @@
 # helper reads it back. Falls back to the raw environment when the
 # file is absent (foreign build dir, pre-bootstrap runs).
 
+# PATH list separator for the host executing the build: ";" on Windows,
+# ":" on posix hosts cross-compiling through clang-cl/xwin.
+if(CMAKE_HOST_UNIX)
+    set(XER_HOST_PATHSEP ":")
+else()
+    set(XER_HOST_PATHSEP ";")
+endif()
+
 set(XER_EP_PATH_TAIL "$ENV{PATH}")
 get_filename_component(_xer_clean_path_file
     "${CMAKE_CURRENT_LIST_DIR}/../../third_party/.build-deps/ep/clean_path.txt"

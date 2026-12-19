@@ -29,9 +29,13 @@ target_include_directories(uavs3d PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/source/decore"
     "${CMAKE_CURRENT_SOURCE_DIR}/source/decoder")
 
-# SSE intrinsics are baseline on x86_64 clang; AVX2 units need the arch flag.
-if(MSVC AND UAVS3D_AVX2)
-    set_source_files_properties(${UAVS3D_AVX2} PROPERTIES COMPILE_OPTIONS "/arch:AVX2")
+# clang enforces intrinsics target features even in clang-cl mode: the sse
+# units use up to SSE4.1, the avx2 units AVX2.
+if(UAVS3D_SSE)
+    set_source_files_properties(${UAVS3D_SSE} PROPERTIES COMPILE_OPTIONS "-msse4.2")
+endif()
+if(UAVS3D_AVX2)
+    set_source_files_properties(${UAVS3D_AVX2} PROPERTIES COMPILE_OPTIONS "-mavx2")
 endif()
 
 install(TARGETS uavs3d ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)

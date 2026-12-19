@@ -12,7 +12,7 @@ file(TO_NATIVE_PATH "${LLVM}/bin" _llvmbin)
 # <out>/../shim holds the python3.exe copy from EpSkiaGen — ninja actions
 # (gen/skia.h) re-run `gn desc`, whose exec_script()s spawn python3.
 # PYTHON_DIR must ride too: the copied exe resolves python313.dll via PATH.
-set(ENV{PATH} "${_llvmbin};${OUT}/../shim;${PYTHON_DIR};${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${_llvmbin}${XER_HOST_PATHSEP}${OUT}/../shim${XER_HOST_PATHSEP}${PYTHON_DIR}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 set(ENV{MSYS2_ARG_CONV_EXCL} "*")
 set(ENV{TMP} "C:/tmp")
 set(ENV{TEMP} "C:/tmp")

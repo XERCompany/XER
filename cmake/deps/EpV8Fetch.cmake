@@ -82,7 +82,7 @@ set(ENV{VPYTHON_BYPASS} "manually managed python not supported")
 set(ENV{PYTHONDONTWRITEBYTECODE} "1")
 set(ENV{TMP} "C:/tmp")
 set(ENV{TEMP} "C:/tmp")
-set(ENV{PATH} "${DEPOT_TOOLS};${WORK}/shim;${PYTHON_DIR};${PWSH_DIR};C:/Windows/System32;${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${DEPOT_TOOLS}${XER_HOST_PATHSEP}${WORK}/shim${XER_HOST_PATHSEP}${PYTHON_DIR}${XER_HOST_PATHSEP}${PWSH_DIR}${XER_HOST_PATHSEP}C:/Windows/System32${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 
 # Already synced? Skip — EpV8Gen mutates the checkout (gn shims, BUILD.gn
 # patches), so gclient sync always fails on the dirty tree afterwards.

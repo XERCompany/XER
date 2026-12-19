@@ -3,7 +3,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # find_program-based detection (nasm for libaom et al) works, then runs the
 # real cmake configure. Per-dep defines arrive as a file path in DEFINES to
 # dodge semicolon splitting inside ExternalProject command lines.
-set(ENV{PATH} "${NASM_DIR};${NINJA_DIR};${LLVM_BIN};${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${NASM_DIR}${XER_HOST_PATHSEP}${NINJA_DIR}${XER_HOST_PATHSEP}${LLVM_BIN}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 
 # INCLUDE/LIB env vars survive even when a dep clobbers CMAKE_*_FLAGS via
 # its own -D defines (opus passes CMAKE_C_FLAGS=/arch:AVX2 which wipes the
@@ -23,9 +23,13 @@ list(JOIN _xwin_incs ";" _xwin_incenv)
 list(JOIN _xwin_libs ";" _xwin_libenv)
 set(ENV{INCLUDE} "${_xwin_incenv}")
 set(ENV{LIB} "${_xwin_libenv}")
-file(MAKE_DIRECTORY "C:/tmp")
-set(ENV{TMP} "C:\\tmp")
-set(ENV{TEMP} "C:\\tmp")
+if(CMAKE_HOST_UNIX)
+    file(MAKE_DIRECTORY "/tmp")
+else()
+    file(MAKE_DIRECTORY "C:/tmp")
+    set(ENV{TMP} "C:\\tmp")
+    set(ENV{TEMP} "C:\\tmp")
+endif()
 
 set(defs "")
 if(EXISTS "${DEFINES}")

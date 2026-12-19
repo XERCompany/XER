@@ -5,7 +5,7 @@ include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # cmake must be reachable too — meson falls back to the cmake dependency
 # method for libs that ship a config package but no .pc file (expat).
 get_filename_component(_cmake_dir "${CMAKE_COMMAND}" DIRECTORY)
-set(ENV{PATH} "${LLVM_BIN};${NINJA_DIR};${PYTHON_DIR};${PYTHON_DIR}/Scripts;${NASM_DIR};${PKGCONFIG_DIR};${_cmake_dir};${XER_EP_PATH_TAIL}")
+set(ENV{PATH} "${LLVM_BIN}${XER_HOST_PATHSEP}${NINJA_DIR}${XER_HOST_PATHSEP}${PYTHON_DIR}${XER_HOST_PATHSEP}${PYTHON_DIR}/Scripts${XER_HOST_PATHSEP}${NASM_DIR}${XER_HOST_PATHSEP}${PKGCONFIG_DIR}${XER_HOST_PATHSEP}${_cmake_dir}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
 # system dependencies come from the shared prefix only — never let meson
 # fetch wrap subprojects
 set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig")
@@ -29,24 +29,38 @@ list(JOIN _xwin_incs ";" _xwin_incenv)
 list(JOIN _xwin_libs ";" _xwin_libenv)
 set(ENV{INCLUDE} "${_xwin_incenv}")
 set(ENV{LIB} "${_xwin_libenv}")
-file(MAKE_DIRECTORY "C:/tmp")
-set(ENV{TMP} "C:\\tmp")
-set(ENV{TEMP} "C:\\tmp")
+if(CMAKE_HOST_UNIX)
+    file(MAKE_DIRECTORY "/tmp")
+else()
+    file(MAKE_DIRECTORY "C:/tmp")
+    set(ENV{TMP} "C:\\tmp")
+    set(ENV{TEMP} "C:\\tmp")
+endif()
 
-# meson native file for the clang-cl + xwin cross-none toolchain
-file(WRITE "${BINARY_DIR}/xer-native.ini"
+# meson machine file for the clang-cl + xwin toolchain. On a posix host
+# this is a genuine cross compile (linux build machine -> windows host), so
+# meson must treat it as one: a native file would make meson execute the
+# Windows sanity-check binary and fail before setup even starts.
+file(WRITE "${BINARY_DIR}/xer-machine.ini"
 "[binaries]\n\
 c = ['clang-cl', '/winsysroot', '${XWIN_ROOT}', '/MT']\n\
 cpp = ['clang-cl', '/winsysroot', '${XWIN_ROOT}', '/MT']\n\
 c_ld = 'lld-link'\n\
 cpp_ld = 'lld-link'\n\
 ar = 'llvm-lib'\n\
+pkg-config = 'pkg-config'\n\
+cmake = 'cmake'\n\
 \n\
 [host_machine]\n\
 system = 'windows'\n\
 cpu_family = 'x86_64'\n\
 cpu = 'x86_64'\n\
 endian = 'little'\n")
+if(CMAKE_HOST_UNIX)
+    set(_machine_file_arg --cross-file "${BINARY_DIR}/xer-machine.ini")
+else()
+    set(_machine_file_arg --native-file "${BINARY_DIR}/xer-machine.ini")
+endif()
 
 set(opts "")
 if(EXISTS "${MESON_OPTIONS_FILE}")
@@ -58,7 +72,7 @@ if(EXISTS "${BINARY_DIR}/build.ninja")
 endif()
 execute_process(
     COMMAND meson setup "${BINARY_DIR}" "${SOURCE_DIR}"
-        --native-file "${BINARY_DIR}/xer-native.ini"
+        ${_machine_file_arg}
         --prefix "${INSTALL_PREFIX}"
         --default-library static
         --buildtype release
