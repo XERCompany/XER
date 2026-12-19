@@ -1,6 +1,7 @@
+#include "config.h"
 #include "mve_camera.h"
 
-#ifdef _WIN32
+#if XER_PLATFORM_WINDOWS
 
 #include <mfapi.h>
 #include <mfidl.h>
@@ -16,7 +17,7 @@
 
 namespace XER::MVE {
 
-#ifdef _WIN32
+#if XER_PLATFORM_WINDOWS
 
 namespace {
 

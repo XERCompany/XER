@@ -51,6 +51,7 @@ set(XER_JNI_MODULE_SOURCES
     xer_archive_api.cc
     xer_graph_api.cc
     xer_image_api.cc
+    xer_mve_api.cc
     xer_audio_api.cc
     xer_audio_fx_custom_api.cc
     xer_audio_synth_api.cc

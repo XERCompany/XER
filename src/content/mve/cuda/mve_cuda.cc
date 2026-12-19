@@ -1,3 +1,4 @@
+#include "config.h"
 // Runtime dispatch for MVE CUDA kernels. cudart is probed dynamically so the
 // library loads on machines without a driver; every entry point reports
 // false there and callers run their CPU path instead. When the kernels were
@@ -7,7 +8,7 @@
 
 #include <cstring>
 
-#if defined(_WIN32)
+#if XER_PLATFORM_WINDOWS
 #include <windows.h>
 #endif
 
@@ -30,7 +31,7 @@ namespace {
 
 bool ProbeCuda() {
 #if defined(XER_MVE_HAS_CUDA_KERNELS)
-#if defined(_WIN32)
+#if XER_PLATFORM_WINDOWS
     // Presence of the runtime DLL is the cheapest first gate; device
     // enumeration happens through the runtime when kernels actually run.
     if (LoadLibraryExW(L"cudart64_13.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32 | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR) != nullptr) {

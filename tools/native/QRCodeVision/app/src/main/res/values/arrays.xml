@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="qr_ec_levels">
+        <item>L · low</item>
+        <item>M · balanced</item>
+        <item>Q · high</item>
+        <item>H · maximum</item>
+    </string-array>
+</resources>

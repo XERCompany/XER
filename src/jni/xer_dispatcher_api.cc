@@ -30,6 +30,7 @@ std::string InvokeJson(const std::string& module, const std::string& operation, 
     else if (module == "archive") result = InvokeArchive(operation, input);
     else if (module == "graph") result = InvokeGraph(operation, input);
     else if (module == "image") result = InvokeImage(operation, input);
+    else if (module == "mve") result = InvokeMve(operation, input);
     else if (module == "audio") result = InvokeAudio(operation, input);
     else if (module == "media") result = InvokeMedia(operation, input);
     else if (module == "skia") result = InvokeSkia(operation, input);

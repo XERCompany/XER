@@ -19,6 +19,7 @@ Json InvokePasswords(const std::string& op, const Json& in);
 Json InvokeArchive(const std::string& op, const Json& in);
 Json InvokeGraph(const std::string& op, const Json& in);
 Json InvokeImage(const std::string& op, const Json& in);
+Json InvokeMve(const std::string& op, const Json& in);
 Json InvokeAudio(const std::string& op, const Json& in);
 Json InvokeAudioFxCustom(const std::string& op, const Json& in);
 Json InvokeAudioSynth(const std::string& op, const Json& in);

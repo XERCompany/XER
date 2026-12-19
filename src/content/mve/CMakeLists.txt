@@ -14,6 +14,9 @@ target_include_directories(XER_ContentMve
         ${CMAKE_CURRENT_SOURCE_DIR}
         ${CMAKE_CURRENT_SOURCE_DIR}/../..
 )
+if(XER_CONFIG_INCLUDE_DIR)
+    target_include_directories(XER_ContentMve PUBLIC ${XER_CONFIG_INCLUDE_DIR})
+endif()
 
 target_compile_features(XER_ContentMve PUBLIC cxx_std_23)
 

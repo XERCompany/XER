@@ -147,6 +147,8 @@ jobs:
             artifact: xer-player
           - app: XerApiConsole
             artifact: xer-api-console
+          - app: QRCodeVision
+            artifact: xer-qrcode-vision
 
     steps:
       - name: Checkout
@@ -210,6 +212,12 @@ jobs:
             "$release_dir/$artifact-$version+$version_code.apk"
           cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
             "$latest_dir/$artifact-$version+latest.apk"
+          if [ "$artifact" = "xer-qrcode-vision" ]; then
+            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+              "$release_dir/xer_qrcode_vision.apk"
+            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+              "$latest_dir/xer_qrcode_vision.apk"
+          fi
           cat > "$release_dir/xer-android-version.json" <<EOF
           {
             "version": "$version",

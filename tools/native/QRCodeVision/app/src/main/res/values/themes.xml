@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.XerQrVision" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/xer_primary</item>
+        <item name="colorOnPrimary">@color/xer_on_primary</item>
+        <item name="colorSecondary">@color/xer_accent</item>
+        <item name="colorOnSecondary">@color/xer_on_primary</item>
+        <item name="colorTertiary">@color/xer_secondary</item>
+        <item name="colorSurface">@color/xer_surface</item>
+        <item name="colorOnSurface">@color/xer_text</item>
+        <item name="colorSurfaceVariant">@color/xer_surface_high</item>
+        <item name="colorOnSurfaceVariant">@color/xer_text_muted</item>
+        <item name="colorOutline">@color/xer_outline</item>
+        <item name="android:colorBackground">@color/xer_background</item>
+        <item name="android:windowBackground">@color/xer_background</item>
+        <item name="android:statusBarColor">@color/xer_background</item>
+        <item name="android:navigationBarColor">@color/xer_background</item>
+    </style>
+</resources>

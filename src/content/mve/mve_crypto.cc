@@ -1,8 +1,9 @@
+#include "config.h"
 #include "mve_crypto.h"
 
 #include <cstring>
 
-#ifdef _WIN32
+#if XER_PLATFORM_WINDOWS
 #include <windows.h>
 #include <bcrypt.h>
 #pragma comment(lib, "bcrypt.lib")
@@ -377,7 +378,7 @@ bool SecureEqual(const std::vector<uint8_t>& a, const std::vector<uint8_t>& b) {
 
 std::vector<uint8_t> RandomBytes(size_t count) {
     std::vector<uint8_t> out(count);
-#ifdef _WIN32
+#if XER_PLATFORM_WINDOWS
     BCryptGenRandom(nullptr, out.data(), static_cast<ULONG>(count), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
 #else
     std::ifstream urandom("/dev/urandom", std::ios::binary);
