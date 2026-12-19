@@ -56,6 +56,7 @@ execute_process(
         --enable-libwebp --enable-libaom --enable-libopenjpeg
         --enable-libfreetype --enable-libfontconfig --enable-libharfbuzz
         --enable-jni --enable-mediacodec
+        --disable-vulkan
         --enable-gpl --enable-version3
         "--extra-cflags=-O2 -fPIC -I${PREFIX}/include"
         "--extra-ldflags=-L${PREFIX}/lib -lm"
