@@ -1196,8 +1196,9 @@ ep_cmake(gme
 # Upstream cmake is linux-only (bash version.sh, gcc flags); the overlay in
 # cmake/deps/uavs3d compiles the same decoder/decore/SIMD units directly.
 ep_cmake(uavs3d
+    # ffmpeg n7.1 consumes the 1.2-era API (com_seqh colour fields)
     GIT https://github.com/uavs3/uavs3d.git
-    TAG v1.1
+    TAG 1.2
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/uavs3d/CMakeLists.txt"
             "<SOURCE_DIR>/"
@@ -1326,6 +1327,8 @@ ep_automake(ffmpeg
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/dnn/dnn_backend_tf.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/vf_lcevc.c" "<SOURCE_DIR>/libavfilter/vf_lcevc.c"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavformat/libamqp.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/amqp_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/amqp_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavcodec/lcevcdec.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd1_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd1_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavcodec/lcevcdec.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd2_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/lcevcd2_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
          --host-cc=clang-cl
