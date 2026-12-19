@@ -118,6 +118,20 @@ jobs:
           Get-Item "out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip" |
             Format-List Name, Length
 
+      # Full dependency prefix archive: every library the superbuild
+      # compiled into third_party/prefix, packaged as-is for downstream
+      # consumers that want the XER dependency stack without rebuilding.
+      - name: Package third_party prefix zip
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force 'out/ffmpeg-release' | Out-Null
+          Compress-Archive -Path 'third_party/prefix/*' `
+            -DestinationPath 'out/ffmpeg-release/third_party.zip' `
+            -CompressionLevel Optimal -Force
+          Get-Item 'out/ffmpeg-release/third_party.zip' |
+            Format-List Name, Length
+
       - name: Publish release asset
         shell: bash
         env:
@@ -131,15 +145,19 @@ jobs:
             (af_xersocket, -xer-* ff tool options), clang-cl + xwin \
             static /MT windows-x64. Includes ff tools, av*/sw*/xersocket \
             static libraries, headers and pkg-config files."
-          gh release create "$TAG" "$asset" \
+          tp="out/ffmpeg-release/third_party.zip"
+          test -f "$tp"
+          gh release create "$TAG" "$asset" "$tp" \
             --title "XER FFmpeg $TAG" \
             --notes "$notes" \
             --target "$GITHUB_SHA" || \
-            gh release upload "$TAG" "$asset" --clobber || {
+            { gh release upload "$TAG" "$asset" --clobber && \
+              gh release upload "$TAG" "$tp" --clobber; } || {
               # Parallel jobs can race the initial release creation.
               for attempt in 1 2 3 4 5; do
                 sleep 2
-                gh release upload "$TAG" "$asset" --clobber && exit 0
+                gh release upload "$TAG" "$asset" --clobber && \
+                gh release upload "$TAG" "$tp" --clobber && exit 0
               done
               exit 1
             }
