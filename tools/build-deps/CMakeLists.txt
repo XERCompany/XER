@@ -251,6 +251,15 @@ function(ep_cargo_c name)
 "
         "export CARGO_NET_GIT_FETCH_WITH_CLI=true
 "
+        # the cc crate picks the archiver CLI by executable NAME: only a
+        # literal lib.exe gets MSVC-style args (llvm-lib misdetected as gnu
+        # ar). Stage a lib.exe copy of llvm-lib and put it first on PATH.
+        "mkdir -p .xer-arshim
+"
+        "cp '${_llvmbin}/llvm-lib' .xer-arshim/lib.exe 2>/dev/null || cp '${_llvmbin}/llvm-lib.exe' .xer-arshim/lib.exe
+"
+        "export PATH=\"$(pwd)/.xer-arshim${_pathsep}$PATH\"
+"
         "cd \"$1\" || exit 1
 "
         "mkdir -p .cargo
@@ -566,8 +575,8 @@ ep_cmake(libxml2
     TAG v2.13.8
     DEFINES LIBXML2_WITH_TESTS=OFF LIBXML2_WITH_PROGRAMS=OFF
             LIBXML2_WITH_PYTHON=OFF LIBXML2_WITH_LZMA=ON "CMAKE_PREFIX_PATH=${XER_PREFIX}" LIBXML2_WITH_ZLIB=ON LIBXML2_WITH_ICONV=OFF
-            "ZLIB_ROOT=${XER_PREFIX}" "CMAKE_C_FLAGS=-DLZMA_API_STATIC"
-            "CMAKE_CXX_FLAGS=-DLZMA_API_STATIC"
+            "ZLIB_ROOT=${XER_PREFIX}" "CMAKE_C_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT -DLZMA_API_STATIC"
+            "CMAKE_CXX_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT -DLZMA_API_STATIC"
 )
 # libxml2 installs its static archive as libxml2s.lib while libxml-2.0.pc
 # advertises -lxml2 — publish the xml2.lib alias so linkers resolve it.
@@ -590,7 +599,7 @@ ExternalProject_Add_StepDependencies(libwebp configure libpng libjpeg-turbo)
 ep_cmake(libtiff
     GIT https://gitlab.com/libtiff/libtiff.git
     TAG v4.7.0
-    DEFINES tiff-tests=OFF tiff-tools=OFF tiff-contrib=OFF BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 lzma-static=ON "CMAKE_C_FLAGS=-DLZMA_API_STATIC" "CMAKE_CXX_FLAGS=-DLZMA_API_STATIC"
+    DEFINES tiff-tests=OFF tiff-tools=OFF tiff-contrib=OFF BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 lzma-static=ON "CMAKE_C_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT -DLZMA_API_STATIC" "CMAKE_CXX_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT -DLZMA_API_STATIC"
             "ZLIB_ROOT=${XER_PREFIX}"
 )
 ExternalProject_Add_StepDependencies(libtiff configure zlib libjpeg-turbo zstd xz)
@@ -600,7 +609,7 @@ ep_cmake(openexr
     TAG v3.3.3
     DEFINES BUILD_TESTING=OFF OPENEXR_BUILD_TOOLS=OFF OPENEXR_BUILD_EXAMPLES=OFF
             BUILD_SHARED_LIBS=OFF OPENEXR_BUILD_PYTHON=OFF
-            "CMAKE_C_FLAGS=/arch:AVX2" "CMAKE_CXX_FLAGS=/arch:AVX2"
+            "CMAKE_C_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT /arch:AVX2" "CMAKE_CXX_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT /arch:AVX2"
 )
 # prefers the prefix libdeflate; unordered it FetchContent-clones its own
 ExternalProject_Add_StepDependencies(openexr configure libdeflate)
@@ -642,7 +651,7 @@ ep_cmake(libzmq
 ep_cmake(opus
     GIT https://github.com/xiph/opus.git
     TAG v1.5.2
-    DEFINES OPUS_BUILD_PROGRAMS=OFF OPUS_BUILD_TESTING=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 "CMAKE_C_FLAGS=/arch:AVX2"
+    DEFINES OPUS_BUILD_PROGRAMS=OFF OPUS_BUILD_TESTING=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5 "CMAKE_C_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT /arch:AVX2"
 )
 
 ep_cmake(libogg
@@ -729,7 +738,7 @@ ExternalProject_Add_StepDependencies(openjpeg configure zlib libpng libtiff)
 ep_cmake(openjph
     GIT https://github.com/aous72/OpenJPH.git
     TAG 0.21.4
-    DEFINES "CMAKE_CXX_FLAGS=/EHsc -mssse3 -mavx2" OJPH_ENABLE_INTEL_SIMD=ON BUILD_TESTING=OFF OJPH_ENABLE_TIFF_SUPPORT=OFF OJPH_BUILD_EXECUTABLES=OFF
+    DEFINES "CMAKE_CXX_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT /EHsc -mssse3 -mavx2" OJPH_ENABLE_INTEL_SIMD=ON BUILD_TESTING=OFF OJPH_ENABLE_TIFF_SUPPORT=OFF OJPH_BUILD_EXECUTABLES=OFF
 )
 
 ep_cmake(fftw3
@@ -800,8 +809,8 @@ ep_cmake(harfbuzz
     DEFINES HB_BUILD_TESTS=OFF HB_BUILD_UTILS=OFF HB_BUILD_SUBSET=ON
             HB_HAVE_FREETYPE=ON HB_HAVE_GLIB=OFF HB_BUILD_SHARED_LIBS=OFF
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
-            "CMAKE_C_FLAGS=-DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
-            "CMAKE_CXX_FLAGS=-DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
+            "CMAKE_C_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
+            "CMAKE_CXX_FLAGS=/winsysroot ${XER_TOOLCHAINS}/xwin /MT -DHB_NO_PRAGMA_GCC_DIAGNOSTIC_ERROR"
 )
 ExternalProject_Add_StepDependencies(harfbuzz configure freetype zlib libpng bzip2)
 # harfbuzz-subset statically re-compiles a few core objects that harfbuzz.lib
