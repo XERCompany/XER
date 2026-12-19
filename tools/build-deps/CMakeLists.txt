@@ -1004,7 +1004,7 @@ ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontco
 #   libopenvino — prebuilt runtime staging is a follow-up (size/ABI).
 #   libxavs / libxavs2 — custom unix-only build scripts (no cmake/meson,
 #       no configure); not portable to the clang-cl shim.
-#   libtheora / libzvbi / libklvanc — autotools-only upstreams without
+#   libzvbi / libklvanc — autotools-only upstreams without
 #       msvc support; they need bootstrap autoconf the posix shim lacks.
 #       Tracked as follow-up overlay ports.
 #   liblensfun — hard GLIB2 dependency upstream (even master); needs the
@@ -1080,6 +1080,15 @@ ep_cmake(qrencode
             CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
+ep_cmake(theora
+    # autotools-only upstream; the overlay port mirrors the Makefile.am
+    # decoder/encoder static archive split, C fallbacks instead of x86 asm.
+    GIT https://github.com/xiph/theora.git
+    TAG v1.2.0
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/theora/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
 ep_cmake(quirc
     GIT https://github.com/dlbeer/quirc.git
     TAG v1.2
@@ -1365,7 +1374,7 @@ ep_automake(ffmpeg
          --enable-libgsm --enable-libgme
          --enable-libkvazaar --enable-liblc3 --enable-liblcevc-dec
          --enable-libplacebo --enable-librubberband
-         --enable-librabbitmq --enable-libquirc --enable-libqrencode
+         --enable-librabbitmq --enable-libquirc --enable-libqrencode --enable-libtheora
          --enable-libuavs3d --enable-libxeve --enable-librav1e
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
@@ -1373,12 +1382,13 @@ ep_automake(ffmpeg
          --enable-nvdec --enable-nvenc
          --enable-gpl --enable-version3 --enable-nonfree
 )
+ExternalProject_Add_StepDependencies(theora configure libogg)
 ExternalProject_Add_StepDependencies(ffmpeg configure
     zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
     fribidi liblc3 rubberband libdvdread libdvdnav
     qrencode quirc gsm libmysofa xeve kvazaar lcevcdec
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
-    opencl-headers opencl-icd-loader libvpl libtensorflow openssl)
+    opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,
