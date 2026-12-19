@@ -21,6 +21,13 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/source/common/version.h")
 endif()
 
 file(GLOB DAVS2_SRCS "${CMAKE_CURRENT_SOURCE_DIR}/source/common/*.cc")
+# x86_64 uses the intrinsic vector units instead of the 32-bit-only nasm asm
+# (upstream: "we do not have 64-bit asm"); avx2 units carry -mavx2.
+file(GLOB DAVS2_VEC "${CMAKE_CURRENT_SOURCE_DIR}/source/common/vec/*.cc")
+list(APPEND DAVS2_SRCS ${DAVS2_VEC})
+# the avx2 units use msvc-only union member access on vector types that
+# clang/gcc reject; the sse units cover the same entry points.
+# list(FILTER DAVS2_SRCS EXCLUDE REGEX "intrinsic_.*avx")
 add_library(davs2 STATIC ${DAVS2_SRCS})
 target_include_directories(davs2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/source"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/source/common")
@@ -29,6 +36,15 @@ target_include_directories(davs2 PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/source"
 target_compile_definitions(davs2 PRIVATE _CRT_SECURE_NO_WARNINGS HAVE_CONFIG_H=1
     HIGH_BIT_DEPTH=0 BIT_DEPTH=8 ARCH_X86_64=1 DAVS2_EXPORTS)
 target_compile_features(davs2 PRIVATE cxx_std_11)
+foreach(src IN LISTS DAVS2_VEC)
+    get_filename_component(fname "${src}" NAME)
+    if(fname MATCHES "avx2|_avx")
+        set_source_files_properties("${src}" PROPERTIES COMPILE_OPTIONS "-mavx2")
+    else()
+        set_source_files_properties("${src}" PROPERTIES COMPILE_OPTIONS "-msse4.2")
+    endif()
+endforeach()
+
 install(TARGETS davs2 ARCHIVE DESTINATION lib)
 install(FILES source/davs2.h DESTINATION include)
 

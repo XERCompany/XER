@@ -1507,6 +1507,7 @@ ep_cmake(davs2
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/CMakeLists.txt"
             "<SOURCE_DIR>/"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/source/davs2.h" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/api_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/api_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/source/common/vec/intrinsic.h" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/intrin_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/intrin_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 # ffmpeg --enable-libxvid: upstream autotools+nasm asm; overlay compiles the
 # portable C fallbacks with ARCH_IS_GENERIC (asm dirs excluded).
