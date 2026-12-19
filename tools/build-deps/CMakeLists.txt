@@ -736,6 +736,7 @@ ep_cmake(openjpeg
     TAG v2.5.3
     DEFINES BUILD_CODEC=OFF BUILD_TESTING=OFF BUILD_SHARED_LIBS=OFF
             CMAKE_POLICY_VERSION_MINIMUM=3.5
+     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/openjpeg/cpack_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/openjpeg/cpack_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(openjpeg configure zlib libpng libtiff)
 
@@ -792,6 +793,9 @@ ep_cmake(vst3sdk
 ep_cmake(libvpl
     GIT https://github.com/intel/libvpl.git
     TAG v2.15.0
+    # InstallRequiredSystemLibraries probes windows-only host facts; it
+    # exists for installer packaging we never use.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvpl/irst_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvpl/irst_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     DEFINES BUILD_SHARED_LIBS=OFF VPL_BUILD_EXAMPLES=OFF
 )
 
