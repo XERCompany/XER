@@ -1027,6 +1027,12 @@ ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontco
 #       build, not the Windows desktop toolchain.
 #   libmfx — superseded upstream by oneVPL (already in this superbuild);
 #       --enable-libvpl covers the same Quick Sync path.
+#   libsmbclient — samba4 is a waf/python build with hard POSIX dependencies
+#       (talloc/tevent/tdb plus nsswitch/pthreads semantics UCRT does not
+#       provide); there is no maintained Windows port of the client library.
+#   gnutls — needs the gmp/nettle/libtasn1 autotools chain ported first;
+#       openssl already provides the TLS backend in this build, so this is
+#       tracked as a follow-up rather than a blocker.
 
 ep_meson(fribidi
     GIT https://github.com/fribidi/fribidi.git
@@ -1393,11 +1399,13 @@ ep_meson(openh264
     OPTIONS -Dtests=disabled
 )
 
+# ffmpeg n7.1's libsvtav1 wrapper predates the svt-av1 3.0 API break
+# (svt_av1_enc_init_handle lost the app-data argument) — pin the last 2.x.
 ep_cmake(svtav1
     GIT https://gitlab.com/AOMediaCodec/SVT-AV1.git
-    TAG v3.1.2
+    TAG v2.2.0
     DEFINES BUILD_SHARED_LIBS=OFF BUILD_TESTING=OFF BUILD_APPS=OFF
-            ENABLE_NASM=OFF
+            ENABLE_NASM=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
 ep_cmake(vvenc
