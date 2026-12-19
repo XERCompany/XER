@@ -213,6 +213,8 @@ jobs:
           cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
             "$latest_dir/$artifact-$version+latest.apk"
           if [ "$artifact" = "xer-qrcode-vision" ]; then
+            echo "==> Building $app arm64 canonical APK"
+            (cd "tools/native/$app" && XER_ANDROID_ABIS=arm64-v8a "$GRADLE_BIN" --no-daemon assembleRelease)
             cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
               "$release_dir/xer_qrcode_vision.apk"
             cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \

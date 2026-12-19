@@ -6,6 +6,7 @@
     <application
         android:allowBackup="false"
         android:label="XER QR Vision"
+        android:icon="@mipmap/ic_launcher"
         android:theme="@style/Theme.XerQrVision">
         <activity
             android:name=".MainActivity"
