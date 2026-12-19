@@ -233,6 +233,9 @@ bool DecodeVideoFrames(const std::string& path,
 					   int max_frames,
 					   std::vector<VideoFrameInfo>* out_frames,
 					   std::string* out_error);
+bool ConvertVideoFrameToRgba(const VideoFrameInfo& frame,
+							 std::vector<uint8_t>* out_rgba,
+							 std::string* out_error);
 bool DecodeAudioFrames(const std::string& path,
 					   int stream_index,
 					   int max_frames,

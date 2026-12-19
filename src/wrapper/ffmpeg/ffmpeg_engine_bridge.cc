@@ -1858,6 +1858,157 @@ bool DecodeVideoFrames(const std::string& path,
 #endif
 }
 
+bool ConvertVideoFrameToRgba(const VideoFrameInfo& frame,
+                             std::vector<uint8_t>* out_rgba,
+                             std::string* out_error) {
+#if ENGINE_HAS_FFMPEG_BRIDGE
+    if (out_rgba == nullptr) {
+        SetError(out_error, "Output RGBA buffer pointer is null");
+        return false;
+    }
+    out_rgba->clear();
+    if (frame.width <= 0 || frame.height <= 0 || frame.data.empty()) {
+        SetError(out_error, "Invalid video frame");
+        return false;
+    }
+    const AVPixelFormat source_format = av_get_pix_fmt(frame.pixel_format.c_str());
+    if (source_format == AV_PIX_FMT_NONE) {
+        SetError(out_error, "Unknown pixel format: " + frame.pixel_format);
+        return false;
+    }
+
+    int source_linesize[4] = {};
+    int result = av_image_fill_linesizes(source_linesize, source_format, frame.width);
+    if (result < 0) {
+        SetError(out_error, "av_image_fill_linesizes failed: " + ErrorString(result));
+        return false;
+    }
+    uint8_t* source_data[4] = {};
+    const int packed_size = av_image_fill_pointers(
+        source_data,
+        source_format,
+        frame.height,
+        const_cast<uint8_t*>(frame.data.data()),
+        source_linesize);
+    if (packed_size < 0) {
+        SetError(out_error, "av_image_fill_pointers failed: " + ErrorString(packed_size));
+        return false;
+    }
+    if (static_cast<size_t>(packed_size) > frame.data.size()) {
+        SetError(out_error, "Video frame buffer is smaller than its pixel format requires");
+        return false;
+    }
+
+    // DecodeVideoFrames stores tightly packed planes. Several swscale SIMD
+    // kernels intentionally read a few bytes past the end of a row, so copy
+    // the planes into padded lines before conversion.
+    const AVPixFmtDescriptor* descriptor = av_pix_fmt_desc_get(source_format);
+    if (descriptor == nullptr) {
+        SetError(out_error, "Missing pixel format descriptor: " + frame.pixel_format);
+        return false;
+    }
+    int plane_count = 0;
+    for (int i = 0; i < descriptor->nb_components; ++i) {
+        plane_count = std::max(plane_count, descriptor->comp[i].plane + 1);
+    }
+    int padded_linesize[4] = {};
+    size_t padded_plane_sizes[4] = {};
+    ptrdiff_t padded_linesize_wide[4] = {};
+    for (int i = 0; i < plane_count; ++i) {
+        padded_linesize[i] = FFALIGN(source_linesize[i], 32);
+        padded_linesize_wide[i] = padded_linesize[i];
+    }
+    result = av_image_fill_plane_sizes(padded_plane_sizes,
+                                       source_format,
+                                       frame.height,
+                                       padded_linesize_wide);
+    if (result < 0) {
+        SetError(out_error, "av_image_fill_plane_sizes failed: " + ErrorString(result));
+        return false;
+    }
+    size_t padded_size = 4096;
+    for (size_t plane_size : padded_plane_sizes) {
+        padded_size += plane_size;
+    }
+    std::vector<uint8_t> padded_frame(padded_size, 0);
+    uint8_t* padded_data[4] = {};
+    result = av_image_fill_pointers(padded_data,
+                                    source_format,
+                                    frame.height,
+                                    padded_frame.data(),
+                                    padded_linesize);
+    if (result < 0) {
+        SetError(out_error, "av_image_fill_pointers failed for padded frame");
+        return false;
+    }
+    for (int plane = 0; plane < plane_count; ++plane) {
+        if (source_data[plane] == nullptr || padded_data[plane] == nullptr ||
+                source_linesize[plane] <= 0) {
+            continue;
+        }
+        const int height_shift = (plane == 1 || plane == 2) ? descriptor->log2_chroma_h : 0;
+        const int plane_height = (frame.height + (1 << height_shift) - 1) >> height_shift;
+        for (int row = 0; row < plane_height; ++row) {
+            std::memcpy(padded_data[plane] + static_cast<size_t>(row) * padded_linesize[plane],
+                        source_data[plane] + static_cast<size_t>(row) * source_linesize[plane],
+                        static_cast<size_t>(source_linesize[plane]));
+        }
+    }
+    if ((descriptor->flags & AV_PIX_FMT_FLAG_PAL) != 0 &&
+            source_data[1] != nullptr && padded_data[1] != nullptr &&
+            static_cast<size_t>((source_data[1] - frame.data.data()) + 1024) <= frame.data.size()) {
+        std::memcpy(padded_data[1], source_data[1], 1024);
+    }
+
+    out_rgba->resize(static_cast<size_t>(frame.width) * frame.height * 4);
+    const int packed_destination_linesize = frame.width * 4;
+    const int padded_destination_linesize = FFALIGN(packed_destination_linesize, 32);
+    std::vector<uint8_t> padded_destination(
+        static_cast<size_t>(padded_destination_linesize) * frame.height + 4096, 0);
+    uint8_t* destination_data[4] = {padded_destination.data(), nullptr, nullptr, nullptr};
+    const int destination_linesize[4] = {padded_destination_linesize, 0, 0, 0};
+    SwsContext* scale_context = sws_getContext(frame.width,
+                                               frame.height,
+                                               source_format,
+                                               frame.width,
+                                               frame.height,
+                                               AV_PIX_FMT_RGBA,
+                                               SWS_BILINEAR,
+                                               nullptr,
+                                               nullptr,
+                                               nullptr);
+    if (scale_context == nullptr) {
+        out_rgba->clear();
+        SetError(out_error, "sws_getContext failed for pixel format: " + frame.pixel_format);
+        return false;
+    }
+    const int scaled = sws_scale(scale_context,
+                                 padded_data,
+                                 padded_linesize,
+                                 0,
+                                 frame.height,
+                                 destination_data,
+                                 destination_linesize);
+    sws_freeContext(scale_context);
+    if (scaled <= 0) {
+        out_rgba->clear();
+        SetError(out_error, "sws_scale failed for pixel format: " + frame.pixel_format);
+        return false;
+    }
+    for (int row = 0; row < frame.height; ++row) {
+        std::memcpy(out_rgba->data() + static_cast<size_t>(row) * packed_destination_linesize,
+                    padded_destination.data() + static_cast<size_t>(row) * padded_destination_linesize,
+                    static_cast<size_t>(packed_destination_linesize));
+    }
+    return true;
+#else
+    (void)frame;
+    (void)out_rgba;
+    SetError(out_error, "FFmpeg bridge unavailable");
+    return false;
+#endif
+}
+
 bool DecodeAudioFrames(const std::string& path,
                        int stream_index,
                        int max_frames,

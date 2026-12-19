@@ -93,6 +93,7 @@ public final class MainActivity extends AppCompatActivity {
     private final AtomicBoolean scanInFlight = new AtomicBoolean(false);
     private long lastScanAt;
     private int scanMisses;
+    private volatile boolean photoResultPinned;
     private String lastResultText = "";
     private String lastGeneratedPath;
     private String logoPath = "";
@@ -191,6 +192,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private void wireButtons() {
         findViewById(R.id.pickPhotoButton).setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
+        previewView.setOnClickListener(v -> resumeLiveScan());
         findViewById(R.id.generateButton).setOnClickListener(v -> generateQr());
         findViewById(R.id.applyStyleButton).setOnClickListener(v -> {
             generateQr();
@@ -234,6 +236,7 @@ public final class MainActivity extends AppCompatActivity {
             pageScan.setVisibility(id == R.id.tab_scan ? View.VISIBLE : View.GONE);
             pageCreate.setVisibility(id == R.id.tab_create ? View.VISIBLE : View.GONE);
             pageStyle.setVisibility(id == R.id.tab_style ? View.VISIBLE : View.GONE);
+            if (id == R.id.tab_scan) resumeLiveScan();
             return true;
         });
         bottomTabs.setSelectedItemId(R.id.tab_scan);
@@ -319,6 +322,9 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void handleCameraResult(JSONObject result, int width, int height, int rotation) {
+        if (photoResultPinned) {
+            return;
+        }
         if (!result.optBoolean("valid", false)) {
             if (++scanMisses >= 8) overlayView.clearQr();
             return;
@@ -384,7 +390,16 @@ public final class MainActivity extends AppCompatActivity {
         return out;
     }
 
+    private void resumeLiveScan() {
+        if (!photoResultPinned) return;
+        photoResultPinned = false;
+        overlayView.clearQr();
+        setStatus("Scanning — point camera at a QR code");
+    }
+
     private void scanPhoto(Uri uri) {
+        photoResultPinned = true;
+        overlayView.clearQr();
         setStatus("Decoding photo through src/image…");
         ioExecutor.execute(() -> {
             try {
@@ -392,13 +407,17 @@ public final class MainActivity extends AppCompatActivity {
                 final JSONObject result = XerVision.decodeQr(copied.getAbsolutePath());
                 runOnUiThread(() -> {
                     if (result.optBoolean("valid", false)) {
-                        showResult(result.optString("text", ""), "Photo QR decoded");
+                        showResult(result.optString("text", ""), "Photo QR decoded — tap preview for live scan");
                     } else {
+                        photoResultPinned = false;
                         setStatus("No QR code found in photo");
                     }
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> setStatus("Photo decode failed: " + error.getMessage()));
+                runOnUiThread(() -> {
+                    photoResultPinned = false;
+                    setStatus("Photo decode failed: " + error.getMessage());
+                });
             }
         });
     }
