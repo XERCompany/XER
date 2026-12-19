@@ -1,0 +1,2 @@
+		cc.find_library('iphlpapi'),
+		cc.find_library('advapi32')

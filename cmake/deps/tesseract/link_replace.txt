@@ -1,0 +1,5 @@
+# pkg-config expansion in cmake is not --static-aware; leptonica is a static
+# archive here, so its transitive image-format archives link explicitly.
+target_link_libraries(libtesseract PRIVATE ${LIB_Ws2_32} ${LIB_pthread}
+    libwebp libwebpdecoder libwebpdemux libwebpmux libsharpyuv openjp2 tiff libjpeg
+    libpng16_static z lzma zstd)

@@ -4,6 +4,16 @@ include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # real cmake configure. Per-dep defines arrive as a file path in DEFINES to
 # dodge semicolon splitting inside ExternalProject command lines.
 set(ENV{PATH} "${NASM_DIR}${XER_HOST_PATHSEP}${NINJA_DIR}${XER_HOST_PATHSEP}${LLVM_BIN}${XER_HOST_PATHSEP}${XER_EP_PATH_TAIL}")
+if(CMAKE_HOST_WIN32)
+    set(_pcsep ";")
+else()
+    set(_pcsep ":")
+endif()
+if(PKGCONFIG_DIR)
+    set(ENV{PATH} "${PKGCONFIG_DIR}${XER_HOST_PATHSEP}$ENV{PATH}")
+endif()
+set(ENV{PKG_CONFIG_PATH} "${INSTALL_PREFIX}/lib/pkgconfig${_pcsep}${INSTALL_PREFIX}/share/pkgconfig")
+set(ENV{PKG_CONFIG_LIBDIR} "${INSTALL_PREFIX}/lib/pkgconfig${_pcsep}${INSTALL_PREFIX}/share/pkgconfig")
 
 # INCLUDE/LIB env vars survive even when a dep clobbers CMAKE_*_FLAGS via
 # its own -D defines (opus passes CMAKE_C_FLAGS=/arch:AVX2 which wipes the

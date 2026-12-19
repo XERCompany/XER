@@ -31,8 +31,8 @@ file(GLOB _xwin_libs
     "${XWIN_ROOT}/Windows Kits/10/Lib/*/um/x64")
 list(JOIN _xwin_incs ";" _xwin_incenv)
 list(JOIN _xwin_libs ";" _xwin_libenv)
-set(ENV{INCLUDE} "${_xwin_incenv}")
-set(ENV{LIB} "${_xwin_libenv}")
+set(ENV{INCLUDE} "${INSTALL_PREFIX}/include;${_xwin_incenv}")
+set(ENV{LIB} "${INSTALL_PREFIX}/lib;${_xwin_libenv}")
 if(CMAKE_HOST_UNIX)
     file(MAKE_DIRECTORY "/tmp")
 else()
@@ -54,6 +54,12 @@ cpp_ld = 'lld-link'\n\
 ar = 'llvm-lib'\n\
 pkg-config = 'pkg-config'\n\
 cmake = 'cmake'\n\
+\n\
+[built-in options]\n\
+c_args = ['-I${INSTALL_PREFIX}/include', '-D_USE_MATH_DEFINES']\n\
+cpp_args = ['-I${INSTALL_PREFIX}/include', '-D_USE_MATH_DEFINES']\n\
+c_link_args = ['/libpath:${INSTALL_PREFIX}/lib']\n\
+cpp_link_args = ['/libpath:${INSTALL_PREFIX}/lib']\n\
 \n\
 [host_machine]\n\
 system = 'windows'\n\

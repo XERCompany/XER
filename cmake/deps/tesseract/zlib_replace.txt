@@ -1,0 +1,16 @@
+find_package(ZLIB REQUIRED)
+  find_package(PNG REQUIRED)
+  find_package(JPEG REQUIRED)
+  find_package(liblzma CONFIG QUIET)
+  find_package(zstd CONFIG QUIET)
+  if(NOT TARGET ZSTD::ZSTD AND TARGET zstd::libzstd_static)
+      add_library(xer_zstd_zstd INTERFACE)
+      target_link_libraries(xer_zstd_zstd INTERFACE zstd::libzstd_static)
+      add_library(ZSTD::ZSTD ALIAS xer_zstd_zstd)
+  endif()
+  if(NOT TARGET CMath::CMath)
+      add_library(CMath::CMath INTERFACE IMPORTED)
+  endif()
+  # config-mode find disabled: leptonica exports references to targets that
+  # do not exist outside its own build — the pkg-config fallback engages.
+  find_package(Leptonica_CONFIGDISABLED

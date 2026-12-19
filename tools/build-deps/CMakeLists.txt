@@ -158,6 +158,7 @@ function(ep_cmake name)
         CMAKE_GENERATOR_PLATFORM ""
         CONFIGURE_COMMAND "${CMAKE_COMMAND}"
             "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+            "-DPKGCONFIG_DIR=${XER_TOOLCHAINS}/pkgconfig"
             "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
             "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
             "-DCMAKE_COMMAND=${CMAKE_COMMAND}"
@@ -171,6 +172,7 @@ function(ep_cmake name)
             -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpConfigure.cmake"
         BUILD_COMMAND "${CMAKE_COMMAND}"
             "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+            "-DPKGCONFIG_DIR=${XER_TOOLCHAINS}/pkgconfig"
             "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
             "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
             "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
@@ -188,7 +190,10 @@ endfunction()
 # the clang-cl native file; the whole meson pipeline runs in the configure
 # step, build/install steps are no-ops.
 function(ep_meson name)
-    cmake_parse_arguments(E "" "TAG" "GIT;OPTIONS;PATCH" ${ARGN})
+    cmake_parse_arguments(E "" "TAG;SOURCE_SUBDIR" "GIT;OPTIONS;PATCH" ${ARGN})
+    if(E_SOURCE_SUBDIR)
+        set(E_SOURCE_SUBDIR_ARG "/${E_SOURCE_SUBDIR}")
+    endif()
     set(_opts_file "${CMAKE_BINARY_DIR}/ep/${name}-mesonopts.cmake")
     string(REPLACE ";" "
 " _opt_lines "${E_OPTIONS}")
@@ -205,11 +210,12 @@ function(ep_meson name)
             "-DLLVM_BIN=${XER_TOOLCHAINS}/llvm-project/bin"
             "-DNINJA_DIR=${XER_TOOLCHAINS}/ninja"
             "-DNASM_DIR=${XER_TOOLCHAINS}/nasm"
+            "-DPKGCONFIG_DIR=${XER_TOOLCHAINS}/pkgconfig"
             "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
             "-DPKGCONFIG_DIR=${XER_TOOLCHAINS}/pkgconfig"
             "-DXWIN_ROOT=${XER_TOOLCHAINS}/xwin"
             "-DINSTALL_PREFIX=${XER_PREFIX}"
-            "-DSOURCE_DIR=<SOURCE_DIR>"
+            "-DSOURCE_DIR=<SOURCE_DIR>${E_SOURCE_SUBDIR_ARG}"
             "-DBINARY_DIR=<BINARY_DIR>"
             "-DMESON_OPTIONS_FILE=${_opts_file}"
             -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpMeson.cmake"
@@ -1244,19 +1250,27 @@ Cflags: -I\${includedir}
 foreach(_glh IN ITEMS
         "https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GL/glext.h|GL/glext.h"
         "https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GL/wglext.h|GL/wglext.h"
-        "https://raw.githubusercontent.com/KhronosGroup/EGL-Registry/main/api/KHR/khrplatform.h|KHR/khrplatform.h")
+        "https://raw.githubusercontent.com/KhronosGroup/EGL-Registry/main/api/KHR/khrplatform.h|KHR/khrplatform.h"
+        "https://raw.githubusercontent.com/dyne/frei0r/master/include/frei0r.h|frei0r.h"
+        "https://raw.githubusercontent.com/LMMS/lmms/master/include/ladspa.h|ladspa.h")
     string(REPLACE "|" ";" _parts "${_glh}")
     list(GET _parts 0 _url)
     list(GET _parts 1 _rel)
-    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/../prefix/include/${_rel}")
-        file(DOWNLOAD "${_url}" "${CMAKE_SOURCE_DIR}/../prefix/include/${_rel}" STATUS _dlst)
+    if(NOT EXISTS "${XER_PREFIX}/include/${_rel}")
+        file(DOWNLOAD "${_url}" "${XER_PREFIX}/include/${_rel}" STATUS _dlst)
         list(GET _dlst 0 _dlrc)
         if(NOT _dlrc EQUAL 0)
-            file(REMOVE "${CMAKE_SOURCE_DIR}/../prefix/include/${_rel}")
+            file(REMOVE "${XER_PREFIX}/include/${_rel}")
             message(FATAL_ERROR "OpenGL header fetch failed: ${_url} ${_dlst}")
         endif()
     endif()
 endforeach()
+
+# win32 pthread subset shim — unix-oriented deps (libvmaf...) include
+# <pthread.h>; the shim maps mutex/cond/thread creation onto windows
+# primitives. deployed with the toolchain headers, never compiled as a lib.
+file(COPY "${CMAKE_SOURCE_DIR}/../../cmake/deps/win32pthreads/pthread.h"
+     DESTINATION "${XER_PREFIX}/include")
 
 ep_cmake(opencl-headers
     GIT https://github.com/KhronosGroup/OpenCL-Headers.git
@@ -1331,6 +1345,250 @@ file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _ff_xwin)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "$(WINDRES) $(IFLAGS)")
 file(WRITE "${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" "$(WINDRES) $(IFLAGS) -I'${_ff_prefix}/include' -I'${_ff_xwin}/VC/Tools/MSVC/${XER_MSVC_VER}/include' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/um' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/shared' -I'${_ff_xwin}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'")
 
+# ---------------------------------------------------------------------------
+# ffmpeg extension libraries — wave 1: cmake/meson-native upstreams.
+# every library builds static /MT into the shared prefix; ffmpeg probes them
+# through pkg-config or flat -l checks.
+# ---------------------------------------------------------------------------
+
+ep_meson(dav1d
+    GIT https://github.com/videolan/dav1d.git
+    TAG 1.5.1
+    OPTIONS -Denable_tests=false -Denable_tools=false -Denable_examples=false
+)
+
+ep_meson(libvmaf
+    GIT https://github.com/Netflix/vmaf.git
+    TAG v3.0.0
+    SOURCE_SUBDIR libvmaf
+    OPTIONS -Dbuilt_in_models=true -Denable_tests=false -Denable_docs=false
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libvmaf/meson.build" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/tools_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/tools_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # the MSVC fallback redefines __builtin_clz — clang-cl has the real
+         # builtins, so the fallback must not engage for it.
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libvmaf/src/feature/integer_vif.h" "-DMATCH=#ifdef _MSC_VER" "-DREPLACE=#if defined(_MSC_VER) && !defined(__clang__)" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # unistd.h does not exist on windows; the file already branches on
+         # _WIN32 for the actual mkdir primitive.
+         COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/mkdirp.c" "<SOURCE_DIR>/libvmaf/src/feature/mkdirp.c"
+         COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/mkdirp.h" "<SOURCE_DIR>/libvmaf/src/feature/mkdirp.h"
+         # MSVC 14.44 STL needs c++17 minimum — upstream defaults to c++11.
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libvmaf/meson.build" "-DMATCH=cpp_std=c++11" "-DREPLACE=cpp_std=c++17" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libvmaf/src/log.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/unistdh_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/unistdh_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # stderr-ansi detection only colors terminal output — irrelevant for
+         # a library build consumed by ffmpeg; stub it off on windows.
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libvmaf/src/log.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/isatty_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvmaf/isatty_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+ep_meson(librist
+    GIT https://code.videolan.org/rist/librist.git
+    TAG v0.2.11
+    OPTIONS -Dtest=false -Dbuilt_tools=false
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/meson.build" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/librist/deps_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/librist/deps_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/meson.build" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/librist/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/librist/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+ep_meson(openh264
+    GIT https://github.com/cisco/openh264.git
+    TAG v2.6.0
+    OPTIONS -Dtests=disabled
+)
+
+ep_cmake(svtav1
+    GIT https://gitlab.com/AOMediaCodec/SVT-AV1.git
+    TAG v3.1.2
+    DEFINES BUILD_SHARED_LIBS=OFF BUILD_TESTING=OFF BUILD_APPS=OFF
+            ENABLE_NASM=OFF
+)
+
+ep_cmake(vvenc
+    GIT https://github.com/fraunhoferhhi/vvenc.git
+    TAG v1.13.1
+    DEFINES BUILD_SHARED_LIBS=OFF VVENC_ENABLE_WERROR=OFF
+            VVENC_ENABLE_INSTALL_PKGCONFIG=ON VVENC_ENABLE_INSTALL_LIB=ON
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/source/Lib/vvenc/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/vvenc/msvc_simd_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/vvenc/msvc_simd_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+# xevd — sister project of xeve: same microsoft-intrinsics assumptions and
+# hardcoded /MD genex — the xeve patch fragments apply verbatim in shape but
+# the anchor text lives in xevd's own cmake, patched below when validated.
+ep_cmake(xevd
+    GIT https://github.com/mpeg5/xevd.git
+    TAG v0.5.0
+    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+    # same upstream family as xeve — identical MSVC-branch defects: trailing
+    # space in the intrin.h include, missing __xgetbv in clang-cl, hardcoded
+    # /MD genex, dll-import decorations on a static archive.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xevd_util.c" "-DMATCH=#include <intrin.h >" "-DREPLACE=#include <intrin.h>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xevd_util.c" "-DMATCH=#if (defined(_WIN64) || defined(_WIN32)) && !defined(__GNUC__)" "-DREPLACE=#if 0" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/xevd_util.c" "-DMATCH=#elif defined( __GNUC__)" "-DREPLACE=#else" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_base/CMakeLists.txt" "-DMATCH=include(GenerateExportHeader)" "-DAFTER_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xevd/isa_flags.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_main/CMakeLists.txt" "-DMATCH=include(GenerateExportHeader)" "-DAFTER_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xevd/isa_flags.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=add_subdirectory(app)" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src_main/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xevd/dyninstall_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xevd/dyninstall_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xevd/mdflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/xevd/mdflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+ep_cmake(aribcaption
+    GIT https://github.com/xqq/libaribcaption.git
+    TAG v1.1.1
+    DEFINES BUILD_SHARED_LIBS=OFF ARIBCC_USE_CORETEXT=OFF ARIBCC_USE_DIRECTWRITE=ON
+)
+
+ep_cmake(snappy
+    GIT https://github.com/google/snappy.git
+    TAG 1.2.2
+    DEFINES BUILD_SHARED_LIBS=OFF SNAPPY_BUILD_TESTS=OFF SNAPPY_BUILD_BENCHMARKS=OFF
+)
+
+ep_cmake(lcms2
+    # autotools-only upstream — overlay port compiles the flat src/*.c set.
+    GIT https://github.com/mm2/Little-CMS.git
+    TAG lcms2.17
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/lcms2/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+
+ep_cmake(libssh
+    GIT https://git.libssh.org/projects/libssh.git
+    TAG libssh-0.11.2
+    DEFINES BUILD_SHARED_LIBS=OFF WITH_EXAMPLES=OFF BUILD_TESTING=OFF
+            WITH_ZLIB=ON WITH_GSSAPI=OFF WITH_NACL=OFF
+)
+
+ep_cmake(srt
+    GIT https://github.com/Haivision/srt.git
+    TAG v1.5.4
+    DEFINES ENABLE_SHARED=OFF ENABLE_STATIC=ON ENABLE_APPS=OFF ENABLE_TESTING=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+            USE_ENCLIB=openssl "OPENSSL_ROOT_DIR=${XER_PREFIX}"
+            ENABLE_STDCXX_SYNC=ON
+)
+
+ep_cmake(chromaprint
+    GIT https://github.com/acoustid/chromaprint.git
+    TAG v1.6.0
+    DEFINES BUILD_SHARED_LIBS=OFF FFT_LIB=kissfft BUILD_TESTS=OFF BUILD_TOOLS=OFF
+    # static consumers must not see __declspec(dllimport) — carry NODLL in the pc.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libchromaprint.pc.cmake" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/chromaprint/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/chromaprint/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+# ffmpeg --enable-libtwolame: upstream is autotools; overlay compiles libtwolame/ verbatim.
+# ffmpeg --enable-libspeex: 1.2.1 predates meson support — pin the master
+# commit that carries the meson port (also fixes an OOB write in bits reading).
+# ffmpeg --enable-librtmp: upstream is a plain makefile; overlay compiles librtmp
+# with NO_CRYPTO — RTMPE needs OpenSSL, which stays CI-only on windows.
+ep_cmake(rtmpdump
+    GIT https://repo.or.cz/rtmpdump.git
+    # git.ffmpeg.org does not allow fetching arbitrary hashes — track master
+    # (upstream is effectively frozen since 2021).
+    TAG master
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/rtmpdump/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/librtmp/rtmp_sys.h" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/rtmpdump/msvc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/rtmpdump/msvc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+# ffmpeg --enable-libmodplug: Konstanty/libmodplug carries an upstream cmake port
+# (no release tags — pin the master commit).
+ep_cmake(modplug
+    GIT https://github.com/Konstanty/libmodplug.git
+    TAG e1930a2f23607ae1af0ed2362bcc9e49293e2fc7
+    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+# ffmpeg --enable-libilbc: webrtc iLBC repackaged with upstream cmake.
+ep_cmake(ilbc
+    GIT https://github.com/TimothyGu/libilbc.git
+    TAG v3.0.4
+    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+# ffmpeg --enable-libvo-amrwbenc: VisualOn encoder, no upstream cmake; overlay
+# compiles the amrwbenc/common sources with the public enc_if wrapper.
+ep_cmake(vo-amrwbenc
+    GIT https://github.com/mstorsjo/vo-amrwbenc.git
+    TAG v0.1.3
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/vo-amrwbenc/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+# ffmpeg --enable-libshine: upstream autotools; overlay compiles src/lib sans the
+# x86/arm assembly kernel variants (the C kernel table covers x64 windows).
+ep_cmake(shine
+    GIT https://github.com/toots/shine.git
+    TAG 3.1.1
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/shine/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+ep_meson(speex
+    GIT https://github.com/xiph/speex.git
+    TAG 09b569d1b437e5edccf3406a38714ad795e46d38
+    OPTIONS -Dtest-binaries=disabled -Dtools=disabled
+)
+ep_cmake(twolame
+    GIT https://github.com/njh/twolame.git
+    TAG 0.4.0
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/twolame/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+)
+ep_cmake(fdk-aac
+    GIT https://github.com/mstorsjo/fdk-aac.git
+    TAG v2.0.3
+    DEFINES BUILD_SHARED_LIBS=OFF BUILD_PROGRAMS=OFF FDK_AAC_INSTALL_CMAKE_MODULE=OFF
+)
+
+ep_cmake(highway
+    GIT https://github.com/google/highway.git
+    TAG 1.2.0
+    DEFINES BUILD_SHARED_LIBS=OFF HWY_ENABLE_TESTS=OFF HWY_ENABLE_EXAMPLES=OFF
+            HWY_ENABLE_CONTRIB=ON HWY_ENABLE_INSTALL=ON HWY_SYSTEM_GTEST=OFF
+)
+
+ep_cmake(libjxl
+    GIT https://github.com/libjxl/libjxl.git
+    TAG v0.11.1
+    DEFINES BUILD_SHARED_LIBS=OFF BUILD_TESTING=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+            JPEGXL_ENABLE_TOOLS=OFF JPEGXL_ENABLE_MANPAGES=OFF JPEGXL_ENABLE_BENCHMARK=OFF
+            JPEGXL_ENABLE_EXAMPLES=OFF JPEGXL_ENABLE_JPEGLI=OFF JPEGXL_ENABLE_VIEWERS=OFF
+            JPEGXL_ENABLE_PLUGINS=OFF JPEGXL_ENABLE_DEVTOOLS=OFF JPEGXL_ENABLE_JNI=OFF
+            JPEGXL_ENABLE_OPENEXR=OFF JPEGXL_ENABLE_SKCMS=OFF JPEGXL_BUNDLE_SKCMS=OFF
+            JPEGXL_ENABLE_LCMS=ON JPEGXL_FORCE_SYSTEM_BROTLI=ON JPEGXL_FORCE_SYSTEM_HWY=ON
+            JPEGXL_FORCE_SYSTEM_LCMS2=ON JPEGXL_ENABLE_DOXYGEN=OFF
+            "HWY_LIBRARY=${XER_PREFIX}/lib/hwy.lib" "HWY_INCLUDE_DIR=${XER_PREFIX}/include"
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+    # consumers of the static archive need JXL_STATIC_DEFINE; freedesktop
+    # pkg-config does not honor Cflags.private, so carry it in plain Cflags.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/lib/jxl/libjxl.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libjxl/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libjxl/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+ep_cmake(leptonica
+    GIT https://github.com/DanBloomberg/leptonica.git
+    TAG 1.85.0
+    DEFINES BUILD_SHARED_LIBS=OFF SW_BUILD=OFF
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/lzma_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/lzma_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # upstream installs lept_Release.pc — pkg-config probes the bare lept.
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+ep_cmake(tesseract
+    GIT https://github.com/tesseract-ocr/tesseract.git
+    TAG 5.5.0
+    DEFINES BUILD_SHARED_LIBS=OFF BUILD_TESTS=OFF BUILD_TRAINING_TOOLS=OFF
+            SW_BUILD=OFF DISABLE_CURL=ON USE_SYSTEM_ICU=ON
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+            # cross builds cannot execute try_run probes — preset the leptonica
+            # tiff capability probe results (leptonica in-prefix has tiff).
+            "LEPT_TIFF_RESULT=0" "LEPT_TIFF_COMPILE_SUCCESS=TRUE"
+            "CMAKE_PREFIX_PATH=${XER_PREFIX}"
+    # leptonica's exported target carries ZLIB::ZLIB / image-format targets in
+    # its link interface without finding them — find them first.
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/zlib_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/zlib_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/CheckFunctions.cmake" "<SOURCE_DIR>/cmake/CheckFunctions.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/link_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/link_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
+
+
 # ---------------------------------------------------------------- rav1e ---
 # Pure-Rust AV1 encoder — the C-API packaging goes through cargo-c. The Rust
 # toolchain is provisioned by Install.ps1 into third_party/toolchains/rust.
@@ -1345,6 +1603,7 @@ ep_automake(ffmpeg
     FULL_CLONE
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/textutils.c" "-DMATCH=#include \"libavutil/time.h\"" "-DAFTER=#include \"libavutil/time_internal.h\"" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/ffbuild/common.mak" "-DMATCH_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "-DREPLACE_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DPREFIX_DIR=${XER_PREFIX}" "-DLLVM_AR=${XER_TOOLCHAINS}/llvm-project/bin/llvm-ar" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/PrefixLinkAliases.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" "-DPATCH_DIR=${CMAKE_SOURCE_DIR}/ffmpeg-xersocket" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpFfmpegXerSocket.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/dnn/dnn_backend_tf.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/vf_lcevc.c" "<SOURCE_DIR>/libavfilter/vf_lcevc.c"
@@ -1389,6 +1648,11 @@ ep_automake(ffmpeg
          --enable-libplacebo --enable-librubberband
          --enable-librabbitmq --enable-libquirc --enable-libqrencode --enable-libtheora --enable-libshaderc
          --enable-libuavs3d --enable-libxeve --enable-librav1e
+         --enable-libdav1d --enable-libsvtav1 --enable-libvvenc --enable-libxevd
+         --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
+         --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
+         --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
+         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
@@ -1403,7 +1667,9 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     fribidi liblc3 rubberband libdvdread libdvdnav
     qrencode quirc gsm libmysofa xeve kvazaar lcevcdec
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
-    opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc)
+    opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
+    dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
+    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,

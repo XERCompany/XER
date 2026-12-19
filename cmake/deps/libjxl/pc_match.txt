@@ -1,0 +1,2 @@
+Cflags: -I${includedir}
+Cflags.private: -DJXL_STATIC_DEFINE

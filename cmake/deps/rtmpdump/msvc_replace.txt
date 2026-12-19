@@ -1,0 +1,10 @@
+#ifdef _MSC_VER	/* MSVC */
+#define strcasecmp stricmp
+#define strncasecmp strnicmp
+#if _MSC_VER < 1900
+/* legacy MSVC only: clang-cl/UCRT carry real snprintf/vsnprintf */
+#define snprintf _snprintf
+#define vsnprintf _vsnprintf
+#endif
+#include <sys/types.h>
+#endif

@@ -1,0 +1,1 @@
+# tools subdir removed: cli uses posix-only strsep/getopt — ffmpeg links the library only

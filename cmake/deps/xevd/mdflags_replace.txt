@@ -1,0 +1,2 @@
+    # /MD genex removed: the toolchain is static-CRT /MT; hardcoded /MD
+    # overrides it and every consumer hits __imp_ CRT symbol mismatches.

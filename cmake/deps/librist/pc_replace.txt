@@ -1,0 +1,2 @@
+	description: 'Reliable Internet Stream Transport (RIST)',
+	libraries_private: ['-lws2_32', '-liphlpapi', '-ladvapi32'],

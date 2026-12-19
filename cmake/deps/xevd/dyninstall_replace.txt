@@ -1,0 +1,2 @@
+# dynamic install removed: the dll import archive shadows the static one
+# (same .lib name) and consumers link import stubs instead of real code.

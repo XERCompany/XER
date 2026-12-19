@@ -1,0 +1,13 @@
+find_package(liblzma CONFIG QUIET)
+find_package(zstd CONFIG QUIET)
+# libtiff's exported config references ZSTD::ZSTD / CMath::CMath without
+# creating them — satisfy the names so the transitive link resolves.
+if(NOT TARGET ZSTD::ZSTD AND TARGET zstd::libzstd_static)
+    add_library(xer_zstd_zstd INTERFACE)
+    target_link_libraries(xer_zstd_zstd INTERFACE zstd::libzstd_static)
+    add_library(ZSTD::ZSTD ALIAS xer_zstd_zstd)
+endif()
+if(NOT TARGET CMath::CMath)
+    add_library(CMath::CMath INTERFACE IMPORTED)
+endif()
+set(CMAKE_C_STANDARD 11)

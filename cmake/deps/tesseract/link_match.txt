@@ -1,0 +1,1 @@
+target_link_libraries(libtesseract PRIVATE ${LIB_Ws2_32} ${LIB_pthread})
