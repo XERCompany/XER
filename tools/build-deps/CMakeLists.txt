@@ -1391,7 +1391,9 @@ ep_automake(ffmpeg
          --enable-libuavs3d --enable-libxeve --enable-librav1e
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
-         --enable-pocketsphinx --enable-libvpl --enable-libnpp
+         # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
+         # the API in npp 13); nvdec/nvenc are unaffected.
+         --enable-pocketsphinx --enable-libvpl
          --enable-nvdec --enable-nvenc
          --enable-gpl --enable-version3 --enable-nonfree
 )
