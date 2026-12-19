@@ -327,7 +327,7 @@ Write-Host "ok        meson         $mesonExe"
 # rustup + pinned stable toolchain + cargo-c — rav1e's C-API packaging.
 # The target linker is overridden to lld-link in the superbuild, so no MSVC
 # installation is ever consulted.
-$RustVersion = '1.85.0'
+$RustVersion = '1.100.1'
 $rustDir = Join-Path $ToolchainRoot 'rust'
 $env:CARGO_HOME  = Join-Path $rustDir 'cargo'
 $env:RUSTUP_HOME = Join-Path $rustDir 'rustup'
