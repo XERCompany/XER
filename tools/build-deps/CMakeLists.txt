@@ -950,6 +950,10 @@ ep_meson(libdvdread
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/os_types.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
+# Beyond the dvdread-style UCRT fixes: the bundled inttypes.h is an empty
+# xine-era stub shadowing the real UCRT header (PRId64 undefined), sys/time.h
+# lacks struct timeval/gettimeofday, and the printerrf macro falls into a
+# non-variadic _MSC_VER branch that cannot compile format+args calls.
 ep_meson(libdvdnav
     GIT https://code.videolan.org/videolan/libdvdnav.git
     TAG 7.0.0
@@ -957,6 +961,9 @@ ep_meson(libdvdnav
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define vsnprintf _vsnprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#include <direct.h>" "-DAFTER=#include <io.h>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/os_types.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" -E rm -f "<SOURCE_DIR>/msvc/include/inttypes.h"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/sys/time.h" "-DMATCH=#include <time.h>" "-DAFTER_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/dvdnav/systime_tail.h" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/dvdnav_internal.h" "-DMATCH=#ifdef _MSC_VER" "-DREPLACE=#if 0" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(libdvdnav configure libdvdread)
 
