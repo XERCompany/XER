@@ -1,0 +1,5 @@
+#    if defined(DAVS2_STATIC)
+#      define DAVS2_API
+#    else
+#      define DAVS2_API __declspec(dllimport)
+#    endif

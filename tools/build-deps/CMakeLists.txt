@@ -1498,6 +1498,16 @@ ep_cmake(modplug
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/stdc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libmodplug.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/modplug/pccflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
+# ffmpeg --enable-libdavs2: upstream ships vs2013 projects; overlay builds the
+# decoder with the upstream windows configw.h (win32 threads).
+ep_cmake(davs2
+    GIT https://github.com/pkuvcl/davs2.git
+    TAG b41cf117452e2d73d827f02d3e30aa20f1c721ac
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/CMakeLists.txt"
+            "<SOURCE_DIR>/"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/source/davs2.h" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/api_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/davs2/api_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
 # ffmpeg --enable-libxvid: upstream autotools+nasm asm; overlay compiles the
 # portable C fallbacks with ARCH_IS_GENERIC (asm dirs excluded).
 ep_cmake(xvidcore
@@ -1543,7 +1553,7 @@ ep_cmake(zimg
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/zimg/CMakeLists.txt"
             "<SOURCE_DIR>/"
 )
-# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid: upstream cmake-native resampler.
+# ffmpeg --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2: upstream cmake-native resampler.
 ep_cmake(soxr
     GIT https://github.com/chirlu/soxr.git
     TAG 0.1.3
@@ -1707,7 +1717,7 @@ ep_automake(ffmpeg
          --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
          --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
          --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
-         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-librtmp --enable-hardcoded-tables --enable-gray
+         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
@@ -1724,7 +1734,7 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
     dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
-    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore)
+    libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump soxr zimg aribb24 celt flite xvidcore davs2)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,

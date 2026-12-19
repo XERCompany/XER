@@ -1,0 +1,1 @@
+#    define DAVS2_API __declspec(dllimport)
