@@ -1092,11 +1092,25 @@ ep_cmake(xxhash
             CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
+# ffmpeg hard-requires libplacebo's vulkan path (pl_vulkan_create), so the
+# vulkan loader must be detectable: synthesize vulkan.pc (the loader install
+# emits none on Windows) and point meson at the vk.xml registry explicitly.
+file(WRITE "${XER_PREFIX}/lib/pkgconfig/vulkan.pc"
+"prefix=${XER_PREFIX}
+libdir=\${prefix}/lib
+includedir=\${prefix}/include
+Name: vulkan
+Description: Vulkan loader
+Version: 1.4.303
+Libs: -L\${libdir} -lvulkan-1
+Cflags: -I\${includedir}
+")
 ep_meson(libplacebo
     GIT https://code.videolan.org/videolan/libplacebo.git
     TAG v6.338.2
     OPTIONS -Dtests=false -Ddemos=false -Dopengl=disabled -Dlcms=disabled
-            -Dd3d11=enabled
+            -Dd3d11=enabled -Dvulkan=enabled
+            "-Dvulkan-registry=${XER_PREFIX}/share/vulkan/registry/vk.xml"
 )
 ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers vulkan-loader)
 
