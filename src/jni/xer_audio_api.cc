@@ -8,6 +8,7 @@
 #include "xer_voice_transform.h"
 
 #include "xer_jni_common.h"
+#include "xer_jni_modules.h"
 
 namespace XER::Jni {
 
@@ -78,6 +79,12 @@ Json InvokeAudio(const std::string& op, const Json& in) {
     if (op == "playerSetEffectParameter") {
         return Success(SharedAudioPlayer().SetEffectParameter(StringAt(in, "effect"), StringAt(in, "parameter"), static_cast<float>(NumberAt(in, "value"))));
     }
+    if (op == "customPresets" || op == "customAlgorithms" || op == "renderCustomPreset"
+        || op == "validateCustomPackage" || op == "renderCustomPackage") {
+        return InvokeAudioFxCustom(op, in);
+    }
+    if (op == "synthEngines" || op == "synthRender") return InvokeAudioSynth(op, in);
+    if (op == "midiParse" || op == "midiRender") return InvokeAudioMidi(op, in);
     return Failure("unknown audio operation: " + op);
 }
 

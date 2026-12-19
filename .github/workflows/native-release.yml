@@ -128,9 +128,25 @@ jobs:
           retention-days: 1
 
   android-apks:
-    name: android-apks
+    name: android-apk-${{ matrix.artifact }}
     runs-on: ubuntu-22.04
     needs: android-deps
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: AudioFXPlayer
+            artifact: xer-audiofx-player
+          - app: AudioConverter
+            artifact: xer-audio-converter
+          - app: AudioProbe
+            artifact: xer-audio-probe
+          - app: FxLab
+            artifact: xer-fxlab
+          - app: XERPlayer
+            artifact: xer-player
+          - app: XerApiConsole
+            artifact: xer-api-console
 
     steps:
       - name: Checkout
@@ -186,22 +202,14 @@ jobs:
           release_dir="$GITHUB_WORKSPACE/out/native-release"
           latest_dir="$release_dir/latest"
           mkdir -p "$release_dir" "$latest_dir"
-          for spec in \
-            AudioFXPlayer:xer-audiofx-player \
-            AudioConverter:xer-audio-converter \
-            AudioProbe:xer-audio-probe \
-            FxLab:xer-fxlab \
-            XERPlayer:xer-player \
-            XerApiConsole:xer-api-console; do
-            app="${spec%%:*}"
-            artifact="${spec##*:}"
-            echo "==> Building $app $version+$version_code"
-            (cd "tools/native/$app" && "$GRADLE_BIN" --no-daemon assembleRelease)
-            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
-              "$release_dir/$artifact-$version+$version_code.apk"
-            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
-              "$latest_dir/$artifact-$version+latest.apk"
-          done
+          app="${{ matrix.app }}"
+          artifact="${{ matrix.artifact }}"
+          echo "==> Building $app $version+$version_code"
+          (cd "tools/native/$app" && "$GRADLE_BIN" --no-daemon assembleRelease)
+          cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+            "$release_dir/$artifact-$version+$version_code.apk"
+          cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+            "$latest_dir/$artifact-$version+latest.apk"
           cat > "$release_dir/xer-android-version.json" <<EOF
           {
             "version": "$version",

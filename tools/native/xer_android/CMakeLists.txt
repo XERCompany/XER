@@ -3,10 +3,11 @@ project(xer_native_audio LANGUAGES C CXX)
 
 # Android-oriented build of the portable XER implementation subset. The full
 # desktop XER_AudioCore target intentionally is not reused here: it carries
-# desktop-only devices, SDL, VST3, pthreadpool/fxdiv and FFTW/MKL dependencies.
-# Project libraries are mandatory and come from tools/build-deps/native in
-# third_party/prefix-native/<abi>; there are no source-level fallback
-# implementations for absl, range-v3, ICU, FFmpeg, or the codec dependencies.
+# desktop-only devices, SDL, VST3, pthreadpool/fxdiv and MKL dependencies.
+# Android uses the prefix FFTW build instead. Project libraries are mandatory
+# and come from tools/build-deps/native in third_party/prefix-native/<abi>;
+# there are no source-level fallback implementations for absl, range-v3, ICU,
+# FFmpeg, V8, or the codec dependencies.
 
 get_filename_component(XER_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 set(XER_DEPS_PREFIX "" CACHE PATH "Android deps prefix root (third_party/prefix-native)")
@@ -56,12 +57,14 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/async_io/log_and_debug/io_perf_counter.cc
     ${XER_ROOT}/src/async_io/log_and_debug/io_dump_helper.cc
     ${XER_ROOT}/src/async_io/sync_primitives/mutex_wrapper.cc
+    ${XER_ROOT}/src/async_io/io_thread_pool.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_delay_line_circular.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_biquad_processor.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_windowing_functions.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_pitch_shifter_granular.cc
     ${XER_ROOT}/src/audio/dsp_algorithms/dsp_oversampler.cc
     ${XER_ROOT}/src/audio/audio_core/audio_bit_depth_converter.cc
+    ${XER_ROOT}/src/audio/audio_core/audio_interleave_processor.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_compressor.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_limiter.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_dynamics_gate.cc
@@ -77,6 +80,56 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/audio/effects_rack/fx_eq_parametric.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_pitch_auto_tune_correct.cc
     ${XER_ROOT}/src/audio/effects_rack/fx_voice_transformer.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_accel.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_advanced_processing.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_algorithms.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_apply_multi.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_core.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_eq_engine.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_eq_lite.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_flow.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_fxdata.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_invoke.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_list.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_node.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_node_curve_line.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_node_wrapper.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_package.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_processor.cc
+    ${XER_ROOT}/src/audio/effects_rack/custom_effect_struct.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_effect_builder.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_mastering_effects.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_presets.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_spatial.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_spatial_effects.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_vintage_effects.cc
+    ${XER_ROOT}/src/audio/fx_customs/fx_customs_vocal_effects.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_env_adsr.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_env_multistage.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_filter_ladder.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_lfo_standard.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_modulation_matrix.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_osc_analog.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_osc_fm.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_osc_noise.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_osc_wavetable.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_piano_commuted.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_polyphony_controller.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_string_ks.cc
+    ${XER_ROOT}/src/audio/synth_engine/synth_voice_manager.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_automation_curve.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_clock_generator.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_controller_mapping.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_event_dispatcher.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_parser.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_pattern_sequencer.cc
+    ${XER_ROOT}/src/audio/midi_sequencing/midi_sysex_handler.cc
+    ${XER_ROOT}/src/audio/plugin_wrappers/clap_external_plugin_host.cc
+    ${XER_ROOT}/src/audio/plugin_wrappers/clap_host_interface.cc
+    ${XER_ROOT}/src/audio/plugin_wrappers/plugin_builtin_host.cc
+    ${XER_ROOT}/src/audio/plugin_wrappers/plugin_parameter_bridge.cc
+    ${XER_ROOT}/src/audio/dsp_algorithms/dsp_fft_engine.cc
     ${XER_ROOT}/src/audio/spatial_panorama/spatial_panorama_types.cc
     ${XER_ROOT}/src/audio/spatial_panorama/spatial_depth_map.cc
     ${XER_ROOT}/src/audio/spatial_panorama/spatial_hrtf_model.cc
@@ -167,8 +220,20 @@ target_compile_definitions(xer_native_audio PUBLIC
     ENGINE_HAS_ICU=1
     U_STATIC_IMPLEMENTATION=1
     XER_IMAGE_ENABLE_SKIA_SVG=0
+    XER_ANDROID_HAVE_V8=1
+    ENGINE_HAS_FFTW3F=1
     ENGINE_HAS_SKIA_BRIDGE=1
+    V8_31BIT_SMIS_ON_64BIT_ARCH=1
+    V8_ENABLE_REGEXP_INTERPRETER_THREADED_DISPATCH=1
+    V8_EMBEDDED_BUILTINS=1
 )
+
+# NativeScript's Android V8 monolith uses pointer compression on 64-bit ABIs.
+# The embedder must use the same object layout macros or V8 aborts during
+# isolate initialization with an embedder/V8 configuration mismatch.
+if(ANDROID_ABI STREQUAL "arm64-v8a" OR ANDROID_ABI STREQUAL "x86_64")
+    target_compile_definitions(xer_native_audio PUBLIC V8_COMPRESS_POINTERS=1)
+endif()
 
 find_package(absl CONFIG REQUIRED PATHS "${XER_DEPS_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
 find_package(re2 CONFIG QUIET PATHS "${XER_DEPS_PREFIX}" NO_DEFAULT_PATH NO_CMAKE_FIND_ROOT_PATH)
@@ -218,6 +283,8 @@ xer_require_library(XER_ZSTD_LIBRARY zstd)
 xer_require_library(XER_EXPAT_LIBRARY expat)
 xer_require_library(XER_CURL_LIBRARY curl)
 xer_require_library(XER_SQLITE_LIBRARY sqlite3)
+xer_require_library(XER_V8_LIBRARY v8_monolith)
+xer_require_library(XER_FFTW3F_LIBRARY fftw3f)
 xer_require_library(XER_SKIA_LIBRARY skia)
 xer_require_library(XER_PNG_LIBRARY png png16)
 xer_require_library(XER_JPEG_LIBRARY jpeg jpeg-static)
@@ -275,6 +342,8 @@ target_link_libraries(xer_native_audio PUBLIC
     ${XER_OPENSSL_CRYPTO_LIBRARY}
     ${XER_CURL_LIBRARY}
     ${XER_SQLITE_LIBRARY}
+    ${XER_V8_LIBRARY}
+    ${XER_FFTW3F_LIBRARY}
     ${XER_ARCHIVE_LIBRARY}
     ${XER_XML2_LIBRARY}
     ${XER_LZMA_LIBRARY}

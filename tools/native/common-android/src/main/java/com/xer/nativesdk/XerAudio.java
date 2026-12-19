@@ -117,4 +117,45 @@ public final class XerAudio {
         XerNative.put(payload, "value", value);
         return Boolean.TRUE.equals(XerNative.invokeResult("audio", "playerSetEffectParameter", payload));
     }
+    public static JSONArray customPresets() throws XerNativeException {
+        return (JSONArray) XerNative.invokeResult("audio", "customPresets", XerNative.payload());
+    }
+
+    public static JSONArray customAlgorithms() throws XerNativeException {
+        return (JSONArray) XerNative.invokeResult("audio", "customAlgorithms", XerNative.payload());
+    }
+
+    public static JSONObject renderCustomPreset(String inputPath, String outputPath, String preset)
+            throws XerNativeException {
+        final JSONObject payload = inOut(inputPath, outputPath);
+        XerNative.put(payload, "preset", preset);
+        return XerNative.invokeObject("audio", "renderCustomPreset", payload);
+    }
+
+    public static JSONArray synthEngines() throws XerNativeException {
+        return (JSONArray) XerNative.invokeResult("audio", "synthEngines", XerNative.payload());
+    }
+
+    public static JSONObject synthRender(String outputPath, String engine, int note,
+                                         double duration, double velocity) throws XerNativeException {
+        final JSONObject payload = XerNative.payload("outputPath", outputPath);
+        XerNative.put(payload, "engine", engine);
+        XerNative.put(payload, "note", note);
+        XerNative.put(payload, "duration", duration);
+        XerNative.put(payload, "velocity", velocity);
+        return XerNative.invokeObject("audio", "synthRender", payload);
+    }
+
+    public static JSONObject midiRender(String outputPath, org.json.JSONArray notes, double sampleRate)
+            throws XerNativeException {
+        final JSONObject payload = XerNative.payload("outputPath", outputPath);
+        if (notes != null) XerNative.put(payload, "notes", notes);
+        XerNative.put(payload, "sampleRate", sampleRate);
+        return XerNative.invokeObject("audio", "midiRender", payload);
+    }
+
+    public static JSONObject midiParse(String path) throws XerNativeException {
+        return XerNative.invokeObject("audio", "midiParse", XerNative.payload("path", path));
+    }
+
 }

@@ -10,6 +10,9 @@ endif()
 if(NOT EXISTS "${XER_VERSION_FILE}")
     message(FATAL_ERROR "XER version file not found: ${XER_VERSION_FILE}")
 endif()
+# VERSION is an input to configure_file(); make incremental Android/desktop
+# builds regenerate config.h automatically when it changes.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${XER_VERSION_FILE}")
 file(STRINGS "${XER_VERSION_FILE}" XER_VERSION_STRING LIMIT_COUNT 1)
 string(STRIP "${XER_VERSION_STRING}" XER_VERSION_STRING)
 if(NOT XER_VERSION_STRING MATCHES "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$")

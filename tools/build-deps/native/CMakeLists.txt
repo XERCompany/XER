@@ -285,7 +285,7 @@ xer_android_cmake_dep(re2
 ExternalProject_Add_StepDependencies(re2 configure abseil)
 
 # Portable dependency matrix copied from tools/build-deps/CMakeLists.txt.
-# CUDA/cuDNN, nv-codec-headers, Direct3D/d3d, Windows shims, V8, and vendor
+# CUDA/cuDNN, nv-codec-headers, Direct3D/d3d, Windows shims, and vendor
 # desktop-GPU SDKs are intentionally excluded from the NDK build.
 include("${CMAKE_CURRENT_LIST_DIR}/libraries-core.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/libraries-media.cmake")
@@ -409,6 +409,38 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     zlib libxml2 openssl x264 x265 lame opus libogg libvorbis libwebp libaom
     openjpeg freetype fontconfig harfbuzz SDL2)
 
+# V8 14.9 Android monoliths. NativeScript's pinned release is used because
+# the Android V8 matrix requires separate architecture-capable build hosts
+# (notably ia32 for 32-bit ABIs) and 90-145 minute compile jobs per ABI.
+# The artifacts are hash-pinned and installed through the same prefix-native
+# dependency boundary as the source-built libraries.
+set(XER_V8_VERSION 14.9.207.39)
+set(XER_V8_RELEASE "v8-14.9.207.39-12")
+if(XER_ANDROID_ABI STREQUAL "arm64-v8a")
+    set(XER_V8_HASH SHA256=b7877ccc54cfd04a9885f973f9373153bd2a0829ff1df4261be85109a9eced82)
+elseif(XER_ANDROID_ABI STREQUAL "armeabi-v7a")
+    set(XER_V8_HASH SHA256=51b8b8d228e85da7fe5f9c4ea478add117d962f84f8568eccc7daf5973fe958e)
+elseif(XER_ANDROID_ABI STREQUAL "x86_64")
+    set(XER_V8_HASH SHA256=3af5fcbd2423870e46f8875ee8385d9bc88b31686b2328f28b8b84dc42d81614)
+else()
+    set(XER_V8_HASH SHA256=18ad388adcd7bb2afc2318a7e0658ae7a591b23080a4c6dc5c51d4d906c64dfc)
+endif()
+ExternalProject_Add(v8
+    URL "https://github.com/NativeScript/v8-buildscripts/releases/download/${XER_V8_RELEASE}/v8-${XER_V8_VERSION}-android-${XER_ANDROID_ABI}.tar.gz"
+    URL_HASH "${XER_V8_HASH}"
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    PREFIX "${CMAKE_BINARY_DIR}/ep/v8"
+    INSTALL_DIR "${XER_NATIVE_PREFIX}"
+    CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E true
+    BUILD_COMMAND "${CMAKE_COMMAND}" -E true
+    INSTALL_COMMAND "${CMAKE_COMMAND}"
+        "-DSOURCE_DIR=<SOURCE_DIR>"
+        "-DPREFIX=${XER_NATIVE_PREFIX}"
+        "-DABI=${XER_ANDROID_ABI}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/cmake/InstallV8Android.cmake"
+    LOG_DOWNLOAD TRUE LOG_INSTALL TRUE
+)
+
 # Convenience aggregate for scripts that want a stable target name.
 add_custom_target(prefix-native ALL)
 add_dependencies(prefix-native
@@ -420,4 +452,4 @@ add_dependencies(prefix-native
     assimp libaom libavif jxrlib jbig2dec libraw mupdf libogg libvorbis opus
     fontconfig pixman cairo SDL2 vulkan-headers vulkan-utility-libraries
     spirv-headers spirv-tools glslang ggml skia
-    ffmpeg)
+    ffmpeg v8)

@@ -52,8 +52,13 @@ set(XER_JNI_MODULE_SOURCES
     xer_graph_api.cc
     xer_image_api.cc
     xer_audio_api.cc
+    xer_audio_fx_custom_api.cc
+    xer_audio_synth_api.cc
+    xer_audio_midi_api.cc
     xer_media_api.cc
     xer_skia_api.cc
+    xer_v8_runtime.cc
+    xer_v8_api.cc
 )
 
 # Object library rather than a static archive: object files are injected into

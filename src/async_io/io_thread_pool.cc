@@ -64,7 +64,13 @@ static void ApplyThreadSettings() {
     if (aff_env != nullptr && aff_env[0] != '\0') {
         cpu_set_t mask;
         if (ParseCpuAffinity(aff_env, &mask)) {
+#if defined(__ANDROID__)
+            // Bionic does not expose pthread_setaffinity_np; pid zero selects
+            // the calling thread through the Linux sched syscall wrapper.
+            sched_setaffinity(0, sizeof(cpu_set_t), &mask);
+#else
             pthread_setaffinity_np(pthread_self(), sizeof(cpu_set_t), &mask);
+#endif
         }
     }
 

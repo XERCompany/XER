@@ -20,8 +20,12 @@ Json InvokeArchive(const std::string& op, const Json& in);
 Json InvokeGraph(const std::string& op, const Json& in);
 Json InvokeImage(const std::string& op, const Json& in);
 Json InvokeAudio(const std::string& op, const Json& in);
+Json InvokeAudioFxCustom(const std::string& op, const Json& in);
+Json InvokeAudioSynth(const std::string& op, const Json& in);
+Json InvokeAudioMidi(const std::string& op, const Json& in);
 Json InvokeMedia(const std::string& op, const Json& in);
 Json InvokeSkia(const std::string& op, const Json& in);
+Json InvokeV8(const std::string& op, const Json& in);
 
 Json CatalogData();
 std::string CatalogJson();

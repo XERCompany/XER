@@ -33,6 +33,7 @@ Json CatalogData() {
     dependencies["ffmpeg"] = true;
     dependencies["skia"] = true;
     dependencies["cuda"] = false;
+    dependencies["v8"] = true;
     root["dependencies"] = dependencies;
 
     Json modules = Json::MakeArray();
@@ -51,12 +52,12 @@ Json CatalogData() {
     AddModule(&modules, "passwords", "available", {"generate", "strength", "presets"});
     AddModule(&modules, "archive", "available", {"create", "probe", "list", "extract", "readEntry", "addFiles", "removeEntries"});
     AddModule(&modules, "graph", "available", {"catalog", "validate", "serialize", "run"});
-    AddModule(&modules, "audio", "available", {"probe", "convert", "applyFx", "supportedEffects", "spatialRender", "voiceTransform", "playerLoad", "playerStart", "playerStop", "playerPause", "playerResume", "playerSeek", "playerIsPlaying", "playerIsLoaded", "playerPosition", "playerDuration", "playerDescribe", "playerSetVolume", "playerSetLooping", "playerSetEffectEnabled", "playerSetEffectParameter"});
+    AddModule(&modules, "audio", "available", {"probe", "convert", "applyFx", "supportedEffects", "spatialRender", "voiceTransform", "playerLoad", "playerStart", "playerStop", "playerPause", "playerResume", "playerSeek", "playerIsPlaying", "playerIsLoaded", "playerPosition", "playerDuration", "playerDescribe", "playerSetVolume", "playerSetLooping", "playerSetEffectEnabled", "playerSetEffectParameter", "customPresets", "customAlgorithms", "renderCustomPreset", "validateCustomPackage", "renderCustomPackage", "synthEngines", "synthRender", "midiParse", "midiRender"});
     AddModule(&modules, "media", "available", {"summary", "configuration", "license", "inputFormats", "outputFormats", "bitstreamFilters", "protocols", "codecs", "filters", "probe", "readPackets", "decodeVideo", "decodeAudio", "remux", "transcode", "filterGraph", "extractStream", "imageToJpeg"});
     AddModule(&modules, "image", "available", {"probe", "convert", "resize", "resizeNearest", "fit", "crop", "rotate90", "rotate180", "rotate270", "flipHorizontal", "flipVertical", "straighten"});
     AddModule(&modules, "skia", "available", {"summary", "version", "available", "capabilities", "parseColor", "colorToHex", "decodeFile", "encodePngFile", "encodeJpegFile", "scale", "crop", "flipHorizontal", "flipVertical", "rotate", "composite", "adjustBrightnessContrast", "adjustHsl", "adjustExposure"});
     AddModule(&modules, "ui", "unavailable-android", {"capabilityProbe"});
-    AddModule(&modules, "v8", "unavailable-android", {"capabilityProbe"});
+    AddModule(&modules, "v8", "available", {"available", "initialize", "eval", "loadScript", "listEffects", "effectMeta", "renderEffect"});
     root["modules"] = modules;
     root["nodeGraph"] = XER::NodeGraph::NodeTypeRegistry::Shared().ToJson();
     return root;

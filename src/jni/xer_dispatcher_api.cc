@@ -33,6 +33,7 @@ std::string InvokeJson(const std::string& module, const std::string& operation, 
     else if (module == "audio") result = InvokeAudio(operation, input);
     else if (module == "media") result = InvokeMedia(operation, input);
     else if (module == "skia") result = InvokeSkia(operation, input);
+    else if (module == "v8") result = InvokeV8(operation, input);
     else if (module == "core" && operation == "catalog") result = Success(CatalogData());
     else result = Failure("unknown module or operation: " + module + "." + operation);
     return result.Dump();
