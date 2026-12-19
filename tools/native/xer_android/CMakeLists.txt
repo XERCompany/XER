@@ -206,6 +206,7 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/content/mve/mve_reed_solomon.cc
     ${XER_ROOT}/src/content/mve/mve_qr.cc
     ${XER_ROOT}/src/content/mve/mve_qr_encode.cc
+    ${XER_ROOT}/src/content/mve/mve_qr_art.cc
     ${XER_ROOT}/src/content/mve/cuda/mve_cuda.cc
 )
 

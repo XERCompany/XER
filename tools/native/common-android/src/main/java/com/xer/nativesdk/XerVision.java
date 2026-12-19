@@ -12,6 +12,29 @@ public final class XerVision {
     private XerVision() {
     }
 
+    /** Complete QR creation settings exposed by XER MVE and mve_qr_art. */
+    public static final class QrCreateOptions {
+        public String text = "";
+        public String outputPath = "";
+        public String ecLevel = "M";
+        public int version = 0;
+        public int scale = 8;
+        public int quiet = 4;
+        public String foreground = "#000000";
+        public String background = "#FFFFFF";
+        public boolean invert = false;
+        public String style = "square";
+        public boolean useGradient = false;
+        public String gradient = "#000000";
+        public boolean circularFinders = false;
+        public String logoPath = "";
+        public double logoFraction = 0.22;
+        public String backdropPath = "";
+        public double backdropLighten = 0.6;
+        public int quality = 95;
+    }
+
+
     private static native String nativeScanGray(byte[] pixels, int width, int height);
 
     public static JSONObject capabilities() throws XerNativeException {
@@ -35,6 +58,28 @@ public final class XerVision {
         XerNative.put(payload, "foreground", foreground);
         XerNative.put(payload, "background", background);
         XerNative.put(payload, "invert", invert);
+        return resultObject(XerNative.invokeResult("mve", "qrEncode", payload));
+    }
+
+    public static JSONObject encodeQr(QrCreateOptions options) throws XerNativeException {
+        final JSONObject payload = XerNative.payload("text", options.text);
+        XerNative.put(payload, "outputPath", options.outputPath);
+        XerNative.put(payload, "ecLevel", options.ecLevel);
+        XerNative.put(payload, "version", options.version);
+        XerNative.put(payload, "scale", options.scale);
+        XerNative.put(payload, "quiet", options.quiet);
+        XerNative.put(payload, "foreground", options.foreground);
+        XerNative.put(payload, "background", options.background);
+        XerNative.put(payload, "invert", options.invert);
+        XerNative.put(payload, "style", options.style);
+        XerNative.put(payload, "useGradient", options.useGradient);
+        XerNative.put(payload, "gradient", options.gradient);
+        XerNative.put(payload, "circularFinders", options.circularFinders);
+        XerNative.put(payload, "logoPath", options.logoPath);
+        XerNative.put(payload, "logoFraction", options.logoFraction);
+        XerNative.put(payload, "backdropPath", options.backdropPath);
+        XerNative.put(payload, "backdropLighten", options.backdropLighten);
+        XerNative.put(payload, "quality", options.quality);
         return resultObject(XerNative.invokeResult("mve", "qrEncode", payload));
     }
 

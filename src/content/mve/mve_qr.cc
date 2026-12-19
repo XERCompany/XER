@@ -608,10 +608,10 @@ QrResult DecodeQr(const GrayImage& src) {
         }
     }
     const size_t limit = std::min(strong.size(), static_cast<size_t>(12));
-    for (size_t i = 0; i < limit && !found_triplet; ++i) {
-        for (size_t j = 0; j < limit && !found_triplet; ++j) {
+    for (size_t i = 0; i < limit; ++i) {
+        for (size_t j = 0; j < limit; ++j) {
             if (j == i) continue;
-            for (size_t k = 0; k < limit && !found_triplet; ++k) {
+            for (size_t k = 0; k < limit; ++k) {
                 if (k == i || k == j) continue;
                 const FinderCandidate& a = strong[i];
                 const FinderCandidate& b = strong[j];
@@ -698,7 +698,22 @@ QrResult DecodeQr(const GrayImage& src) {
             const int py = static_cast<int>(std::lround(iy));
             bool dark = false;
             if (px >= 0 && py >= 0 && px < w && py < h) {
-                dark = binary.At(px, py) == 0;
+                const int radius = std::clamp(static_cast<int>(module * 0.25f), 1, 4);
+                int dark_count = 0;
+                int total_count = 0;
+                for (int oy = -radius; oy <= radius; ++oy) {
+                    for (int ox = -radius; ox <= radius; ++ox) {
+                        const int sx = px + ox;
+                        const int sy = py + oy;
+                        if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+                        ++total_count;
+                        if (binary.At(sx, sy) == 0) ++dark_count;
+                    }
+                }
+                const float density = total_count > 0
+                        ? static_cast<float>(dark_count) / static_cast<float>(total_count)
+                        : 0.0f;
+                dark = density >= 0.10f;
             }
             grid[static_cast<size_t>(gy) * dimension + gx] = dark ? 1 : 0;
         }

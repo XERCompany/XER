@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@+id/tab_scan" android:icon="@drawable/ic_tab_scan" android:title="Scan" />
+    <item android:id="@+id/tab_create" android:icon="@drawable/ic_tab_create" android:title="Create" />
+    <item android:id="@+id/tab_style" android:icon="@drawable/ic_tab_style" android:title="Style" />
+</menu>

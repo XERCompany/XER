@@ -218,7 +218,11 @@ jobs:
             cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
               "$release_dir/xer_qrcode_vision.apk"
             cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+              "$release_dir/xer_qrcode_vision_arm64.apk"
+            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
               "$latest_dir/xer_qrcode_vision.apk"
+            cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
+              "$latest_dir/xer_qrcode_vision_arm64.apk"
           fi
           cat > "$release_dir/xer-android-version.json" <<EOF
           {

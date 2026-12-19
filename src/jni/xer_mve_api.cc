@@ -3,6 +3,7 @@
 #include "content/mve/mve_image.h"
 #include "content/mve/mve_qr.h"
 #include "content/mve/mve_qr_encode.h"
+#include "content/mve/mve_qr_art.h"
 #include "image/core/image_buffer.h"
 #include "image/core/pixel_format.h"
 #include "image/io/image_loader.h"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <cctype>
 #include <vector>
 
 #include "xer_jni_common.h"
@@ -130,6 +132,31 @@ image::ImageBuffer GrayToImageBuffer(const XER::MVE::GrayImage& gray,
     return out;
 }
 
+image::ImageBuffer MveRgbaToImageBuffer(const XER::MVE::RgbaImage& rgba) {
+    image::ImageBuffer out(rgba.width, rgba.height, image::PixelFormat::RGBA8);
+    const size_t bytes = static_cast<size_t>(rgba.width) * rgba.height * 4;
+    if (out.DataSize() >= bytes) std::memcpy(out.Data(), rgba.pixels.data(), bytes);
+    return out;
+}
+
+bool LoadMveImage(const std::string& path, XER::MVE::RgbaImage* output, std::string* error) {
+    if (path.empty()) return true;
+    image::ImageLoader loader;
+    std::shared_ptr<image::ImageBuffer> decoded = loader.Load(path);
+    if (!decoded || !decoded->IsValid()) {
+        if (error != nullptr) *error = "image decode failed: " + path;
+        return false;
+    }
+    return ImageToMveRgba(*decoded, output, error);
+}
+
+std::string Lower(std::string value) {
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return value;
+}
+
 Json QrResultJson(const XER::MVE::QrResult& result) {
     Json out = Json::MakeObject();
     out["valid"] = result.valid;
@@ -150,7 +177,16 @@ Json QrResultJson(const XER::MVE::QrResult& result) {
 
 Json DecodeQrGray(const XER::MVE::GrayImage& gray) {
     if (!gray.Valid()) return Failure("invalid grayscale frame");
-    return Success(QrResultJson(XER::MVE::DecodeQr(gray)));
+    XER::MVE::QrResult result = XER::MVE::DecodeQr(gray);
+    if (!result.valid) {
+        XER::MVE::GrayImage inverted(gray.width, gray.height);
+        for (size_t i = 0; i < gray.pixels.size() && i < inverted.pixels.size(); ++i) {
+            inverted.pixels[i] = static_cast<uint8_t>(255 - gray.pixels[i]);
+        }
+        const XER::MVE::QrResult inverted_result = XER::MVE::DecodeQr(inverted);
+        if (inverted_result.valid) result = inverted_result;
+    }
+    return Success(QrResultJson(result));
 }
 
 Json DecodeQrImageBuffer(const image::ImageBuffer& image) {
@@ -169,6 +205,11 @@ Json InvokeMve(const std::string& op, const Json& in) {
         result["qrEncode"] = true;
         result["qrDecode"] = true;
         result["photoImages"] = true;
+        result["qrArt"] = true;
+        result["qrStyles"] = "square,dots,rounded,liquid,rings";
+        result["qrLogo"] = true;
+        result["qrBackdrop"] = true;
+        result["qrGradient"] = true;
 #if XER_PLATFORM_WINDOWS
         result["nativeCamera"] = true;
 #else
@@ -202,33 +243,93 @@ Json InvokeMve(const std::string& op, const Json& in) {
         }
         const int scale = std::clamp(static_cast<int>(NumberAt(in, "scale", 8.0)), 1, 32);
         const int quiet = std::clamp(static_cast<int>(NumberAt(in, "quiet", 4.0)), 0, 16);
-        const XER::MVE::GrayImage rendered = XER::MVE::RenderQrImage(modules, dimension, scale, quiet);
-
         RgbaColor foreground = ParseRgbaColor(StringAt(in, "foreground"), RgbaColor{0, 0, 0, 255});
         RgbaColor background = ParseRgbaColor(StringAt(in, "background"), RgbaColor{255, 255, 255, 255});
         if (BoolAt(in, "invert", false)) std::swap(foreground, background);
 
         const std::string output_path = StringAt(in, "outputPath");
+        const std::string style = Lower(StringAt(in, "style"));
+        const bool has_art = in.Has("style") || in.Has("circularFinders") || in.Has("gradient")
+                || in.Has("logoPath") || in.Has("backdropPath") || in.Has("useGradient")
+                || in.Has("backdropLighten") || in.Has("logoFraction");
+        int width = 0;
+        int height = 0;
+
         if (!output_path.empty()) {
-            const image::ImageBuffer output = GrayToImageBuffer(rendered, foreground, background);
+            image::ImageBuffer output;
+            if (has_art) {
+                XER::MVE::QrArtOptions art;
+                art.scale = scale;
+                art.quiet_modules = quiet;
+                art.fg_r = foreground.r;
+                art.fg_g = foreground.g;
+                art.fg_b = foreground.b;
+                art.bg_r = background.r;
+                art.bg_g = background.g;
+                art.bg_b = background.b;
+                art.use_gradient = BoolAt(in, "useGradient", false);
+                const RgbaColor gradient = ParseRgbaColor(StringAt(in, "gradient"), foreground);
+                art.grad_r = gradient.r;
+                art.grad_g = gradient.g;
+                art.grad_b = gradient.b;
+                art.circular_finders = BoolAt(in, "circularFinders", true);
+                art.logo_fraction = static_cast<float>(std::clamp(NumberAt(in, "logoFraction", 0.22), 0.08, 0.35));
+                art.backdrop_lighten = static_cast<float>(std::clamp(NumberAt(in, "backdropLighten", 0.6), 0.0, 1.0));
+                if (style == "square" || style == "classic") art.style = XER::MVE::QrArtStyle::kSquare;
+                else if (style == "rounded") art.style = XER::MVE::QrArtStyle::kRounded;
+                else if (style == "liquid") art.style = XER::MVE::QrArtStyle::kLiquid;
+                else if (style == "rings" || style == "ringsonly") art.style = XER::MVE::QrArtStyle::kRingsOnly;
+                else art.style = XER::MVE::QrArtStyle::kDots;
+
+                XER::MVE::RgbaImage logo;
+                XER::MVE::RgbaImage backdrop;
+                std::string load_error;
+                const std::string logo_path = StringAt(in, "logoPath");
+                const std::string backdrop_path = StringAt(in, "backdropPath");
+                if (!logo_path.empty()) {
+                    if (!LoadMveImage(logo_path, &logo, &load_error)) return Failure(load_error);
+                    art.logo = &logo;
+                }
+                if (!backdrop_path.empty()) {
+                    if (!LoadMveImage(backdrop_path, &backdrop, &load_error)) return Failure(load_error);
+                    art.backdrop = &backdrop;
+                }
+                const XER::MVE::RgbaImage rendered_art = XER::MVE::RenderQrArt(modules, dimension, art);
+                width = rendered_art.width;
+                height = rendered_art.height;
+                output = MveRgbaToImageBuffer(rendered_art);
+            } else {
+                const XER::MVE::GrayImage rendered = XER::MVE::RenderQrImage(modules, dimension, scale, quiet);
+                width = rendered.width;
+                height = rendered.height;
+                output = GrayToImageBuffer(rendered, foreground, background);
+            }
             image::ImageSaver saver;
             if (!saver.Save(output, output_path, static_cast<int>(NumberAt(in, "quality", 95)))) {
                 return Failure("image encode failed: " + output_path);
             }
+        } else {
+            width = (dimension + quiet * 2) * scale;
+            height = width;
         }
 
         Json result = Json::MakeObject();
         result["dimension"] = dimension;
         result["version"] = (dimension - 17) / 4;
         result["ecLevel"] = options.ec_level;
-        result["width"] = rendered.width;
-        result["height"] = rendered.height;
+        result["width"] = width;
+        result["height"] = height;
         result["outputPath"] = output_path;
         result["scale"] = scale;
         result["quiet"] = quiet;
         result["foreground"] = StringAt(in, "foreground", "#000000");
         result["background"] = StringAt(in, "background", "#FFFFFF");
         result["invert"] = BoolAt(in, "invert", false);
+        result["style"] = style.empty() ? "classic" : style;
+        result["useGradient"] = BoolAt(in, "useGradient", false);
+        result["circularFinders"] = BoolAt(in, "circularFinders", true);
+        result["logoFraction"] = NumberAt(in, "logoFraction", 0.22);
+        result["backdropLighten"] = NumberAt(in, "backdropLighten", 0.6);
         if (BoolAt(in, "includeMatrix", false) || output_path.empty()) {
             Json matrix = Json::MakeArray();
             for (uint8_t module : modules) matrix.Push(static_cast<int>(module));
