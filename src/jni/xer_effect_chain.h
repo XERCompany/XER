@@ -62,6 +62,7 @@ private:
         XER::Audio::FX::AutoTuneCorrectPitch auto_tune;
 
         bool prepared = false;
+        float sample_rate = 44100.0f;
         bool compressor_enabled = false;
         bool chorus_enabled = false;
         bool flanger_enabled = false;

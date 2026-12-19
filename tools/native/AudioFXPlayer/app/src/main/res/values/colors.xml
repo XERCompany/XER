@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="xer_background">#070A12</color>
+    <color name="xer_surface">#101724</color>
+    <color name="xer_surface_high">#182132</color>
+    <color name="xer_surface_soft">#0D1320</color>
+    <color name="xer_primary">#8B5CF6</color>
+    <color name="xer_primary_dark">#6D28D9</color>
+    <color name="xer_secondary">#22D3EE</color>
+    <color name="xer_text">#F4F7FB</color>
+    <color name="xer_text_muted">#93A1B7</color>
+    <color name="xer_outline">#263248</color>
+    <color name="xer_success">#34D399</color>
+    <color name="xer_error">#FB7185</color>
+</resources>

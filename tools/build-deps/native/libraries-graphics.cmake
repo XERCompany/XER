@@ -78,8 +78,11 @@ xer_android_cmake_dep(ggml
     TAG v0.9.4
     DEFINES GGML_BUILD_TESTS=OFF GGML_BUILD_EXAMPLES=OFF GGML_NATIVE=OFF
             GGML_BACKEND_DL=OFF GGML_OPENMP=OFF GGML_AVX2=${XER_GGML_AVX2}
+            GGML_FMA=${XER_GGML_AVX2} GGML_F16C=${XER_GGML_AVX2}
             GGML_CUDA=OFF GGML_VULKAN=OFF
             "CMAKE_PREFIX_PATH=${XER_NATIVE_PREFIX}"
+    PATCH "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>"
+          -P "${XER_REPO}/cmake/deps/GgmlConstPatch.cmake"
 )
 
 # Skia pinned at the same commit as the desktop superbuild, built through the

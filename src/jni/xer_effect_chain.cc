@@ -42,6 +42,7 @@ float ClampFloat(float value, float lo, float hi) {
 XerEffectChain::XerEffectChain() = default;
 
 bool XerEffectChain::MonoChain::Prepare(float sample_rate) {
+    this->sample_rate = sample_rate;
     compressor.SetSampleRate(sample_rate);
     compressor.SetThresholdDb(-14.0f);
     compressor.SetRatio(3.0f);
@@ -303,6 +304,7 @@ bool XerEffectChain::ApplyParameter(MonoChain& chain, const std::string& effect_
     if (effect == "chorus") {
         if (parameter == "rate" || parameter == "ratehz") chain.chorus.SetRateHz(value);
         else if (parameter == "depth" || parameter == "depthsamples") chain.chorus.SetDepthSamples(value);
+        else if (parameter == "depthms") chain.chorus.SetDepthSamples(chain.sample_rate * value * 0.001f);
         else if (parameter == "mix") chain.chorus.SetMix(ClampFloat(value, 0.0f, 1.0f));
         else return false;
         return true;
@@ -310,6 +312,7 @@ bool XerEffectChain::ApplyParameter(MonoChain& chain, const std::string& effect_
     if (effect == "flanger") {
         if (parameter == "rate" || parameter == "ratehz") chain.flanger.SetRateHz(value);
         else if (parameter == "depth" || parameter == "depthsamples") chain.flanger.SetDepthSamples(value);
+        else if (parameter == "depthms") chain.flanger.SetDepthSamples(chain.sample_rate * value * 0.001f);
         else if (parameter == "feedback") chain.flanger.SetFeedback(ClampFloat(value, 0.0f, 0.95f));
         else if (parameter == "mix") chain.flanger.SetMix(ClampFloat(value, 0.0f, 1.0f));
         else return false;
@@ -402,11 +405,14 @@ bool XerEffectChain::SetEffectParameter(const std::string& effect_name,
     for (auto& chain : chains_) {
         applied = ApplyParameter(*chain, effect_name, parameter, value) || applied;
     }
-    if (applied) {
+    if (applied || chains_.empty()) {
+        // Parameter intent must survive Prepare(): before the first audio file
+        // is loaded there are no per-channel DSP objects to apply it to yet.
         const std::string effect = CanonicalEffectName(effect_name);
         parameter_config_[effect + "." + NormalizeToken(parameter)] = value;
+        return true;
     }
-    return applied;
+    return false;
 }
 
 bool XerEffectChain::ConfigureChainSpec(const std::string& chain_spec, std::string* error) {

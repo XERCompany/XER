@@ -89,6 +89,9 @@ aaudio_data_callback_result_t XerAudioPlayer::RenderCallback(void* audio_data, i
         }
         ++position;
     }
+    if (!looping && position >= total_frames) {
+        reached_end = true;
+    }
     if (reached_end) {
         // Pin the playhead at the end: the UI reads a stable
         // position == duration instead of a wrapped zero.
@@ -104,7 +107,10 @@ aaudio_data_callback_result_t XerAudioPlayer::RenderCallback(void* audio_data, i
         for (float& sample : block) sample *= volume;
     }
     std::copy(block.begin(), block.end(), output);
-    return playing_.load() ? AAUDIO_CALLBACK_RESULT_CONTINUE : AAUDIO_CALLBACK_RESULT_STOP;
+    // Keep the stream alive while Pause() is being negotiated. Returning STOP
+    // merely because playing_ is false can make a paused stream impossible to
+    // resume; stream lifetime itself is controlled by requestStop/close.
+    return reached_end ? AAUDIO_CALLBACK_RESULT_STOP : AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 #endif
 
@@ -230,8 +236,12 @@ void XerAudioPlayer::SetVolume(float volume) {
 bool XerAudioPlayer::Pause() {
     if (!playing_.load()) return false;
     playing_.store(false);
-    // The callback stops itself at the next block; the stream object
-    // stays alive so Resume can restart from the pinned position.
+#ifdef __ANDROID__
+    std::lock_guard lock(mutex_);
+    if (stream_ != nullptr) {
+        AAudioStream_requestPause(stream_);
+    }
+#endif
     return true;
 }
 
