@@ -908,6 +908,8 @@ ExternalProject_Add_StepDependencies(cairo configure zlib libpng freetype fontco
 #   libtheora / libzvbi / libklvanc — autotools-only upstreams without
 #       msvc support; they need bootstrap autoconf the posix shim lacks.
 #       Tracked as follow-up overlay ports.
+#   liblensfun — hard GLIB2 dependency upstream (even master); needs the
+#       glib stack ported first, same follow-up as librsvg.
 #   libshaderc — glslang/spirv integration needs the dawn-chain wiring;
 #       follow-up. libplacebo dlopens shaderc at runtime and builds without.
 #   libvapoursynth — needs the VSScript import library staged from the
@@ -951,6 +953,10 @@ ep_meson(libdvdread
 ep_meson(libdvdnav
     GIT https://code.videolan.org/videolan/libdvdnav.git
     TAG 7.0.0
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define vsnprintf _vsnprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#include <direct.h>" "-DAFTER=#include <io.h>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/os_types.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(libdvdnav configure libdvdread)
 
@@ -1014,13 +1020,6 @@ ep_cmake(lcevcdec
             CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
-ep_cmake(lensfun
-    GIT https://github.com/lensfun/lensfun.git
-    TAG v0.3.95
-    DEFINES BUILD_TESTS=OFF BUILD_LENSTOOL=OFF BUILD_SHARED_LIBS=OFF
-            CMAKE_POLICY_VERSION_MINIMUM=3.5
-)
-
 ep_cmake(pocketsphinx
     GIT https://github.com/cmusphinx/pocketsphinx.git
     TAG v5.1.1
@@ -1042,19 +1041,24 @@ ep_cmake(gme
             CMAKE_POLICY_VERSION_MINIMUM=3.5
 )
 
+# Upstream cmake is linux-only (bash version.sh, gcc flags); the overlay in
+# cmake/deps/uavs3d compiles the same decoder/decore/SIMD units directly.
 ep_cmake(uavs3d
     GIT https://github.com/uavs3/uavs3d.git
     TAG v1.1
-    DEFINES BUILD_SHARED_LIBS=OFF CMAKE_POLICY_VERSION_MINIMUM=3.5
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/uavs3d/CMakeLists.txt"
+            "<SOURCE_DIR>/"
 )
-# uavs3d ships no .pc upstream — ffmpeg probes it through pkg-config
+# uavs3d ships no .pc upstream — ffmpeg probes it through pkg-config and
+# requires >= 1.1.41
 file(WRITE "${XER_PREFIX}/lib/pkgconfig/uavs3d.pc"
 "prefix=${XER_PREFIX}
 libdir=\${prefix}/lib
 includedir=\${prefix}/include
 Name: uavs3d
 Description: AVS3 decoder library
-Version: 1.1
+Version: 1.1.45
 Libs: -L\${libdir} -luavs3d
 Cflags: -I\${includedir}
 ")
@@ -1148,7 +1152,7 @@ ep_automake(ffmpeg
 ExternalProject_Add_StepDependencies(ffmpeg configure
     zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
     fribidi liblc3 rubberband libdvdread libdvdnav
-    qrencode quirc gsm libmysofa xeve kvazaar lcevcdec lensfun
+    qrencode quirc gsm libmysofa xeve kvazaar lcevcdec
     pocketsphinx rabbitmq-c gme uavs3d libplacebo
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl)
 
