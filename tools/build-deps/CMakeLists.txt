@@ -928,14 +928,24 @@ ep_meson(liblc3
     TAG v1.1.3
 )
 
+# rubberband pins cpp_std=c++11 upstream, but the MSVC STL requires at
+# least C++14 — override the standard through the meson builtin option.
 ep_meson(rubberband
     GIT https://github.com/breakfastquay/rubberband.git
     TAG v3.3.0
+    OPTIONS -Dcpp_std=c++17
 )
 
+# The bundled msvc compat headers predate the UCRT: snprintf/vsnprintf are
+# macros mapping to the long-gone _s variants (conflicting with ucrt
+# stdio.h) and io.h is never pulled in, leaving close() undeclared.
 ep_meson(libdvdread
     GIT https://code.videolan.org/videolan/libdvdread.git
     TAG 7.1.1
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#define vsnprintf _vsnprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/unistd.h" "-DMATCH=#include <direct.h>" "-DAFTER=#include <io.h>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/msvc/include/os_types.h" "-DMATCH=#define snprintf _snprintf" -DREPLACE= -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_meson(libdvdnav
