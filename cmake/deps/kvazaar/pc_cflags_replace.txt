@@ -1,0 +1,1 @@
+Cflags: -I${incdir} -DKVZ_STATIC_LIB

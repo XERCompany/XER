@@ -39,4 +39,12 @@ if(UAVS3D_AVX2)
 endif()
 
 install(TARGETS uavs3d ARCHIVE DESTINATION lib LIBRARY DESTINATION lib)
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/source/decoder/uavs3d.h" DESTINATION include)
+
+# This port is static-only: consumers must never see __declspec(dllimport).
+# Install a copy of the public header with the import/export decoration
+# compiled out.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/source/decoder/uavs3d.h" _uavs3d_h)
+string(REPLACE "__declspec(dllimport)" "" _uavs3d_h "${_uavs3d_h}")
+string(REPLACE "__declspec(dllexport)" "" _uavs3d_h "${_uavs3d_h}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/uavs3d.h" "${_uavs3d_h}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/uavs3d.h" DESTINATION include)

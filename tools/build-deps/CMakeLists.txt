@@ -1137,6 +1137,11 @@ ep_cmake(kvazaar
     # same MSVC-branch intrinsics assumption as xeve — clang-cl needs the
     # sse4.1 target feature flag on the sse41 strategy units.
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/kvazaar/msvc_anchor_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/kvazaar/msvc_anchor_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # upstream names the static archive libkvazaar even for MSVC — the
+         # pkg-config probe links -lkvazaar == kvazaar.lib.
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH=set_target_properties(kvazaar PROPERTIES OUTPUT_NAME libkvazaar)" "-DREPLACE=" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # static-only consumers must not see __declspec(dllimport)
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/kvazaarCMake.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/kvazaar/pc_cflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/kvazaar/pc_cflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(lcevcdec
@@ -1158,8 +1163,9 @@ ep_cmake(lcevcdec
          # intrin.h for __cpuid (MSVC gets it transitively, clang does not).
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/common/include/LCEVC/common/detail/clock_win32.h" "-DMATCH=#ifdef __MINGW32__" "-DREPLACE=#if defined(__MINGW32__) || defined(__clang__)" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/src/common/src/acceleration.c" "-DMATCH=#include <cpuid.h>" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/cpuid_include.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
-)
 
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/cmake/templates/lcevc_dec.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/pc_cflags_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/lcevcdec/pc_cflags_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+)
 ep_cmake(pocketsphinx
     GIT https://github.com/cmusphinx/pocketsphinx.git
     TAG v5.1.1
@@ -1363,6 +1369,23 @@ if(NOT EXISTS "${_stdcpp_stub}")
                     "${CMAKE_BINARY_DIR}/stdcpp_stub.obj"
             RESULT_VARIABLE _sc_rc OUTPUT_QUIET ERROR_QUIET)
     endif()
+endif()
+
+# m.lib / c++.lib stubs — unix-ism references in upstream pkg-config files
+# (lcevc -lc++, xeve -lm); the MSVC CRT carries both, empty archives satisfy
+# the probe links. z.lib is the -lz spelling of the real zlibstatic.lib.
+foreach(_stub m c++)
+    set(_stub_lib "${XER_PREFIX}/lib/${_stub}.lib")
+    if(NOT EXISTS "${_stub_lib}" AND EXISTS "${CMAKE_BINARY_DIR}/stdcpp_stub.obj")
+        execute_process(
+            COMMAND "${XER_TOOLCHAINS}/llvm-project/bin/llvm-lib.exe"
+                    /nologo "/OUT:${_stub_lib}"
+                    "${CMAKE_BINARY_DIR}/stdcpp_stub.obj"
+                    OUTPUT_QUIET ERROR_QUIET)
+    endif()
+endforeach()
+if(NOT EXISTS "${XER_PREFIX}/lib/z.lib" AND EXISTS "${XER_PREFIX}/lib/zlibstatic.lib")
+    file(COPY_FILE "${XER_PREFIX}/lib/zlibstatic.lib" "${XER_PREFIX}/lib/z.lib" ONLY_IF_DIFFERENT)
 endif()
 
 # pkg-config metadata for the hand-written codec builds — ffmpeg detection
