@@ -324,6 +324,7 @@ function(ep_automake name)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/nasm" _nasm)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/pkgconfig" _pkgconf_dir)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/cuda/bin" _cuda_bin)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/cuda/lib/x64" _cuda_lib)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _xwin_fw)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/pkgconfig/pkg-config.exe" _pkgconf_fw)
     file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
@@ -377,7 +378,7 @@ function(ep_automake name)
 "
         "export PKG_CONFIG='${_pkgconf_fw}'
 "
-        "export LIB='${_prefix_fw}/lib;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/lib/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/um/x64'
+        "export LIB='${_prefix_fw}/lib;${_cuda_lib};${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/lib/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/ucrt/x64;${_xwin_fw}/Windows Kits/10/lib/${XER_WINSDK_VER}/um/x64'
 "
         "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/include;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/um;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/shared;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'
 "
@@ -796,6 +797,7 @@ ep_cmake(libvpl
     # InstallRequiredSystemLibraries probes windows-only host facts; it
     # exists for installer packaging we never use.
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvpl/irst_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvpl/irst_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libvpl/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvpl/mingwlibs_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/libvpl/mingwlibs_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     DEFINES BUILD_SHARED_LIBS=OFF VPL_BUILD_EXAMPLES=OFF
 )
 

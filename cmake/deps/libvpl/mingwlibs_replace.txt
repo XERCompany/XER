@@ -1,0 +1,3 @@
+  if(WIN32)
+    set(MINGW_LIBS "-lole32 -lgdi32 -luuid -ladvapi32")
+  endif()

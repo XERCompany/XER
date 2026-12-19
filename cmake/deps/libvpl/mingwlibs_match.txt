@@ -1,0 +1,5 @@
+  if(MINGW)
+    # being conservative by restricting to MinGW, these are probably ok for
+    # WIN32 in general
+    set(MINGW_LIBS "-lole32 -lgdi32 -luuid")
+  endif()
