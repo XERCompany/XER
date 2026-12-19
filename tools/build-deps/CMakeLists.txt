@@ -1679,6 +1679,9 @@ ep_cmake(celt
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/celt/CMakeLists.txt"
             "<SOURCE_DIR>/"
+        COMMAND "${CMAKE_COMMAND}" -E copy
+            "${CMAKE_SOURCE_DIR}/../../cmake/deps/celt/PrefixSymbols.cmake"
+            "<SOURCE_DIR>/"
 )
 # ffmpeg --enable-libaribb24: upstream autotools; overlay compiles the five
 # core C sources (png-dependent drcs rendering is optional and off).
