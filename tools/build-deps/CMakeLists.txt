@@ -745,6 +745,16 @@ ep_cmake(vulkan-utility-libraries
 )
 ExternalProject_Add_StepDependencies(vulkan-utility-libraries configure vulkan-headers)
 
+ep_cmake(vulkan-loader
+    GIT https://github.com/KhronosGroup/Vulkan-Loader.git
+    TAG v1.4.303
+    DEFINES BUILD_TESTS=OFF BUILD_WSI_XCB_SUPPORT=OFF
+            BUILD_WSI_XLIB_SUPPORT=OFF BUILD_WSI_WAYLAND_SUPPORT=OFF
+            CMAKE_POLICY_VERSION_MINIMUM=3.5
+)
+ExternalProject_Add_StepDependencies(vulkan-loader configure
+    vulkan-headers vulkan-utility-libraries)
+
 # dlfcn-win32 — dlopen shim for windows plugins
 ep_cmake(dlfcn-win32
     GIT https://github.com/dlfcn-win32/dlfcn-win32.git
@@ -1067,7 +1077,7 @@ ep_meson(libplacebo
     OPTIONS -Dtests=false -Ddemos=false -Dopengl=disabled -Dlcms=disabled
             -Dd3d11=enabled
 )
-ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers)
+ExternalProject_Add_StepDependencies(libplacebo configure xxhash vulkan-headers vulkan-loader)
 
 string(TIMESTAMP XER_YEAR "%Y")
 string(TIMESTAMP XER_DAY "%j")
