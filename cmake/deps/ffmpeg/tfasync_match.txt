@@ -1,0 +1,2 @@
+    if (ctx->options.async) {
+        ctx->options.async = 0;

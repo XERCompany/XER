@@ -1,0 +1,2 @@
+    if (ctx->async) {
+        ctx->async = 0;

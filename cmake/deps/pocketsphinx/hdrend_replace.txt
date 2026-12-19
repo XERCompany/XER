@@ -1,0 +1,8 @@
+/* ffmpeg 7.x af_asr compatibility: the library still exports the classic
+   command-line API (util/cmd_ln.c); v5 only dropped the public decls. */
+typedef ps_config_t cmd_ln_t;
+cmd_ln_t *cmd_ln_parse_r(cmd_ln_t *inout_cmdln, ps_arg_t const *defn,
+                         int argc, char *argv[], int strict);
+int cmd_ln_free_r(cmd_ln_t *cmdln);
+
+#endif /* __POCKETSPHINX_H__ */

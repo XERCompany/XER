@@ -1175,6 +1175,7 @@ ep_cmake(pocketsphinx
     # ffmpeg probes pocketsphinx/pocketsphinx.h — upstream v5 installs the
     # main header flat; mirror it into the conventional subdir layout.
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/pocketsphinx/pcinstall_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/pocketsphinx/pcinstall_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/include/pocketsphinx.h" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/pocketsphinx/hdrend_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/pocketsphinx/hdrend_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(rabbitmq-c
@@ -1213,6 +1214,26 @@ Version: 1.1.45
 Libs: -L\${libdir} -luavs3d
 Cflags: -I\${includedir}
 ")
+
+# ffmpeg's opengl encoder needs the Khronos extension headers, which the
+# Windows SDK does not ship (it only provides gl.h 1.1). Fetch them from the
+# Khronos registries at configure time — single headers, no build step.
+foreach(_glh IN ITEMS
+        "https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GL/glext.h|GL/glext.h"
+        "https://raw.githubusercontent.com/KhronosGroup/OpenGL-Registry/main/api/GL/wglext.h|GL/wglext.h"
+        "https://raw.githubusercontent.com/KhronosGroup/EGL-Registry/main/api/KHR/khrplatform.h|KHR/khrplatform.h")
+    string(REPLACE "|" ";" _parts "${_glh}")
+    list(GET _parts 0 _url)
+    list(GET _parts 1 _rel)
+    if(NOT EXISTS "${CMAKE_SOURCE_DIR}/../prefix/include/${_rel}")
+        file(DOWNLOAD "${_url}" "${CMAKE_SOURCE_DIR}/../prefix/include/${_rel}" STATUS _dlst)
+        list(GET _dlst 0 _dlrc)
+        if(NOT _dlrc EQUAL 0)
+            file(REMOVE "${CMAKE_SOURCE_DIR}/../prefix/include/${_rel}")
+            message(FATAL_ERROR "OpenGL header fetch failed: ${_url} ${_dlst}")
+        endif()
+    endif()
+endforeach()
 
 ep_cmake(opencl-headers
     GIT https://github.com/KhronosGroup/OpenCL-Headers.git
@@ -1302,6 +1323,7 @@ ep_automake(ffmpeg
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/textutils.c" "-DMATCH=#include \"libavutil/time.h\"" "-DAFTER=#include \"libavutil/time_internal.h\"" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/ffbuild/common.mak" "-DMATCH_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "-DREPLACE_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" "-DPATCH_DIR=${CMAKE_SOURCE_DIR}/ffmpeg-xersocket" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpFfmpegXerSocket.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/dnn/dnn_backend_tf.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
          --host-cc=clang-cl
