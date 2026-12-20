@@ -39,11 +39,18 @@ set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{TMP} "C:/tmp")
 set(ENV{TEMP} "C:/tmp")
 
+if(CMAKE_HOST_UNIX)
+    # gn defaults target_os to the host — force the windows cross.
+    set(_v8_target_os "target_os=\"win\"")
+else()
+    set(_v8_target_os "")
+endif()
 set(_args
     "is_debug=false"
     "symbol_level=0"
     "is_official_build=false"
     "target_cpu=\"x64\""
+    "${_v8_target_os}"
     "is_component_build=false"
     "is_clang=true"
     "clang_base_path=\"${_llvm}\""
