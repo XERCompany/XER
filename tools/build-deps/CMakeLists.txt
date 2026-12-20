@@ -1865,6 +1865,17 @@ ep_cargo_c(rav1e
     TAG v0.7.1
 )
 
+# ffmpeg --enable-libass: meson since 0.17 — the fribidi/fontconfig/freetype/
+# harfbuzz chain is already in the prefix.
+ep_meson(libass
+    GIT https://github.com/libass/libass.git
+    TAG 0.17.4
+    OPTIONS -Dtest=disabled -Dcompare=disabled -Dprofile=disabled -Dfuzz=disabled
+            -Dfontconfig=enabled
+)
+
+ExternalProject_Add_StepDependencies(libass configure freetype fribidi fontconfig harfbuzz)
+
 ep_automake(ffmpeg
     # release tarball instead of a full clone — the FFmpeg.git history is
     # hundreds of MB and the CI "Receiving objects" step stalls for minutes.
@@ -1921,7 +1932,7 @@ ep_automake(ffmpeg
          --enable-libopenh264 --enable-libvmaf --enable-libaribcaption
          --enable-libsnappy --enable-lcms2 --enable-libssh --enable-libsrt --enable-librist
          --enable-chromaprint --enable-libfdk-aac --enable-libjxl --enable-libtesseract
-         --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx --enable-libopenmpt --enable-librtmp --enable-hardcoded-tables --enable-gray
+         --enable-libass --enable-frei0r --enable-ladspa --enable-libtwolame --enable-libspeex --enable-libshine --enable-libvo-amrwbenc --enable-libilbc --enable-libmodplug --enable-libsoxr --enable-libzimg --enable-libaribb24 --enable-libcelt --enable-libflite --enable-libxvid --enable-libdavs2 --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-lv2 --enable-libvpx --enable-libopenmpt --enable-librtmp --enable-hardcoded-tables --enable-gray
          --enable-libmysofa --enable-libtensorflow
          --enable-opencl --enable-opengl --enable-openssl
          # libnpp dropped: upstream ffmpeg removed all npp filters (nvidia deleted
