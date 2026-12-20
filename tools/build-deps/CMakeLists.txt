@@ -2232,6 +2232,8 @@ set(_ossl_env
     "-DMSVC_RT=${XER_TOOLCHAINS}/msvcrt"
     "-DSDK=${XER_TOOLCHAINS}/win10sdk"
     "-DSDK_VER=${XER_WINSDK_VER}"
+    "-DXWIN=${XER_TOOLCHAINS}/xwin"
+    "-DMSVC_VER=${XER_MSVC_VER}"
     "-DPREFIX=${XER_PREFIX}")
 ExternalProject_Add(openssl
     GIT_REPOSITORY https://github.com/openssl/openssl.git
