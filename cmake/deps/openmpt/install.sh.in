@@ -1,9 +1,0 @@
-#!/bin/sh
-set -e
-. '@CMAKE_BINARY_DIR@/ep/openmpt-env.sh'
-cd "$1" || exit 1
-exec '@XER_MAKE@' CONFIG=mingw-w64 WINDOWS_ARCH=amd64 \
-    STATIC_LIB=1 SHARED_LIB=0 IN_OPENMPT=0 XMP_OPENMPT=0 \
-    EXAMPLES=0 TEST=0 OPENMPT123=0 \
-    CC=true CXX=true AR=llvm-ar \
-    PREFIX=@XER_PREFIX_FW@ install

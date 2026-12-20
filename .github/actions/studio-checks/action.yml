@@ -1,0 +1,36 @@
+name: Windows Studio checks
+description: Run the video editor tests, extension round trip and headless smoke suite
+runs:
+  using: composite
+  steps:
+    - name: Video editor tests
+      shell: pwsh
+      env:
+        XER_EXPORT_DEBUG: '1'
+      run: >
+        ctest --test-dir out/build/windows-deps
+        -R '^XER_VideoEditor_Tests$' --no-tests=error
+        --timeout 600 --output-on-failure
+
+    - name: TZ extension and Studio smoke tests
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $PSNativeCommandUseErrorActionPreference = $true
+        $bin = 'out/build/windows-deps/bin'
+        & "$bin/ztzmake.exe" tools/video_editor/assets/extensions_src/demo `
+            -o "$bin/demo_smoke.xexrj"
+        & "$bin/ztzvertfy.exe" "$bin/demo_smoke.xexrj" `
+            -r manifest.toml -r main.js -r static/index.html -l
+        & "$bin/video_editor.exe" --help
+        & "$bin/video_editor.exe" --smoke-list
+        & "$bin/video_editor.exe" --smoke
+
+    - name: Upload test log
+      if: failure()
+      uses: actions/upload-artifact@v6
+      with:
+        name: studio-test-log-${{ github.run_attempt }}
+        path: out/build/windows-deps/Testing/Temporary/LastTest.log
+        retention-days: 14
+        if-no-files-found: ignore

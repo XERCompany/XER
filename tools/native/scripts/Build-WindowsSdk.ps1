@@ -2,32 +2,33 @@
 # superbuild for project deps.
 # Usage: powershell -ExecutionPolicy Bypass -File tools/native/scripts/Build-WindowsSdk.ps1 [-Tag native-v0.1]
 param(
-    [string]$Tag = "local"
+    [string]$Tag = "local",
+    [switch]$DependenciesReady
 )
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 Set-Location $repoRoot
 
-$Version = (Get-Content (Join-Path $repoRoot "VERSION") -First 1).Trim()
+$Version = (Get-Content (Join-Path $repoRoot "XER_VERSION.txt") -First 1).Trim()
 $parts = $Version.Split(".")
-if ($parts.Count -ne 3) { throw "VERSION must use MAJOR.MINOR.PATCH: $Version" }
+if ($parts.Count -ne 3) { throw "XER_VERSION.txt must use MAJOR.MINOR.PATCH: $Version" }
 $VersionCode = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
 
-# Toolchain provisioning (llvm-project/clang-cl, xwin sysroot, ninja,
-# busybox posix) — idempotent, skips tools already present.
-powershell -ExecutionPolicy Bypass -File (Join-Path $repoRoot "Install.ps1")
-
-# Project dependency acquisition/build is intentionally limited to the
-# build-deps superbuild surface. No vcpkg/apt/pacman package installation
-# happens here.
-cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
-if ($LASTEXITCODE -ne 0) { throw "deps superbuild configure failed" }
-cmake --build third_party/.build-deps
-if ($LASTEXITCODE -ne 0) { throw "deps superbuild failed" }
+# CI supplies the verified prefix through the shared Windows action.
+if (-not $DependenciesReady) {
+    powershell -ExecutionPolicy Bypass -File (Join-Path $repoRoot "Install.ps1")
+    if ($LASTEXITCODE -ne 0) { throw "toolchain provisioning failed" }
+    cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+    if ($LASTEXITCODE -ne 0) { throw "deps superbuild configure failed" }
+    cmake --build third_party/.build-deps
+    if ($LASTEXITCODE -ne 0) { throw "deps superbuild failed" }
+}
 
 cmake --preset windows-deps
+if ($LASTEXITCODE -ne 0) { throw "Windows SDK configure failed" }
 cmake --build --preset windows-deps --target XER_AudioCore audioconvert audioapplyeffect audioprobe
+if ($LASTEXITCODE -ne 0) { throw "Windows SDK build failed" }
 
 $stage = Join-Path $repoRoot "out\native-release\windows-sdk"
 $zip = Join-Path $repoRoot "out\native-release\xer-windows-sdk-$Version+$VersionCode.zip"

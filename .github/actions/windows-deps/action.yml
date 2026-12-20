@@ -1,0 +1,75 @@
+name: Windows x64 dependencies
+description: Provision clang-cl and xwin, then build or restore a complete dependency prefix
+inputs:
+  target:
+    description: Ninja target (all or ffmpeg)
+    default: all
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Provision toolchain
+      shell: pwsh
+      run: powershell -ExecutionPolicy Bypass -File Install.ps1
+
+    # Keep the full and FFmpeg-only prefixes separate. Never restore partial
+    # builds, old recipes or ExternalProject stamps from a different runner.
+    - name: Restore dependency prefix
+      id: prefix
+      uses: actions/cache/restore@v5
+      with:
+        path: third_party/prefix
+        key: windows-x64-v3-${{ inputs.target }}-${{ hashFiles('Install.ps1', 'tools/build-deps/**', 'tools/xer_up_expand_path/**', 'cmake/deps/**', 'cmake/toolchain/**', '.github/actions/windows-deps/**') }}
+
+    # Configure also generates ksguid.lib inside the fresh xwin sysroot.
+    - name: Configure dependencies
+      shell: pwsh
+      run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
+
+    - name: Build dependencies
+      if: steps.prefix.outputs.cache-hit != 'true'
+      shell: pwsh
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        cmake --build third_party/.build-deps --target $env:TARGET
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $src = 'third_party/.build-deps/ep/ffmpeg/src/ffmpeg'
+        $licenses = 'third_party/prefix/share/doc/ffmpeg'
+        New-Item -ItemType Directory -Force $licenses | Out-Null
+        Copy-Item "$src/COPYING*", "$src/LICENSE*" $licenses
+
+    - name: Verify FFmpeg tools and SDK
+      shell: pwsh
+      run: |
+        $prefix = 'third_party/prefix'
+        foreach ($tool in 'ffmpeg', 'ffprobe', 'ffplay') {
+          & "$prefix/bin/$tool.exe" -version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        foreach ($lib in 'libavcodec','libavdevice','libavfilter','libavformat',
+                          'libavutil','libavxersocket','libswresample','libswscale') {
+          foreach ($file in "lib/$lib.a", "lib/pkgconfig/$lib.pc", "include/$lib/version.h") {
+            if (!(Test-Path "$prefix/$file" -PathType Leaf)) { throw "Missing FFmpeg file $file" }
+          }
+        }
+
+    - name: Save verified prefix
+      if: steps.prefix.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v5
+      with:
+        path: third_party/prefix
+        key: ${{ steps.prefix.outputs.cache-primary-key }}
+
+    - name: Upload dependency failure logs
+      if: failure()
+      uses: actions/upload-artifact@v6
+      with:
+        name: deps-build-logs-windows-${{ inputs.target }}-${{ github.run_attempt }}
+        path: |
+          third_party/.build-deps/ep/*/src/*-stamp/*.log
+          third_party/.build-deps/ep/ffmpeg/src/ffmpeg/ffbuild/config.log
+          third_party/.build-deps/ep/*/src/*-build/meson-logs/meson-log.txt
+        retention-days: 14
+        if-no-files-found: ignore

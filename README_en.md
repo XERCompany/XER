@@ -9,7 +9,7 @@ a full network stack, and FFmpeg integration.
 
 - **Language:** C++23, Win32 API, Direct2D/Direct3D12, Skia (Ganesh), Lua 5.x
 - **Build:** CMake 3.21+ + Ninja; Windows preset `windows-deps`
-  (llvm-mingw toolchain + build-deps dependencies)
+  (clang-cl toolchain + build-deps dependencies)
 - **Output binaries:** `out/build/windows-deps/bin/Editor.exe`,
   `XER_UI_Tests.exe`, `XER_Media_Smoke.exe`, `lsui.exe`,
   `EngineScanVST3.exe`, `XER_VST3_CEF.exe`
@@ -41,7 +41,7 @@ a full network stack, and FFmpeg integration.
 
 ## Build and run
 
-### Windows (clang-cl / llvm-mingw + deps prefix — primary preset)
+### Windows (clang-cl + deps prefix — primary preset)
 
 All project dependencies are built by the `tools/build-deps` superbuild
 into the shared prefix `third_party/prefix`; the compiler toolchain
@@ -67,6 +67,21 @@ Produces `out/build/windows-deps/bin/` — executables that import only
 archives come from the deps prefix; the few DLL-only dependencies
 (ggml, whisper, shaderc, vulkan) are delay-loaded by
 `YA.MediaDecoderUniversal.dll`.
+
+### Windows CI checks
+
+The main workflow builds Windows x64. It caches the complete dependency
+prefix separately from the FFmpeg-only prefix. To reproduce the editor
+checks in PowerShell after building, run the following commands from the
+repository root.
+
+```powershell
+ctest --test-dir out/build/windows-deps -R '^XER_VideoEditor_Tests$' --no-tests=error --timeout 600 --output-on-failure
+$bin = 'out/build/windows-deps/bin'
+& "$bin/ztzmake.exe" tools/video_editor/assets/extensions_src/demo -o "$bin/demo_smoke.xexrj"
+& "$bin/ztzvertfy.exe" "$bin/demo_smoke.xexrj" -r manifest.toml -r main.js -r static/index.html -l
+& "$bin/video_editor.exe" --smoke
+```
 
 ### Linux / macOS
 
