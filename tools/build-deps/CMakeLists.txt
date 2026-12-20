@@ -510,6 +510,8 @@ ExternalProject_Add_Step(libjpeg-turbo libalias
 ExternalProject_Add_Step(zlib libalias
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${XER_PREFIX}/lib/zlibstatic.lib" "${XER_PREFIX}/lib/z.lib"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/zlibstatic.lib" "${XER_PREFIX}/lib/zlib.lib"
     DEPENDEES install)
 
 ep_cmake(zstd
@@ -1497,8 +1499,9 @@ Name: libssh
 Description: The SSH Library
 Version: 0.11.2
 Libs: -L\${libdir} -lssh
-Libs.private: -lws2_32
-Cflags: -I\${includedir}
+Requires.private: openssl
+Libs.private: -lws2_32 -lz -lshell32 -liphlpapi
+Cflags: -I\${includedir} -DLIBSSH_STATIC
 ]])
 ")
 ExternalProject_Add_Step(libssh pcfile

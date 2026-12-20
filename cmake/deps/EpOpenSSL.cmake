@@ -162,7 +162,7 @@ elseif(STEP STREQUAL "install")
 "
             "Libs: -L\${libdir} -lssl -lcrypto
 "
-            "Libs.private: -lws2_32 -lgdi32 -lcrypt32
+            "Libs.private: -lws2_32 -lgdi32 -lcrypt32 -ladvapi32 -luser32
 "
             "Cflags: -I\${includedir}
 ")
