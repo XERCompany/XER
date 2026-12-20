@@ -27,13 +27,19 @@ file(TO_NATIVE_PATH "${LLVM}/bin" _llvmbin)
 # EpV8Fetch; without it gn resolves the Microsoft Store stub).
 set(_shim "${OUT}/../shim")
 file(MAKE_DIRECTORY "${_shim}")
-if(NOT EXISTS "${_shim}/python3.exe")
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E copy
-        "${PYTHON_DIR}/python.exe" "${_shim}/python3.exe")
+if(CMAKE_HOST_UNIX)
+    # system python3 is a real interpreter here — no exe shim needed
+    find_program(_python3 python3 REQUIRED)
+else()
+    if(NOT EXISTS "${_shim}/python3.exe")
+        execute_process(COMMAND "${CMAKE_COMMAND}" -E copy
+            "${PYTHON_DIR}/python.exe" "${_shim}/python3.exe")
+    endif()
+    string(REPLACE "/" "\\" _py "${PYTHON_DIR}/python.exe")
+    file(WRITE "${_shim}/python3.bat"
+    "@echo off\r\n\"${_py}\" %*\r\n")
+    set(_python3 "${PYTHON_DIR}/python.exe")
 endif()
-string(REPLACE "/" "\\" _py "${PYTHON_DIR}/python.exe")
-file(WRITE "${_shim}/python3.bat"
-"@echo off\r\n\"${_py}\" %*\r\n")
 
 # the :skia.h action calls gn/find_headers.py which subprocess()es
 # <skia>/bin/gn — Windows appends .exe, so drop the toolchain gn there.
@@ -78,7 +84,7 @@ set(ENV{TEMP} "C:/tmp")
 if(NOT EXISTS "${SKIA_SRC}/third_party/externals/libpng/CMakeLists.txt")
     message(STATUS "EpSkiaGen: git-sync-deps ...")
     execute_process(
-        COMMAND "${PYTHON_DIR}/python.exe" "tools/git-sync-deps"
+        COMMAND "${_python3}" "tools/git-sync-deps"
         WORKING_DIRECTORY "${SKIA_SRC}"
         RESULT_VARIABLE _sd_rc)
     if(NOT _sd_rc EQUAL 0)
@@ -86,10 +92,16 @@ if(NOT EXISTS "${SKIA_SRC}/third_party/externals/libpng/CMakeLists.txt")
     endif()
 endif()
 
+if(CMAKE_HOST_UNIX)
+    set(_skia_target_os "target_os=\"win\"")
+else()
+    set(_skia_target_os "")
+endif()
 set(_args
     "is_debug=false"
     "is_official_build=true"
     "target_cpu=\"x64\""
+    "${_skia_target_os}"
     "is_component_build=false"
     "clang_win=\"${_llvm}\""
     # skip the exec_script(python3) probes in BUILDCONFIG — they also fire
@@ -101,6 +113,7 @@ set(_args
     "win_sdk_version=\"${SDK_VER}\""
     "skia_use_partition_alloc=false"
     "skia_use_direct3d=true"
+    "skia_use_xps=false"
     "skia_enable_pdf=true"
     "skia_enable_tools=false"
     "skia_enable_skottie=true"

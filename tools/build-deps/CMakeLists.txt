@@ -1125,6 +1125,14 @@ ep_cmake(shaderc
             SPIRV_SKIP_TESTS=ON SPIRV_WERROR=OFF ENABLE_GLSLANG_BINARIES=OFF
             ENABLE_HLSL=OFF
 )
+
+# shaderc_util is built but upstream install rules skip it — XER links it.
+ExternalProject_Add_Step(shaderc install-util
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "<BINARY_DIR>/libshaderc_util/shaderc_util.lib" "${XER_PREFIX}/lib/shaderc_util.lib"
+    DEPENDEES install
+    ALWAYS OFF
+    WORKING_DIRECTORY "<BINARY_DIR>")
 ep_cmake(theora
     # autotools-only upstream; the overlay port mirrors the Makefile.am
     # decoder/encoder static archive split, C fallbacks instead of x86 asm.
@@ -2211,6 +2219,14 @@ ep_automake(icu
 # v8 — Chromium V8 JS engine for ServerAudio effect scripts and the v8
 # preset. Heavyweight: gclient sync pulls ~10GB and the monolith ninja
 # build is the longest step in the tree — excluded from `all` on purpose;
+if(CMAKE_HOST_WIN32)
+    set(_gn_exe "${XER_TOOLCHAINS}/gn/gn.exe")
+    set(_ninja_exe "${XER_TOOLCHAINS}/ninja/ninja.exe")
+else()
+    set(_gn_exe "${XER_TOOLCHAINS}/gn/gn")
+    find_program(_ninja_exe ninja REQUIRED)
+endif()
+
 # build it with:  cmake --build third_party/.build-deps --target v8
 set(_v8_work "${CMAKE_BINARY_DIR}/ep/v8/work")
 set(_v8_out "${_v8_work}/v8/out/x64.release")
@@ -2229,7 +2245,7 @@ ExternalProject_Add(v8
     CONFIGURE_COMMAND "${CMAKE_COMMAND}"
         "-DV8_SRC=${_v8_work}/v8"
         "-DOUT=${_v8_out}"
-        "-DGN=${XER_TOOLCHAINS}/gn/gn.exe"
+        "-DGN=${_gn_exe}"
         "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
         "-DMSVC_RT=${XER_TOOLCHAINS}/msvcrt"
         "-DSDK=${XER_TOOLCHAINS}/win10sdk"
@@ -2240,7 +2256,7 @@ ExternalProject_Add(v8
     BUILD_COMMAND "${CMAKE_COMMAND}"
         "-DOUT=${_v8_out}"
         "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
-        "-DNINJA=${XER_TOOLCHAINS}/ninja/ninja.exe"
+        "-DNINJA=${_ninja_exe}"
         "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
         -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpV8Build.cmake"
     INSTALL_COMMAND "${CMAKE_COMMAND}"
@@ -2461,8 +2477,8 @@ set(_skia_out "${_skia_work}/skia/out/xer")
 set(_skia_env
     "-DSKIA_SRC=${_skia_work}/skia"
     "-DOUT=${_skia_out}"
-    "-DGN=${XER_TOOLCHAINS}/gn/gn.exe"
-    "-DNINJA=${XER_TOOLCHAINS}/ninja/ninja.exe"
+    "-DGN=${_gn_exe}"
+    "-DNINJA=${_ninja_exe}"
     "-DLLVM=${XER_TOOLCHAINS}/llvm-project"
     "-DPYTHON_DIR=${XER_TOOLCHAINS}/python/tools"
     "-DFAUX_VS=${XER_TOOLCHAINS}/fauxvs"

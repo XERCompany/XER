@@ -430,6 +430,22 @@ if(TARGET unofficial::tinyexr::tinyexr)
 endif()
 
 # Leptonica: image processing primitives for OCR (pairs with Tesseract).
+# its exported config references the image-lib targets transitively.
+find_package(JPEG QUIET)
+find_package(ZLIB QUIET)
+find_package(WebP CONFIG QUIET)
+find_package(openjpeg CONFIG QUIET)
+find_package(liblzma CONFIG QUIET)
+find_package(TIFF CONFIG QUIET)
+if(NOT TARGET CMath::CMath)
+    add_library(CMath::CMath INTERFACE IMPORTED)
+endif()
+find_package(zstd CONFIG QUIET)
+if(NOT TARGET ZSTD::ZSTD AND TARGET zstd::libzstd_static)
+    add_library(ZSTD::ZSTD INTERFACE IMPORTED)
+    set_target_properties(ZSTD::ZSTD PROPERTIES
+        INTERFACE_LINK_LIBRARIES zstd::libzstd_static)
+endif()
 find_package(Leptonica QUIET)
 if(TARGET leptonica)
     target_link_libraries(XER_ContentAI PUBLIC leptonica)
