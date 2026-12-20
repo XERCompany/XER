@@ -808,6 +808,10 @@ ep_cmake(vst3sdk
     DEFINES SMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF SMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
             SMTG_BUILD_SHARED_LIBS=OFF SMTG_ENABLE_VSTGUI_SUPPORT=OFF
             SMTG_USE_STATIC_CRT=ON
+            # ep builds are native cmake invocations — no CMAKE_SYSTEM_NAME —
+            # so platform detection keys off the host and picks module_linux
+            # on a linux build VM. The target is always windows here.
+            "CMAKE_SYSTEM_NAME=Windows"
 )
 
 # libvpl — Intel oneVPL video processing API dispatcher
@@ -2326,6 +2330,7 @@ ep_cmake(libarchive
     TAG v3.8.1
     NO_SUBMODULES
     DEFINES ENABLE_TEST=OFF ENABLE_CPIO=OFF ENABLE_CAT=OFF ENABLE_TAR=ON
+            CMAKE_INSTALL_LIBDIR=lib
             ENABLE_WERROR=OFF ENABLE_OPENSSL=OFF ENABLE_MBEDTLS=OFF
             ENABLE_NETTLE=OFF ENABLE_ICONV=OFF ENABLE_ACL=OFF
             ENABLE_XATTR=OFF ENABLE_ZLIB=ON ENABLE_BZip2=ON
