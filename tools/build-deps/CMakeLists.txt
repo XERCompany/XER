@@ -1813,12 +1813,6 @@ ep_cmake(leptonica
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
-# configure-time consumers must not race their providers — ninja otherwise
-# schedules them in parallel and the find_package probe fails intermittently.
-ExternalProject_Add_StepDependencies(libjxl configure brotli highway lcms2)
-ExternalProject_Add_StepDependencies(leptonica configure zlib libpng libjpeg-turbo libtiff libwebp openjpeg)
-ExternalProject_Add_StepDependencies(tesseract configure leptonica)
-
 ep_cmake(tesseract
     GIT https://github.com/tesseract-ocr/tesseract.git
     TAG 5.5.0
@@ -1835,6 +1829,12 @@ ep_cmake(tesseract
          COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/CheckFunctions.cmake" "<SOURCE_DIR>/cmake/CheckFunctions.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/link_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/link_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
+
+# configure-time consumers must not race their providers — ninja otherwise
+# schedules them in parallel and the find_package probe fails intermittently.
+ExternalProject_Add_StepDependencies(libjxl configure brotli highway lcms2)
+ExternalProject_Add_StepDependencies(leptonica configure zlib libpng libjpeg-turbo libtiff libwebp openjpeg)
+ExternalProject_Add_StepDependencies(tesseract configure leptonica)
 
 
 # ---------------------------------------------------------------- rav1e ---
