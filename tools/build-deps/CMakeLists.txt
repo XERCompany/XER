@@ -1482,6 +1482,29 @@ ep_cmake(libssh
             WITH_ZLIB=ON WITH_GSSAPI=OFF WITH_NACL=OFF
 )
 
+# upstream only emits libssh.pc under UNIX-or-MINGW, which is neither true on
+# the windows CI host nor reliable through the cross shim — write it
+# deterministically after install instead.
+file(TO_CMAKE_PATH "${XER_PREFIX}" XER_PREFIX_FW)
+file(WRITE "${CMAKE_BINARY_DIR}/ep/libssh-pc.cmake"
+"file(WRITE [[${XER_PREFIX_FW}/lib/pkgconfig/libssh.pc]] [[
+prefix=${XER_PREFIX_FW}
+exec_prefix=\${prefix}
+libdir=\${exec_prefix}/lib
+includedir=\${prefix}/include
+
+Name: libssh
+Description: The SSH Library
+Version: 0.11.2
+Libs: -L\${libdir} -lssh
+Libs.private: -lws2_32
+Cflags: -I\${includedir}
+]])
+")
+ExternalProject_Add_Step(libssh pcfile
+    COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_BINARY_DIR}/ep/libssh-pc.cmake"
+    DEPENDEES install)
+
 ep_cmake(srt
     GIT https://github.com/Haivision/srt.git
     TAG v1.5.4
