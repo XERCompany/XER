@@ -1556,6 +1556,12 @@ ExternalProject_Add(vpx
     GIT_SHALLOW TRUE
     PREFIX "${CMAKE_BINARY_DIR}/ep/vpx"
     INSTALL_DIR "${XER_PREFIX}"
+    # busybox diff has no --version; probe diff on /dev/null instead
+    PATCH_COMMAND "${CMAKE_COMMAND}"
+        "-DFILE=<SOURCE_DIR>/configure"
+        "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/diff_match.txt"
+        "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/diff_replace.txt"
+        -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     CONFIGURE_COMMAND "${XER_SH}" -c "cd <BINARY_DIR> && sh '${CMAKE_BINARY_DIR}/ep/vpx-configure.sh' <BINARY_DIR>"
     BUILD_COMMAND "${XER_SH}" -c ". '${CMAKE_BINARY_DIR}/ep/vpx-env.sh' && cd <BINARY_DIR> && exec '${XER_MAKE}' -j4"
     INSTALL_COMMAND "${XER_SH}" -c ". '${CMAKE_BINARY_DIR}/ep/vpx-env.sh' && cd <BINARY_DIR> && exec '${XER_MAKE}' install"
