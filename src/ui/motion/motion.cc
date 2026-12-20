@@ -63,10 +63,11 @@ bool ReducedMotion() {
 }
 
 bool Spring::Update(float dt_seconds) {
-    if (dt_seconds <= 0.0f) {
+    if (!std::isfinite(dt_seconds) || dt_seconds <= 0.0f) {
         return !Settled();
     }
-    if (ReducedMotion() || stiffness <= 0.0f) {
+    // A suspended UI can resume beyond the maximum configured duration.
+    if (dt_seconds > 10.0f || ReducedMotion() || stiffness <= 0.0f) {
         Snap(target);
         return false;
     }
@@ -164,7 +165,8 @@ float Tween::Update(float dt_seconds) {
     if (t >= 1.0f) {
         return to;
     }
-    t = std::min(1.0f, t + dt_seconds / duration);
+    if (!std::isfinite(dt_seconds) || dt_seconds <= 0.0f) return Value();
+    t = duration > 0.0f ? std::min(1.0f, t + dt_seconds / duration) : 1.0f;
     return Value();
 }
 

@@ -81,6 +81,13 @@ std::optional<std::string> QueryBuilder::QuoteIdentifier(std::string_view identi
 }
 
 std::optional<Query> QueryBuilder::Build(std::string* error_out) const {
+	if (error_out) error_out->clear();
+	if ((kind_ == Kind::Insert && (!predicates_.empty() || order_ || limit_)) ||
+	    (kind_ != Kind::Select && !columns_.empty()) ||
+	    ((kind_ == Kind::Select || kind_ == Kind::Delete) && !assignments_.empty())) {
+		SetError(error_out, "Clause does not apply to this statement");
+		return std::nullopt;
+	}
 	const auto quoted_table = QuoteIdentifier(table_);
 	if (!quoted_table) {
 		SetError(error_out, "Table name is empty or invalid");
@@ -172,8 +179,13 @@ std::optional<Query> QueryBuilder::Build(std::string* error_out) const {
 			SetError(error_out, "Predicate column or operator is invalid");
 			return std::nullopt;
 		}
+		std::string_view op = predicate.second.first;
+		if (std::holds_alternative<std::monostate>(predicate.second.second)) {
+			if (op == "=") op = "IS";
+			else if (op == "!=") op = "IS NOT";
+		}
 		sql << (index == 0 ? " WHERE " : " AND ")
-		    << *quoted_column << ' ' << predicate.second.first << " ?";
+		    << *quoted_column << ' ' << op << " ?";
 		query.parameters.push_back(predicate.second.second);
 	}
 

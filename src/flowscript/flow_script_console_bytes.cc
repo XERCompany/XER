@@ -1,5 +1,6 @@
 #include "flow_script_console.h"
 
+#include <cmath>
 #include <cstring>
 
 namespace XER {
@@ -13,12 +14,16 @@ bool ValueToByteVector(
         return false;
     }
     out->clear();
+    if (value.IsEmpty() || context.IsEmpty()) return false;
 
     if (value->IsUint8Array()) {
         v8::Local<v8::Uint8Array> arr = value.As<v8::Uint8Array>();
         const size_t len = arr->Length();
         out->resize(len);
-        arr->CopyContents(out->data(), len);
+        if (len && arr->CopyContents(out->data(), len) != len) {
+            out->clear();
+            return false;
+        }
         return true;
     }
 
@@ -28,6 +33,7 @@ bool ValueToByteVector(
         if (!backing) {
             return false;
         }
+        if (!backing->ByteLength()) return true;
         const auto* begin = static_cast<const std::uint8_t*>(backing->Data());
         out->assign(begin, begin + backing->ByteLength());
         return true;
@@ -36,18 +42,20 @@ bool ValueToByteVector(
     if (value->IsArray()) {
         v8::Local<v8::Array> arr = value.As<v8::Array>();
         const uint32_t len = arr->Length();
-        out->reserve(len);
+        std::vector<std::uint8_t> bytes;
         for (uint32_t i = 0; i < len; ++i) {
             v8::Local<v8::Value> item;
             if (!arr->Get(context, i).ToLocal(&item) || !item->IsNumber()) {
                 return false;
             }
-            const double num = item->NumberValue(context).FromMaybe(0.0);
-            if (num < 0.0 || num > 255.0) {
+            double num;
+            if (!item->NumberValue(context).To(&num) || !std::isfinite(num) ||
+                num < 0.0 || num > 255.0 || std::trunc(num) != num) {
                 return false;
             }
-            out->push_back(static_cast<std::uint8_t>(num));
+            bytes.push_back(static_cast<std::uint8_t>(num));
         }
+        out->swap(bytes);
         return true;
     }
 

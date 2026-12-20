@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <fstream>
 #include <iterator>
 #include <utility>
@@ -73,6 +74,7 @@ bool ReadBinaryFile(const std::string& path, std::vector<uint8_t>* output, std::
         SetError(error, "input file is empty: " + path);
         return false;
     }
+    if (error) error->clear();
     return true;
 }
 
@@ -83,10 +85,12 @@ bool WriteBinaryFile(const std::string& path, const std::vector<uint8_t>& bytes,
         return false;
     }
     stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    stream.close();
     if (!stream.good()) {
         SetError(error, "failed to write output file: " + path);
         return false;
     }
+    if (error) error->clear();
     return true;
 }
 
@@ -149,7 +153,9 @@ bool LoadAudioFile(const std::string& path, AudioBuffer* output, std::string* er
 }
 
 bool SaveAudioFile(const std::string& path, const AudioBuffer& audio, std::string* error) {
-    if (audio.samples.empty() || audio.sample_rate <= 0 || audio.channels <= 0) {
+    if (audio.samples.empty() || audio.sample_rate <= 0 || audio.channels <= 0 ||
+        audio.samples.size() % audio.channels != 0 ||
+        !std::all_of(audio.samples.begin(), audio.samples.end(), [](float x) { return std::isfinite(x); })) {
         SetError(error, "invalid audio buffer");
         return false;
     }

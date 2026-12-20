@@ -426,7 +426,7 @@ bool FlowScriptRequireRuntime::ExecuteScriptFile(const std::filesystem::path& pa
     stack_.push_back({path});
 
     v8::Local<v8::Value> result;
-    if (!Engine::V8Runtime::CompileAndRun(
+    if (!XER::V8Runtime::CompileAndRun(
             isolate_, context, compiled_source, path.string(), &result, error_out)) {
         stack_.pop_back();
         return false;

@@ -2,9 +2,14 @@
 #include "tz.h"
 
 #include <algorithm>
+#include <charconv>
 #include <cstdio>
+#include <cstring>
+#include <set>
+#include <string_view>
 #include <filesystem>
 #include <fstream>
+#include <locale>
 #include <sstream>
 
 namespace XER::Tz {
@@ -63,6 +68,7 @@ struct Cursor {
 // The canonical OVERFLOW text — "<crc32-8hex> <size> <name>\n".
 std::string BuildOverflow(const std::vector<TzEntry>& entries) {
     std::ostringstream out;
+    out.imbue(std::locale::classic());
     char hex[16];
     for (const auto& e : entries) {
         std::snprintf(hex, sizeof hex, "%08x", e.crc32);
@@ -122,46 +128,28 @@ std::uint32_t TzCrc32(const void* data, std::size_t size) {
 // ---- names ---------------------------------------------------------------
 
 bool TzIsSafeName(const std::string& name) {
-    if (name.empty() || name.size() > kMaxNameLen) return false;
-    if (name.front() == '/' || name.front() == '\\') return false;
-    if (name.size() > 1 && name[1] == ':') return false;   // drive letter
-    std::string norm;
-    norm.reserve(name.size());
-    int depth = 0;
-    bool seg_start = true;
-    std::string seg;
-    for (const char c : name) {
-        if (c == '\0') return false;
-        if (c == '/' || c == '\\') {
-            if (seg == "..") return false;
-            if (!seg.empty() && seg != ".") ++depth;
-            seg.clear();
-            seg_start = true;
-            continue;
-        }
-        seg.push_back(c);
-        (void)seg_start;
-    }
-    if (seg == "..") return false;
-    return depth >= 0;   // all ".." rejected inline above
+    return !TzNormalizeName(name).empty();
 }
 
 std::string TzNormalizeName(const std::string& name) {
-    std::string n = name;
-    std::replace(n.begin(), n.end(), '\\', '/');
-    while (n.rfind("./", 0) == 0) n.erase(0, 2);
-    // Collapse duplicate slashes.
+    if (name.empty() || name.size() > kMaxNameLen ||
+        name.front() == '/' || name.front() == '\\' ||
+        name.find_first_of("\r\n\0", 0, 3) != std::string::npos) return {};
+
     std::string out;
-    out.reserve(n.size());
-    char prev = '\0';
-    for (const char c : n) {
-        if (c == '/' && prev == '/') continue;
-        out.push_back(c);
-        prev = c;
+    std::string_view rest(name);
+    while (!rest.empty()) {
+        const auto end = rest.find_first_of("/\\");
+        const auto part = rest.substr(0, end);
+        if (part == ".." || (part.size() > 1 && part[1] == ':')) return {};
+        if (!part.empty() && part != ".") {
+            if (!out.empty()) out.push_back('/');
+            out.append(part);
+        }
+        if (end == std::string_view::npos) break;
+        rest.remove_prefix(end + 1);
     }
-    while (!out.empty() && out.front() == '/') out.erase(0, 1);
-    while (!out.empty() && out.back() == '/') out.pop_back();
-    return TzIsSafeName(out) ? out : std::string{};
+    return out;
 }
 
 // ---- reading -------------------------------------------------------------
@@ -184,10 +172,8 @@ std::unique_ptr<TzArchive> TzArchive::FromMemory(
         if (error) *error = "truncated TZ header fields";
         return nullptr;
     }
-    if (index_count > kMaxEntries ||
-        static_cast<std::uint64_t>(index_off) >= bytes.size() ||
-        payload_size > index_off - kHeaderSize ||
-        kHeaderSize + payload_size > index_off) {
+    if (index_count > kMaxEntries || index_off < kHeaderSize ||
+        index_off >= bytes.size() || payload_size > index_off - kHeaderSize) {
         if (error) *error = "TZ index offset/count out of bounds";
         return nullptr;
     }
@@ -201,7 +187,7 @@ std::unique_ptr<TzArchive> TzArchive::FromMemory(
     for (std::uint32_t i = 0; i < index_count; ++i) {
         std::uint16_t name_len = 0;
         TzEntry e;
-        if (!ic.U16(&name_len) || name_len == 0 ||
+        if (!ic.U16(&name_len) || name_len == 0 || name_len > kMaxNameLen ||
             ic.end - ic.p < name_len + 8 + 8 + 4) {
             if (error) *error = "truncated TZ index entry";
             return nullptr;
@@ -213,7 +199,7 @@ std::unique_ptr<TzArchive> TzArchive::FromMemory(
             if (error) *error = "truncated TZ index fields";
             return nullptr;
         }
-        if (e.offset + e.size > payload_size) {
+        if (e.offset > payload_size || e.size > payload_size - e.offset) {
             if (error) {
                 *error = "member '" + e.name +
                          "' points outside payload";
@@ -228,7 +214,10 @@ std::unique_ptr<TzArchive> TzArchive::FromMemory(
             return nullptr;
         }
         e.name = norm;
-        arc->by_name_[e.name] = arc->entries_.size();
+        if (!arc->by_name_.emplace(e.name, arc->entries_.size()).second) {
+            if (error) *error = "duplicate TZ member: " + e.name;
+            return nullptr;
+        }
         arc->entries_.push_back(std::move(e));
     }
     return arc;
@@ -264,7 +253,7 @@ bool TzArchive::Read(const std::string& name,
                      std::vector<std::uint8_t>* out) const {
     std::size_t size = 0;
     const std::uint8_t* p = Data(name, &size);
-    if (p == nullptr) return false;
+    if (!p || !out) return false;
     out->assign(p, p + size);
     return true;
 }
@@ -272,7 +261,7 @@ bool TzArchive::Read(const std::string& name,
 bool TzArchive::Read(const std::string& name, std::string* out) const {
     std::size_t size = 0;
     const std::uint8_t* p = Data(name, &size);
-    if (p == nullptr) return false;
+    if (!p || !out) return false;
     out->assign(reinterpret_cast<const char*>(p), size);
     return true;
 }
@@ -295,6 +284,7 @@ bool TzWrite(const std::map<std::string, std::vector<std::uint8_t>>&
     }
     std::vector<TzEntry> entries;
     std::vector<std::uint8_t> payload;
+    std::set<std::string> names;
     entries.reserve(files.size());
     for (const auto& [raw_name, data] : files) {
         const std::string name = TzNormalizeName(raw_name);
@@ -305,7 +295,15 @@ bool TzWrite(const std::map<std::string, std::vector<std::uint8_t>>&
         if (name == kOverflowName) {
             continue;   // regenerated below
         }
-        if (data.size() > kMaxMemberSize) {
+        if (!names.insert(name).second) {
+            if (error) *error = "duplicate TZ member: " + name;
+            return false;
+        }
+        if (entries.size() >= kMaxEntries - 1) {
+            if (error) *error = "no room for OVERFLOW entry";
+            return false;
+        }
+        if (data.size() > UINT32_MAX - kHeaderSize - payload.size()) {
             if (error) *error = "member too large: " + name;
             return false;
         }
@@ -320,6 +318,10 @@ bool TzWrite(const std::map<std::string, std::vector<std::uint8_t>>&
     // OVERFLOW covers all real members; its own entry is appended last
     // so the manifest itself is verifiable by index crc as well.
     std::string overflow = BuildOverflow(entries);
+    if (overflow.size() > UINT32_MAX - kHeaderSize - payload.size()) {
+        if (error) *error = "TZ payload exceeds index range";
+        return false;
+    }
     {
         TzEntry e;
         e.name = kOverflowName;
@@ -347,6 +349,10 @@ bool TzWrite(const std::map<std::string, std::vector<std::uint8_t>>&
         PutU32(blob, e.crc32);
     }
 
+    if (blob.size() > kMaxMemberSize) {
+        if (error) *error = "TZ archive exceeds reader size limit";
+        return false;
+    }
     std::ofstream out(out_path, std::ios::binary | std::ios::trunc);
     if (!out) {
         if (error) *error = "cannot write " + out_path;
@@ -354,6 +360,7 @@ bool TzWrite(const std::map<std::string, std::vector<std::uint8_t>>&
     }
     out.write(reinterpret_cast<const char*>(blob.data()),
               static_cast<std::streamsize>(blob.size()));
+    out.close();
     if (!out) {
         if (error) *error = "write failed: " + out_path;
         return false;
@@ -370,12 +377,11 @@ bool TzWriteDir(const std::string& dir, const std::string& out_path,
         return false;
     }
     std::map<std::string, std::vector<std::uint8_t>> files;
-    for (const auto& de :
-         fs::recursive_directory_iterator(dir, ec)) {
-        std::error_code ec2;
-        if (!de.is_regular_file(ec2)) {
-            continue;
-        }
+    for (fs::recursive_directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        const auto& de = *it;
+        const bool regular = de.is_regular_file(ec);
+        if (ec) break;
+        if (!regular) continue;
         const std::string rel =
             TzNormalizeName(
                 fs::relative(de.path(), dir, ec).generic_string());
@@ -390,7 +396,10 @@ bool TzWriteDir(const std::string& dir, const std::string& out_path,
         if (!LoadFile(de.path().string(), &bytes, error)) {
             return false;
         }
-        files[rel] = std::move(bytes);
+        if (!files.emplace(rel, std::move(bytes)).second) {
+            if (error) *error = "duplicate TZ member: " + rel;
+            return false;
+        }
     }
     if (ec) {
         if (error) *error = "directory walk failed: " + ec.message();
@@ -449,18 +458,27 @@ TzVerifyReport TzVerify(const std::string& path,
         while (std::getline(in, line)) {
             ++lineno;
             if (line.empty()) continue;
-            std::istringstream ls(line);
-            std::string hex, name;
-            std::uint64_t size = 0;
-            if (!(ls >> hex >> size >> name) ||
-                hex.size() != 8) {
-                fail("OVERFLOW line " + std::to_string(lineno) +
-                     " malformed");
+            const auto separator = line.find(' ', 9);
+            const auto malformed = [&] {
+                fail("OVERFLOW line " + std::to_string(lineno) + " malformed");
+            };
+            if (separator == std::string::npos || line[8] != ' ') {
+                malformed();
                 continue;
             }
-            listed[name] = {static_cast<std::uint32_t>(
-                                std::stoul(hex, nullptr, 16)),
-                            size};
+            std::uint32_t crc = 0;
+            std::uint64_t size = 0;
+            const auto* begin = line.data();
+            const auto hex = std::from_chars(begin, begin + 8, crc, 16);
+            const auto count = std::from_chars(begin + 9, begin + separator, size);
+            // The remainder is the complete name, including any spaces.
+            const auto name = line.substr(separator + 1);
+            if (hex.ec != std::errc{} || hex.ptr != begin + 8 ||
+                count.ec != std::errc{} || count.ptr != begin + separator ||
+                name == kOverflowName || !TzIsSafeName(name) ||
+                !listed.emplace(name, std::make_pair(crc, size)).second) {
+                malformed();
+            }
         }
         for (const auto& e : arc->Entries()) {
             if (e.name == kOverflowName) continue;

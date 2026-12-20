@@ -2,8 +2,7 @@
 
 #include <string>
 
-#include <absl/strings/str_cat.h>
-#include <range/v3/algorithm/any_of.hpp>
+#include <sstream>
 
 namespace XER::RuntimeSafety {
 
@@ -22,11 +21,9 @@ bool ValidateMemoryGuardSnapshot(const MemoryGuardSnapshot& snapshot, std::strin
 	if (snapshot.hard_limit_mib > 0 && snapshot.warn_limit_mib > 0
 		&& snapshot.warn_limit_mib >= snapshot.hard_limit_mib) {
 		if (error_out != nullptr) {
-			*error_out = absl::StrCat(
-				"memory_warn_mib must be lower than hard memory limit: warn=",
-				snapshot.warn_limit_mib,
-				", hard=",
-				snapshot.hard_limit_mib);
+			*error_out = "memory_warn_mib must be lower than hard memory limit: warn=" +
+				std::to_string(snapshot.warn_limit_mib) + ", hard=" +
+				std::to_string(snapshot.hard_limit_mib);
 		}
 		return false;
 	}
@@ -36,16 +33,17 @@ bool ValidateMemoryGuardSnapshot(const MemoryGuardSnapshot& snapshot, std::strin
 		}
 		return false;
 	}
+	if (error_out) error_out->clear();
 	return true;
 }
 
 std::string BuildMemoryGuardSummary(const MemoryGuardSnapshot& snapshot) {
-	return absl::StrCat(
-		"memory_guard(hard_mib=", snapshot.hard_limit_mib,
-		", warn_mib=", snapshot.warn_limit_mib,
-		", timeout_s=", snapshot.timeout_seconds,
-		", interval_ms=", snapshot.check_interval_ms,
-		")");
+	std::ostringstream out;
+	out << "memory_guard(hard_mib=" << snapshot.hard_limit_mib
+	    << ", warn_mib=" << snapshot.warn_limit_mib
+	    << ", timeout_s=" << snapshot.timeout_seconds
+	    << ", interval_ms=" << snapshot.check_interval_ms << ")";
+	return out.str();
 }
 
 }  // namespace XER::RuntimeSafety

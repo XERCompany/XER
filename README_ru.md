@@ -74,11 +74,22 @@ vulkan), delay-load'ятся из `YA.MediaDecoderUniversal.dll`.
 проверки редактора можно повторить в PowerShell из корня репозитория.
 
 ```powershell
+ctest --test-dir out/build/windows-deps -R '^XER_Reliability_' --no-tests=error --output-on-failure
 ctest --test-dir out/build/windows-deps -R '^XER_VideoEditor_Tests$' --no-tests=error --timeout 600 --output-on-failure
 $bin = 'out/build/windows-deps/bin'
 & "$bin/ztzmake.exe" tools/video_editor/assets/extensions_src/demo -o "$bin/demo_smoke.xexrj"
 & "$bin/ztzvertfy.exe" "$bin/demo_smoke.xexrj" -r manifest.toml -r main.js -r static/index.html -l
 & "$bin/video_editor.exe" --smoke
+```
+
+Переносимые тесты можно запустить без сборки внешних библиотек. После
+Install.ps1 выполните в PowerShell команды ниже. Полная сборка дополнительно
+проверяет кэш, буферы и сетевой клиент, если подключены эти библиотеки.
+
+```powershell
+cmake -S tests/reliability -B out/reliability -G Ninja --toolchain "$PWD/cmake/platforms/windows-clangcl-x64.cmake" -DCMAKE_BUILD_TYPE=Release -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded
+cmake --build out/reliability
+ctest --test-dir out/reliability --no-tests=error --output-on-failure
 ```
 
 ### Linux / macOS

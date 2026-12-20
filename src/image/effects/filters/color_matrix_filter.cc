@@ -40,16 +40,21 @@ ColorMatrixFilter ColorMatrixFilter::Saturate(float s) {
 }
 
 void ColorMatrixFilter::Apply(ImageBuffer& img) const {
-    if (!img.IsValid()) return;
+    if (!detail::SupportsPackedEffects(img)) return;
     uint8_t* d = img.Data();
+    const int red = img.Format() == PixelFormat::BGRA8 ? 2 : 0;
+    const int blue = 2 - red;
     int n = img.Width() * img.Height();
     const float* m = matrix_.data();
     for (int i = 0; i < n; ++i) {
-        float r=d[i*4+0], g=d[i*4+1], b=d[i*4+2], a=d[i*4+3];
-        auto cl=[](float v)->uint8_t{int x=static_cast<int>(v+0.5f);return static_cast<uint8_t>(x<0?0:x>255?255:x);};
-        d[i*4+0]=cl(r*m[0] +g*m[1] +b*m[2] +a*m[3] +m[4]);
+        float r=d[i*4+red], g=d[i*4+1], b=d[i*4+blue], a=d[i*4+3];
+        auto cl = [](float v) -> uint8_t {
+            if (!(v > 0)) return 0;
+            return v >= 255 ? 255 : static_cast<uint8_t>(v + 0.5f);
+        };
+        d[i*4+red]=cl(r*m[0] +g*m[1] +b*m[2] +a*m[3] +m[4]);
         d[i*4+1]=cl(r*m[5] +g*m[6] +b*m[7] +a*m[8] +m[9]);
-        d[i*4+2]=cl(r*m[10]+g*m[11]+b*m[12]+a*m[13]+m[14]);
+        d[i*4+blue]=cl(r*m[10]+g*m[11]+b*m[12]+a*m[13]+m[14]);
         d[i*4+3]=cl(r*m[15]+g*m[16]+b*m[17]+a*m[18]+m[19]);
     }
 }

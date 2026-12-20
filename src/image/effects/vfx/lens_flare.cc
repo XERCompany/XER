@@ -16,7 +16,7 @@ LensFlare::LensFlare(int sx, int sy, float intensity)
 }
 
 void LensFlare::Apply(ImageBuffer& img) const {
-    if (!img.IsValid() || !XER::Bridge::Skia::IsAvailable()) return;
+    if (!detail::SupportsPackedEffects(img) || !XER::Bridge::Skia::IsAvailable()) return;
     int w=img.Width(), h=img.Height();
     int cx=w/2, cy=h/2;
     int ax=2*cx-src_x_, ay=2*cy-src_y_;

@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <vector>
+#include <functional>
 
 namespace XER::Helper {
 
@@ -47,13 +48,27 @@ public:
         return Write(b, 4);
     }
     bool Write(const std::uint8_t* data, std::size_t n) {
+        if (!n) return true;
+        if (!data || n > SIZE_MAX - pos_) return false;
         if (buf_) {
-            buf_->insert(buf_->end(), data, data + n);
+            if (n > buf_->max_size() - buf_->size()) return false;
+            // insert() cannot use iterators into its own vector.
+            const std::less<const std::uint8_t*> less;
+            if (!buf_->empty() && !less(data, buf_->data()) &&
+                less(data, buf_->data() + buf_->size())) {
+                const auto offset = static_cast<std::size_t>(data - buf_->data());
+                const auto old_size = buf_->size();
+                if (n > old_size - offset) return false;
+                buf_->resize(old_size + n);
+                std::memcpy(buf_->data() + old_size, buf_->data() + offset, n);
+            } else {
+                buf_->insert(buf_->end(), data, data + n);
+            }
             pos_ += n;
             return true;
         }
-        if (pos_ + n > capacity_) return false;
-        std::memcpy(span_ + pos_, data, n);
+        if (!span_ || n > capacity_ - pos_) return false;
+        std::memmove(span_ + pos_, data, n);
         pos_ += n;
         return true;
     }

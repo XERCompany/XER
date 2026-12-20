@@ -47,8 +47,15 @@ public:
         return g.RemoveNode(id_);
     }
     bool Revert(Graph& g) override {
+        if (links_.empty()) return g.InsertNode(node_);
+        Graph before(g);
         if (!g.InsertNode(node_)) return false;
-        for (const auto& l : links_) g.InsertLink(l);
+        for (const auto& link : links_) {
+            if (!g.InsertLink(link)) {
+                g = std::move(before);
+                return false;
+            }
+        }
         return true;
     }
     std::string Label() const override { return "Remove " + node_.title; }
@@ -72,9 +79,9 @@ public:
         return g.InsertLink(link_, &error_);
     }
     bool Revert(Graph& g) override {
-        if (!g.Disconnect(link_.id)) return false;
-        if (replaced_) g.InsertLink(*replaced_);
-        return true;
+        if (!replaced_) return g.Disconnect(link_.id);
+        // InsertLink validates first and replaces the current input atomically.
+        return g.FindLink(link_.id) && g.InsertLink(*replaced_);
     }
     std::string Label() const override { return "Connect"; }
     LinkId id() const { return link_.id; }
@@ -141,12 +148,17 @@ public:
         if (!n) return false;
         if (!captured_) {
             auto it = n->params.find(name_);
-            old_ = it == n->params.end() ? Value() : it->second;
+            existed_ = it != n->params.end();
+            if (existed_) old_ = it->second;
             captured_ = true;
         }
         return g.SetParam(id_, name_, new_);
     }
-    bool Revert(Graph& g) override { return g.SetParam(id_, name_, old_); }
+    bool Revert(Graph& g) override {
+        if (!g.SetParam(id_, name_, old_)) return false;
+        if (!existed_) g.FindNode(id_)->params.erase(name_);
+        return true;
+    }
     std::string Label() const override { return "Set " + name_; }
     bool MergeWith(const Command& other) override {
         const auto* s = dynamic_cast<const SetParamCommand*>(&other);
@@ -159,6 +171,7 @@ private:
     NodeId id_;
     std::string name_;
     Value new_, old_;
+    bool existed_ = false;
     bool captured_ = false;
 };
  
@@ -223,11 +236,23 @@ class History::MacroCommand : public Command {
 public:
     explicit MacroCommand(std::string label) : label_(std::move(label)) {}
     bool Apply(Graph& g) override {
-        for (auto& c : commands_) if (!c->Apply(g)) return false;
+        Graph before(g);
+        for (auto& c : commands_) {
+            if (!c->Apply(g)) {
+                g = std::move(before);
+                return false;
+            }
+        }
         return true;
     }
     bool Revert(Graph& g) override {
-        for (auto it = commands_.rbegin(); it != commands_.rend(); ++it) (*it)->Revert(g);
+        Graph before(g);
+        for (auto it = commands_.rbegin(); it != commands_.rend(); ++it) {
+            if (!(*it)->Revert(g)) {
+                g = std::move(before);
+                return false;
+            }
+        }
         return true;
     }
     std::string Label() const override { return label_; }
@@ -258,19 +283,17 @@ bool History::Execute(std::unique_ptr<Command> command) {
  
 bool History::Undo() {
     if (undo_.empty() || !macro_stack_.empty()) return false;
-    auto cmd = std::move(undo_.back());
+    if (!undo_.back()->Revert(graph_)) return false;
+    redo_.push_back(std::move(undo_.back()));
     undo_.pop_back();
-    cmd->Revert(graph_);
-    redo_.push_back(std::move(cmd));
     return true;
 }
  
 bool History::Redo() {
     if (redo_.empty() || !macro_stack_.empty()) return false;
-    auto cmd = std::move(redo_.back());
+    if (!redo_.back()->Apply(graph_)) return false;
+    undo_.push_back(std::move(redo_.back()));
     redo_.pop_back();
-    if (!cmd->Apply(graph_)) return false;
-    undo_.push_back(std::move(cmd));
     return true;
 }
  
@@ -347,7 +370,9 @@ bool History::AddGroup(Group group) {
 }
 
 bool History::RemoveGroup(uint64_t group_id) {
-    return Execute(std::make_unique<GroupCommand>(Group{.id = group_id}, false));
+    Group group;
+    group.id = group_id;
+    return Execute(std::make_unique<GroupCommand>(std::move(group), false));
 }
  
 NodeId History::CollapseToSubgraph(const std::vector<NodeId>& nodes, std::string* error_out) {

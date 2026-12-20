@@ -87,6 +87,12 @@ jobs:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: cmake --build --preset windows-deps
 
+      - name: Run source reliability tests
+        shell: pwsh
+        run: >
+          ctest --test-dir out/build/windows-deps -R '^XER_Reliability_'
+          --no-tests=error --output-on-failure
+
       - name: Test Studio and extension packaging
         timeout-minutes: 20
         uses: ./.github/actions/studio-checks

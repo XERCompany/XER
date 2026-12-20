@@ -20,13 +20,13 @@ public:
     std::size_t Size() const { return data_.size(); }
 
     bool U16(std::size_t off, std::uint16_t* out) const {
-        if (off + 2 > data_.size()) return false;
+        if (off > data_.size() || data_.size() - off < 2) return false;
         *out = static_cast<std::uint16_t>(data_[off]) |
                static_cast<std::uint16_t>(data_[off + 1] << 8);
         return true;
     }
     bool U32(std::size_t off, std::uint32_t* out) const {
-        if (off + 4 > data_.size()) return false;
+        if (off > data_.size() || data_.size() - off < 4) return false;
         *out = static_cast<std::uint32_t>(data_[off]) |
                (static_cast<std::uint32_t>(data_[off + 1]) << 8) |
                (static_cast<std::uint32_t>(data_[off + 2]) << 16) |
@@ -44,7 +44,7 @@ public:
     bool CString(std::size_t off, std::size_t max_len, std::string* out) const {
         if (off >= data_.size()) return false;
         const std::size_t end =
-            (off + max_len <= data_.size()) ? off + max_len : data_.size();
+            (max_len <= data_.size() - off) ? off + max_len : data_.size();
         std::size_t nul = off;
         while (nul < end && data_[nul] != 0) ++nul;
         if (nul == end) return false;  // unterminated inside the image
@@ -92,6 +92,7 @@ bool ReadPeImports(const std::filesystem::path& pe_path, PeImportInfo* out,
         if (error != nullptr) *error = "out parameter is null";
         return false;
     }
+    if (error) error->clear();
     out->imports.clear();
     out->delay_imports.clear();
 
@@ -112,7 +113,7 @@ bool ReadPeImports(const std::filesystem::path& pe_path, PeImportInfo* out,
     }
     std::uint32_t lfanew = 0;
     if (!pe.U32(0x3C, &lfanew) ||
-        lfanew + 4 + 20 > pe.Size()) {
+        lfanew > pe.Size() || pe.Size() - lfanew < 24) {
         if (error != nullptr)
             *error = pe_path.string() + ": truncated DOS/PE header";
         return false;
@@ -124,7 +125,7 @@ bool ReadPeImports(const std::filesystem::path& pe_path, PeImportInfo* out,
         return false;
     }
 
-    const std::size_t coff = lfanew + 4;
+    const std::size_t coff = static_cast<std::size_t>(lfanew) + 4;
     std::uint16_t num_sections = 0, opt_size = 0;
     if (!pe.U16(coff + 2, &num_sections) ||
         !pe.U16(coff + 16, &opt_size)) {
@@ -133,7 +134,7 @@ bool ReadPeImports(const std::filesystem::path& pe_path, PeImportInfo* out,
         return false;
     }
     const std::size_t opt = coff + 20;
-    if (opt + opt_size > pe.Size() || opt_size < 96) {
+    if (opt_size > pe.Size() - opt || opt_size < 96) {
         if (error != nullptr)
             *error = pe_path.string() + ": truncated optional header";
         return false;
@@ -145,6 +146,10 @@ bool ReadPeImports(const std::filesystem::path& pe_path, PeImportInfo* out,
     if (magic != 0x10B && !pe32plus) {
         if (error != nullptr)
             *error = pe_path.string() + ": unknown optional-header magic";
+        return false;
+    }
+    if (pe32plus && opt_size < 112) {
+        if (error) *error = pe_path.string() + ": truncated PE32+ optional header";
         return false;
     }
     // NumberOfRvaAndSizes sits at offset 92 (PE32) / 108 (PE32+);

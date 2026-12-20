@@ -4,7 +4,7 @@
 namespace image {
 
 void BlurFilter::Apply(ImageBuffer& img) const {
-    if (!img.IsValid()) return;
+    if (!detail::SupportsPackedEffects(img)) return;
     int w = img.Width(), h = img.Height();
     std::vector<uint32_t> px(w * h);
     const uint8_t* d = img.Data();

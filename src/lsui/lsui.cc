@@ -871,6 +871,8 @@ bool LoadHelpersImpl(lua_State* L) {
 int RunLoopImpl();
 
 int RunScriptImpl(lua_State* L, const char* path) {
+    if (!L || !path || !*path) return 1;
+    g_quit = false;
     g_L = L;
     if (!LoadHelpersImpl(L)) {
         XER::Flux::Core::LogError("lsui", "helpers: %s",
@@ -886,7 +888,14 @@ int RunScriptImpl(lua_State* L, const char* path) {
 }
 
 void ShutdownAllImpl() {
-    for (auto& [hwnd, w] : g_wins) {
+    // DestroyWindow delivers WM_DESTROY synchronously. Detach ownership
+    // before dispatch so the handler cannot erase the current iterator or
+    // release the Lua reference twice.
+    g_quit = true;
+    while (!g_wins.empty()) {
+        auto node = g_wins.extract(g_wins.begin());
+        const auto hwnd = node.key();
+        auto& w = node.mapped();
         KillTimer(hwnd, kTickTimer);
         w->canvas.Destroy();
         if (w->ref != LUA_NOREF && g_L) {
@@ -894,7 +903,7 @@ void ShutdownAllImpl() {
         }
         DestroyWindow(hwnd);
     }
-    g_wins.clear();
+    g_L = nullptr;
 }
 
 int RunLoopImpl() {
@@ -908,7 +917,7 @@ int RunLoopImpl() {
         if (g_quit || g_wins.empty()) break;
         MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT);
     }
-    return g_quit ? 0 : 0;
+    return 0;
 }
 
 } // namespace

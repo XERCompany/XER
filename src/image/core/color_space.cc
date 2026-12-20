@@ -47,10 +47,11 @@ static uint8_t LinearToSRGB(float l) {
 
 void ConvertColorSpace(std::vector<uint8_t>& pixels, int w, int h,
                        ColorSpace src, ColorSpace dst) {
+    if (w <= 0 || h <= 0 || static_cast<std::size_t>(w) > pixels.size() / 4 / h) return;
     if (src == dst) return;
     // sRGB → Linear
     if (src == ColorSpace::sRGB && dst == ColorSpace::LinearRGB) {
-        for (int i = 0, n = w * h; i < n; ++i) {
+        for (std::size_t i = 0, n = static_cast<std::size_t>(w) * h; i < n; ++i) {
             pixels[i*4+0] = static_cast<uint8_t>(SRGBtoLinear(pixels[i*4+0]) * 255.0f);
             pixels[i*4+1] = static_cast<uint8_t>(SRGBtoLinear(pixels[i*4+1]) * 255.0f);
             pixels[i*4+2] = static_cast<uint8_t>(SRGBtoLinear(pixels[i*4+2]) * 255.0f);
@@ -59,7 +60,7 @@ void ConvertColorSpace(std::vector<uint8_t>& pixels, int w, int h,
     }
     // Linear → sRGB
     if (src == ColorSpace::LinearRGB && dst == ColorSpace::sRGB) {
-        for (int i = 0, n = w * h; i < n; ++i) {
+        for (std::size_t i = 0, n = static_cast<std::size_t>(w) * h; i < n; ++i) {
             pixels[i*4+0] = LinearToSRGB(pixels[i*4+0] / 255.0f);
             pixels[i*4+1] = LinearToSRGB(pixels[i*4+1] / 255.0f);
             pixels[i*4+2] = LinearToSRGB(pixels[i*4+2] / 255.0f);
@@ -78,8 +79,9 @@ void ApplyLUT(std::vector<uint8_t>& pixels, int w, int h,
               const std::vector<uint8_t>& lut_r,
               const std::vector<uint8_t>& lut_g,
               const std::vector<uint8_t>& lut_b) {
+    if (w <= 0 || h <= 0 || static_cast<std::size_t>(w) > pixels.size() / 4 / h) return;
     if (lut_r.size() < 256 || lut_g.size() < 256 || lut_b.size() < 256) return;
-    for (int i = 0, n = w * h; i < n; ++i) {
+    for (std::size_t i = 0, n = static_cast<std::size_t>(w) * h; i < n; ++i) {
         pixels[i*4+0] = lut_r[pixels[i*4+0]];
         pixels[i*4+1] = lut_g[pixels[i*4+1]];
         pixels[i*4+2] = lut_b[pixels[i*4+2]];

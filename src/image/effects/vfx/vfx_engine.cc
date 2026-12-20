@@ -85,6 +85,8 @@ void VfxEngine::AddVignette(double strength, double feather) {
     });
 }
 
-void VfxEngine::Process(ImageBuffer& img) const { chain_.Apply(img); }
+void VfxEngine::Process(ImageBuffer& img) const {
+    if (detail::SupportsPackedEffects(img)) chain_.Apply(img);
+}
 
 }  // namespace image

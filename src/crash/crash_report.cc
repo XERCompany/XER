@@ -3,6 +3,8 @@
 #include <signal.h>
 
 #include <chrono>
+#include <ctime>
+#include <string_view>
 #include <cstdio>
 #include <iomanip>
 #include <sstream>
@@ -16,7 +18,9 @@ const char* CrashReport::SignalName(int sig) {
         case SIGSEGV: return "SIGSEGV (Segmentation fault)";
         case SIGABRT: return "SIGABRT (Abort)";
         case SIGFPE:  return "SIGFPE  (Floating-point exception)";
+#ifdef SIGBUS
         case SIGBUS:  return "SIGBUS  (Bus error)";
+#endif
         case SIGILL:  return "SIGILL  (Illegal instruction)";
         default:      return "UNKNOWN";
     }
@@ -32,7 +36,13 @@ std::string Now() {
     const auto tp  = std::chrono::system_clock::now();
     const std::time_t t = std::chrono::system_clock::to_time_t(tp);
     std::ostringstream ss;
-    ss << std::put_time(std::localtime(&t), "%Y-%m-%d %H:%M:%S");
+    std::tm local{};
+#ifdef _WIN32
+    if (localtime_s(&local, &t) != 0) return "unknown";
+#else
+    if (!localtime_r(&t, &local)) return "unknown";
+#endif
+    ss << std::put_time(&local, "%Y-%m-%d %H:%M:%S");
     return ss.str();
 }
 

@@ -447,28 +447,25 @@ struct CudaVideoDecoder::Impl {
 #if XER_GPV_HAS_LIBYUV
         if (src_fmt == AV_PIX_FMT_YUV420P && src->data[1] &&
             src->data[2]) {
-            libyuv::I420ToARGB(
+            return libyuv::I420ToARGB(
                 src->data[0], src->linesize[0],
                 src->data[1], src->linesize[1],
                 src->data[2], src->linesize[2],
-                dst, src_w * 4, src_w, src_h);
-            return true;
+                dst, src_w * 4, src_w, src_h) == 0;
         }
         if (src_fmt == AV_PIX_FMT_NV12 && src->data[1]) {
-            libyuv::NV12ToARGB(
+            return libyuv::NV12ToARGB(
                 src->data[0], src->linesize[0],
                 src->data[1], src->linesize[1],
-                dst, src_w * 4, src_w, src_h);
-            return true;
+                dst, src_w * 4, src_w, src_h) == 0;
         }
         if (src_fmt == AV_PIX_FMT_YUV422P && src->data[1] &&
             src->data[2]) {
-            libyuv::I422ToARGB(
+            return libyuv::I422ToARGB(
                 src->data[0], src->linesize[0],
                 src->data[1], src->linesize[1],
                 src->data[2], src->linesize[2],
-                dst, src_w * 4, src_w, src_h);
-            return true;
+                dst, src_w * 4, src_w, src_h) == 0;
         }
 #endif
         if (sws == nullptr || sws_src_format != src_fmt ||
@@ -479,7 +476,7 @@ struct CudaVideoDecoder::Impl {
             }
             sws = sws_getContext(src_w, src_h,
                                  static_cast<AVPixelFormat>(src_fmt),
-                                 width, height, AV_PIX_FMT_BGRA,
+                                 src_w, src_h, AV_PIX_FMT_BGRA,
                                  SWS_BILINEAR, nullptr, nullptr,
                                  nullptr);
             if (sws == nullptr) {
@@ -489,11 +486,10 @@ struct CudaVideoDecoder::Impl {
             sws_src_w = src_w;
             sws_src_h = src_h;
         }
-        uint8_t* dst_planes[1] = {dst};
-        int dst_stride[1] = {width * 4};
-        sws_scale(sws, src->data, src->linesize, 0, src_h, dst_planes,
-                  dst_stride);
-        return true;
+        uint8_t* dst_planes[4] = {dst};
+        int dst_stride[4] = {src_w * 4};
+        return sws_scale(sws, src->data, src->linesize, 0, src_h, dst_planes,
+                         dst_stride) == src_h;
     }
 #else
     bool audio_tap = false;
@@ -726,6 +722,7 @@ bool CudaVideoDecoder::NextFrame(video::Frame* out) {
                 return false;
             }
             if (!p.ConvertToBgra(src, out->Data())) {
+                out->Release();
                 av_frame_unref(p.frame);
                 return false;
             }

@@ -158,7 +158,9 @@ double EstimateBpm(const std::vector<float>& mono, int sample_rate) {
 }  // namespace
 
 bool AnalyzeAudioBuffer(const AudioBuffer& audio, AudioProbeReport* report, std::string* error) {
-    if (report == nullptr || audio.samples.empty() || audio.channels <= 0 || audio.sample_rate <= 0) {
+    if (report == nullptr || audio.samples.empty() || audio.channels <= 0 || audio.sample_rate <= 0 ||
+        audio.samples.size() % audio.channels != 0 ||
+        !std::all_of(audio.samples.begin(), audio.samples.end(), [](float x) { return std::isfinite(x); })) {
         SetError(error, "invalid audio buffer for analysis");
         return false;
     }
@@ -183,6 +185,7 @@ bool AnalyzeAudioBuffer(const AudioBuffer& audio, AudioProbeReport* report, std:
     const SpectrumResult spectrum = AnalyzeSpectrum(mono, audio.sample_rate);
     report->spectrum_bands = spectrum.bands;
     report->dominant_frequency_hz = spectrum.dominant_frequency_hz;
+    if (error) error->clear();
     return true;
 }
 

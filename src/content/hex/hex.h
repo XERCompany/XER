@@ -111,7 +111,7 @@ inline bool IsPrintable(unsigned char c) { return c >= 32 && c <= 126; }
 inline std::string Dump(std::string_view data, int bytes_per_line = 16) {
     if (bytes_per_line <= 0) bytes_per_line = 16;
     std::string out;
-    char tmp[16];
+    char tmp[2 * sizeof(std::size_t) + 3];  // hex offset, two spaces and NUL
     const std::size_t bpl = static_cast<std::size_t>(bytes_per_line);
     for (std::size_t base = 0; base < data.size(); base += bpl) {
         const std::size_t n = std::min(data.size() - base, bpl);
@@ -137,6 +137,7 @@ inline std::string Dump(std::string_view data, int bytes_per_line = 16) {
 
 inline std::string Dump(const void* data, std::size_t size,
                         int bytes_per_line = 16) {
+    if (!data || !size) return {};
     return Dump(std::string_view(static_cast<const char*>(data), size),
                 bytes_per_line);
 }

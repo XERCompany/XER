@@ -21,13 +21,15 @@ std::uint64_t EventRouter::Subscribe(const std::string& topic, const std::string
 }
 
 bool EventRouter::Unsubscribe(std::uint64_t token) {
-    for (auto& [_, list] : subscriptions_) {
+    for (auto topic = subscriptions_.begin(); topic != subscriptions_.end(); ++topic) {
+        auto& list = topic->second;
         const auto it = std::remove_if(list.begin(), list.end(), [token](const Subscription& item) {
             return item.token == token;
         });
 
         if (it != list.end()) {
             list.erase(it, list.end());
+            if (list.empty()) subscriptions_.erase(topic);
             return true;
         }
     }
@@ -40,27 +42,20 @@ std::size_t EventRouter::Publish(const std::string& topic, const std::string& te
     }
 
     const std::string normalized_topic = XER::JavaScript::Common::TextNormalizer::NormalizeTopic(topic);
-    std::size_t delivered = 0;
-
-    auto publish_from = [&](const std::string& key) {
-        auto* list = FindTopicSubscriptions(key);
-        if (list == nullptr) {
-            return;
-        }
-
-        for (const Subscription& sub : *list) {
-            if (bridge_->Invoke(sub.handler_name, normalized_topic, text, sequence_)) {
-                ++delivered;
-            }
-        }
-    };
-
-    publish_from(normalized_topic);
+    // A handler can subscribe, unsubscribe or publish recursively.
+    // Freeze both recipient lists and the sequence for this delivery.
+    const auto sequence = sequence_++;
+    std::vector<Subscription> recipients;
+    if (auto* list = FindTopicSubscriptions(normalized_topic)) recipients = *list;
     if (normalized_topic != "*") {
-        publish_from("*");
+        if (auto* list = FindTopicSubscriptions("*"))
+            recipients.insert(recipients.end(), list->begin(), list->end());
     }
 
-    ++sequence_;
+    std::size_t delivered = 0;
+    for (const auto& sub : recipients) {
+        if (bridge_->Invoke(sub.handler_name, normalized_topic, text, sequence)) ++delivered;
+    }
     return delivered;
 }
 

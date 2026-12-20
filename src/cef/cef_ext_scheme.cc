@@ -2,6 +2,8 @@
 #include "cef_ext_scheme.h"
 
 #include "tz/tz.h"
+#include <algorithm>
+#include <cstring>
 
 #if defined(XER_HAS_CEF)
 #include "cef_scheme.h"
@@ -23,6 +25,7 @@ std::unordered_map<std::string, std::shared_ptr<Tz::TzArchive>>
 // header). Guarded by g_mutex like the map — set once at startup.
 ExtSchemeProvider g_provider = nullptr;
 
+#if defined(XER_HAS_CEF)
 std::string ExtMimeType(const std::string& name) {
     const auto dot = name.find_last_of('.');
     if (dot == std::string::npos) return "application/octet-stream";
@@ -42,6 +45,7 @@ std::string ExtMimeType(const std::string& name) {
     const auto it = kMime.find(ext);
     return it == kMime.end() ? "application/octet-stream" : it->second;
 }
+#endif
 
 }  // namespace
 
@@ -78,6 +82,7 @@ void ExtSchemeSetProvider(ExtSchemeProvider provider) {
 bool ExtSchemeServeMember(const std::string& ext_id,
                           const std::string& member,
                           std::vector<uint8_t>* bytes_out) {
+    if (!bytes_out) return false;
     if (const auto archive = ExtSchemeLookup(ext_id);
         archive && archive->Read(member, bytes_out)) {
         return true;
@@ -139,11 +144,11 @@ public:
 
     bool Read(void* data_out, int bytes_to_read, int& bytes_read,
               CefRefPtr<CefResourceReadCallback> callback) override {
-        const size_t remaining = bytes_.size() - offset_;
-        if (remaining == 0) {
+        if (!data_out || bytes_to_read <= 0 || offset_ >= bytes_.size()) {
             bytes_read = 0;
             return false;
         }
+        const size_t remaining = bytes_.size() - offset_;
         const size_t n =
             std::min(remaining, static_cast<size_t>(bytes_to_read));
         std::memcpy(data_out, bytes_.data() + offset_, n);

@@ -3,6 +3,7 @@
 #include "color_space.h"
 #include <vector>
 #include <cstdint>
+#include <climits>
 #include <string>
 
 namespace image {
@@ -14,15 +15,28 @@ public:
     ImageBuffer(int width, int height, PixelFormat fmt = PixelFormat::RGBA8,
                 ColorSpace cs = ColorSpace::sRGB);
 
-    bool IsValid() const { return width_ > 0 && height_ > 0 && !data_.empty(); }
+    bool IsValid() const {
+        if (width_ <= 0 || height_ <= 0) return false;
+        if (fmt_ == PixelFormat::RGBA32F)
+            return float_data_.size() == static_cast<std::size_t>(width_) * height_ * 4;
+        return !data_.empty();
+    }
     int  Width()   const { return width_; }
     int  Height()  const { return height_; }
     PixelFormat Format()     const { return fmt_; }
     ColorSpace  GetColorSpace() const { return cs_; }
 
-    uint8_t*       Data()       { return data_.data(); }
-    const uint8_t* Data() const { return data_.data(); }
-    std::size_t    DataSize()   const { return data_.size(); }
+    uint8_t* Data() {
+        return fmt_ == PixelFormat::RGBA32F
+            ? reinterpret_cast<uint8_t*>(float_data_.data()) : data_.data();
+    }
+    const uint8_t* Data() const {
+        return fmt_ == PixelFormat::RGBA32F
+            ? reinterpret_cast<const uint8_t*>(float_data_.data()) : data_.data();
+    }
+    std::size_t DataSize() const {
+        return fmt_ == PixelFormat::RGBA32F ? float_data_.size() * sizeof(float) : data_.size();
+    }
 
     /// Reference to the HDR float plane (RGBA32F, 16 bytes per pixel).
     std::vector<float>&       FloatData()       { return float_data_; }
@@ -52,5 +66,14 @@ private:
     std::vector<uint8_t> data_;
     std::vector<float>   float_data_;
 };
+
+namespace detail {
+// The effect kernels index four consecutive bytes per pixel using int.
+inline bool SupportsPackedEffects(const ImageBuffer& img) {
+    return img.IsValid() && (img.Format() == PixelFormat::RGBA8 ||
+                            img.Format() == PixelFormat::BGRA8) &&
+           img.DataSize() <= static_cast<std::size_t>(INT_MAX);
+}
+}  // namespace detail
 
 }  // namespace image

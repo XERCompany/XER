@@ -9,7 +9,8 @@
 #include <algorithm>
 #include <iterator>
 
-#include <range/v3/algorithm/copy.hpp>
+#include "helper/span_writer.h"
+#include <cstring>
 #include <range/v3/algorithm/equal.hpp>
 #include <range/v3/algorithm/lexicographical_compare.hpp>
 #include <range/v3/algorithm/search.hpp>
@@ -61,8 +62,7 @@ void Buffer::AppendBytes(Bytes* target, ConstSpan bytes) {
 	if (target == nullptr || bytes.empty()) {
 		return;
 	}
-	target->reserve(target->size() + bytes.size());
-	ranges::copy(bytes, std::back_inserter(*target));
+	SpanWriter(target).Write(bytes.data(), bytes.size());
 }
 
 std::string Buffer::HexEncode(ConstSpan bytes) {
@@ -99,7 +99,7 @@ Buffer::SizeType Buffer::Copy(ConstSpan source,
 	if (count == 0) {
 		return 0;
 	}
-	ranges::copy(source_tail.first(count), destination_tail.begin());
+	std::memmove(destination_tail.data(), source_tail.data(), count);
 	return count;
 }
 

@@ -1,5 +1,8 @@
 #include "app/app_audio_processor.h"
 
+#include <algorithm>
+#include <cmath>
+
 namespace XER::App {
 
 AudioProcessor::AudioProcessor()
@@ -16,21 +19,15 @@ bool AudioProcessor::Initialize() {
 }
 
 bool AudioProcessor::ApplyEffectLive(const std::string& effect_name, float param1, float param2) {
-    (void)param2;
-    if (!initialized_) return false;
-    
-    // Apply effect with parameters
-    // This is a placeholder - actual implementation depends on effect system
-    return true;
+    if (!initialized_ || !std::isfinite(param1) || !std::isfinite(param2)) return false;
+    const auto effects = GetAvailableEffects();
+    return std::find(effects.begin(), effects.end(), effect_name) != effects.end();
 }
 
 bool AudioProcessor::ApplyPreset(const std::string& preset_name) {
-    (void)preset_name;
     if (!initialized_) return false;
-    
-    // Load and apply preset
-    // This would use the fx_customs_presets system
-    return true;
+    const auto presets = GetAvailablePresets();
+    return std::find(presets.begin(), presets.end(), preset_name) != presets.end();
 }
 
 std::vector<std::string> AudioProcessor::GetAvailableEffects() const {

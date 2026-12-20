@@ -13,6 +13,10 @@
 
 namespace XER::AsyncIO::IO::Async {
 
+namespace {
+thread_local IOThreadPool* current_pool = nullptr;
+}
+
 // Returns the thread count to use for the shared instance.
 // Respects ENGINE_ASYNC_IO_WORKERS (first choice) and ENGINE_MAX_CPU_THREADS (fallback).
 static size_t ResolveSharedThreadCount() {
@@ -103,52 +107,68 @@ IOThreadPool::~IOThreadPool() {
 }
 
 void IOThreadPool::Start() {
-    std::lock_guard lock(mutex_);
+    std::unique_lock lock(mutex_);
     if (started_) {
         return;
     }
 
     stopping_ = false;
-    started_ = true;
     workers_.reserve(configured_thread_count_);
-    for (size_t i = 0; i < configured_thread_count_; ++i) {
-        workers_.emplace_back(&IOThreadPool::WorkerLoop, this);
+    started_ = true;
+    try {
+        for (size_t i = 0; i < configured_thread_count_; ++i) {
+            workers_.emplace_back(&IOThreadPool::WorkerLoop, this);
+        }
+    } catch (...) {
+        // A partially constructed pool must not destroy joinable threads.
+        stopping_ = true;
+        lock.unlock();
+        cv_.notify_all();
+        for (auto& worker : workers_) worker.join();
+        lock.lock();
+        workers_.clear();
+        started_ = stopping_ = false;
+        idle_cv_.notify_all();
+        throw;
     }
 }
 
 void IOThreadPool::Stop() {
+    // A pool worker cannot join itself or wait for a concurrent join.
+    if (current_pool == this) return;
     {
-        std::lock_guard lock(mutex_);
-        if (!started_) {
+        std::unique_lock lock(mutex_);
+        if (stopping_) {
+            idle_cv_.wait(lock, [this] { return !stopping_; });
             return;
         }
+        if (!started_) return;
         stopping_ = true;
     }
     cv_.notify_all();
-    idle_cv_.notify_all();  // wake WaitAll so it can observe shutdown
 
     for (auto &worker : workers_) {
         if (worker.joinable()) {
             worker.join();
         }
     }
-    workers_.clear();
     {
         std::lock_guard lock(mutex_);
+        workers_.clear();
+        stopping_ = false;
         started_ = false;
         while (!tasks_.empty()) {
             tasks_.pop();
         }
         active_tasks_ = 0;
     }
+    idle_cv_.notify_all();
 }
 
 void IOThreadPool::Enqueue(std::function<void()> task) {
-    {
-        std::lock_guard lock(mutex_);
-        tasks_.push(std::move(task));
-    }
-    cv_.notify_one();
+    // Release rejected work immediately so futures observe broken_promise
+    // instead of waiting forever or running unexpectedly after a restart.
+    TryEnqueue(std::move(task));
 }
 
 bool IOThreadPool::TryEnqueue(std::function<void()> task, size_t max_pending) {
@@ -165,7 +185,7 @@ bool IOThreadPool::TryEnqueue(std::function<void()> task, size_t max_pending) {
 void IOThreadPool::WaitAll() {
     std::unique_lock lock(mutex_);
     idle_cv_.wait(lock, [this] {
-        return (!started_ || stopping_) || (tasks_.empty() && active_tasks_ == 0);
+        return tasks_.empty() && active_tasks_ == 0;
     });
 }
 
@@ -185,6 +205,7 @@ bool IOThreadPool::IsRunning() const {
 }
 
 void IOThreadPool::WorkerLoop() {
+    current_pool = this;
     ApplyThreadSettings();
     while (true) {
         std::function<void()> task;
@@ -213,8 +234,8 @@ void IOThreadPool::WorkerLoop() {
         {
             std::lock_guard lock(mutex_);
             --active_tasks_;
+            if (active_tasks_ == 0 && tasks_.empty()) idle_cv_.notify_all();
         }
-        idle_cv_.notify_one();
     }
 }
 

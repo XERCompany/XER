@@ -14,9 +14,16 @@ void IOCacheManager::Put(const std::string &key, std::vector<std::uint8_t> data)
         cacheMap_.erase(it);
     }
 
-    sizeBytes_ += data.size();
+    // An uncacheable replacement invalidates only its own key.
+    if (data.size() > capacityBytes_ || capacityBytes_ == 0) return;
     cacheList_.push_front({key, std::move(data)});
-    cacheMap_[key] = cacheList_.begin();
+    try {
+        cacheMap_.emplace(key, cacheList_.begin());
+    } catch (...) {
+        cacheList_.pop_front();
+        throw;
+    }
+    sizeBytes_ += cacheList_.front().value.size();
     EvictIfNeeded();
 }
 

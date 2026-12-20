@@ -1,3 +1,5 @@
+add_subdirectory(reliability)
+
 add_executable(XER_UI_Tests
     ui/test_main.cc
     ui/test_harness.h
