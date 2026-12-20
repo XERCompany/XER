@@ -1811,6 +1811,12 @@ ep_cmake(leptonica
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/lzma_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/lzma_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          # upstream installs lept_Release.pc — pkg-config probes the bare lept.
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         # the generated LeptonicaConfig.cmake substitutes the dependency
+         # conditions with empty if() — find_dependency never runs and the
+         # exported target's transitive WebP/openjp2 references dangle.
+         # XER always builds leptonica with the full image chain.
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/cmake/templates/LeptonicaConfig.cmake.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/cfgwebp_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/cfgwebp_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/cmake/templates/LeptonicaConfig.cmake.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/cfgopenjpeg_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/leptonica/cfgopenjpeg_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 ep_cmake(tesseract
