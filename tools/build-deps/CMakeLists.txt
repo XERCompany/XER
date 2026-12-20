@@ -1521,6 +1521,13 @@ ep_cmake(srt
 ExternalProject_Add_Step(srt libalias
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
             "${XER_PREFIX}/lib/srt_static.lib" "${XER_PREFIX}/lib/srt.lib"
+    # upstream emits 'ws2_32.lib' in Libs.private — a bare filename that
+    # compile probes mistake for a source input; use the -l spelling.
+    COMMAND "${CMAKE_COMMAND}"
+            "-DFILE=${XER_PREFIX}/lib/pkgconfig/srt.pc"
+            "-DMATCH=Libs.private:  ws2_32.lib"
+            "-DREPLACE=Libs.private: -lws2_32"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     DEPENDEES install)
 
 # srt/libssh link openssl as their crypto backend — without the edge their
