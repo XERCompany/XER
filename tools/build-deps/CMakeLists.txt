@@ -360,6 +360,13 @@ function(ep_automake name)
         set(_pathsep ";")
         set(_sysdir ";C:/Windows/System32")
     endif()
+    # pkg-config-lite is a native win32 binary — its search-path list
+    # separator is ';' regardless of the posix shell driving it.
+    if(CMAKE_HOST_WIN32)
+        set(_pcpathsep ";")
+    else()
+        set(_pcpathsep ":")
+    endif()
     string(REPLACE ";" "${_pathsep}" _path_prepend_h "${_path_prepend}")
     if(CMAKE_HOST_UNIX)
         set(_pathtail "${_pathsep}$ENV{PATH}")
@@ -388,9 +395,9 @@ function(ep_automake name)
 "
         "export INCLUDE='${_prefix_fw}/include;${_xwin_fw}/VC/Tools/MSVC/${XER_MSVC_VER}/include;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/ucrt;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/um;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/shared;${_xwin_fw}/Windows Kits/10/include/${XER_WINSDK_VER}/winrt'
 "
-        "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig:${_prefix_fw}/share/pkgconfig'
+        "export PKG_CONFIG_PATH='${_prefix_fw}/lib/pkgconfig${_pcpathsep}${_prefix_fw}/share/pkgconfig'
 "
-        "export PKG_CONFIG_LIBDIR='${_prefix_fw}/lib/pkgconfig:${_prefix_fw}/share/pkgconfig'
+        "export PKG_CONFIG_LIBDIR='${_prefix_fw}/lib/pkgconfig${_pcpathsep}${_prefix_fw}/share/pkgconfig'
 "
     )
     foreach(_ev IN LISTS E_ENV)
