@@ -1475,7 +1475,7 @@ ep_cmake(srt
 # srt/libssh link openssl as their crypto backend — without the edge their
 # configure probes race the openssl build (ninja schedules them in parallel).
 ExternalProject_Add_StepDependencies(srt configure openssl)
-ExternalProject_Add_StepDependencies(libssh configure openssl)
+ExternalProject_Add_StepDependencies(libssh configure openssl zlib)
 
 
 ep_cmake(chromaprint
