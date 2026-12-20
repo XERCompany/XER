@@ -166,6 +166,31 @@ elseif(STEP STREQUAL "install")
 "
             "Cflags: -I\${includedir}
 ")
+        # upstream ships per-library pcs too — consumers like srt put
+        # 'libcrypto' in their Requires.private.
+        foreach(_part ssl crypto)
+            file(WRITE "${PREFIX}/lib/pkgconfig/lib${_part}.pc"
+                "prefix=${PREFIX}
+"
+                "libdir=\${prefix}/lib
+"
+                "includedir=\${prefix}/include
+"
+                "
+"
+                "Name: lib${_part}
+"
+                "Description: openssl ${_part} library
+"
+                "Version: 3.5.1
+"
+                "Libs: -L\${libdir} -l${_part}
+"
+                "Libs.private: -lws2_32 -lgdi32 -lcrypt32 -ladvapi32 -luser32
+"
+                "Cflags: -I\${includedir}
+")
+        endforeach()
     endif()
     message(STATUS "EpOpenSSL: installed to ${PREFIX}")
 else()

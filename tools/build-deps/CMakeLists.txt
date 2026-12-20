@@ -1516,6 +1516,13 @@ ep_cmake(srt
             USE_ENCLIB=openssl "OPENSSL_ROOT_DIR=${XER_PREFIX}"
             ENABLE_STDCXX_SYNC=ON
 )
+# srt's cmake installs the archive as srt_static.lib but its pkg-config file
+# advertises -lsrt — publish the alias so linkers resolve it.
+ExternalProject_Add_Step(srt libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/srt_static.lib" "${XER_PREFIX}/lib/srt.lib"
+    DEPENDEES install)
+
 # srt/libssh link openssl as their crypto backend — without the edge their
 # configure probes race the openssl build (ninja schedules them in parallel).
 ExternalProject_Add_StepDependencies(srt configure openssl)
