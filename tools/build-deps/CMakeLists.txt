@@ -1532,8 +1532,13 @@ configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/cxx.sh.in"
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/posix" _vpx_posix)
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _vpx_llvmbin)
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/nasm" _vpx_nasm)
+# the busybox posix layer has no /tmp — vpx configure honors TMPDIR
+file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ep/vpx-tmp")
+file(TO_CMAKE_PATH "${CMAKE_BINARY_DIR}/ep/vpx-tmp" _vpx_tmp)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/vpx-env.sh"
     "export PATH='${_vpx_posix}:${_vpx_llvmbin}:${_vpx_nasm}:$ENV{PATH}'
+"
+    "export TMPDIR='${_vpx_tmp}'
 "
     "export CC='sh ${CMAKE_BINARY_DIR}/ep/vpx-cc.sh'
 "
