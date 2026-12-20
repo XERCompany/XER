@@ -974,7 +974,7 @@ target_link_libraries(Editor
 
 if(WIN32)
     target_link_libraries(Editor PRIVATE
-        Comctl32 dbghelp shlwapi winmm psapi advapi32 userenv shell32
+        comctl32 dbghelp shlwapi winmm psapi advapi32 userenv shell32
         version ole32 ws2_32 crypt32 windowsapp wbemuuid)
 endif()
 

@@ -68,6 +68,12 @@ foreach(_name IN LISTS _ffmpeg_names)
         list(APPEND FFMPEG_LIBRARIES "${_name}")
     endif()
 endforeach()
+# Static ffmpeg drags in Win32 system import libs that configure's own
+# probes linked but never recorded in the .pc files (schannel's
+# secur32 is the visible one). They resolve bare from the sysroot.
+if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Windows")
+    list(APPEND FFMPEG_LIBRARIES secur32.lib)
+endif()
 list(REMOVE_DUPLICATES FFMPEG_LIBRARIES)
 
 if(PC_FFMPEG_FOUND AND NOT TARGET PkgConfig::FFMPEG)
