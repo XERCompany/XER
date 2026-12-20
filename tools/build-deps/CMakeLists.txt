@@ -1920,6 +1920,18 @@ ep_meson(libass
 
 ExternalProject_Add_StepDependencies(libass configure freetype fribidi fontconfig harfbuzz)
 
+# host tools (bin2c) must RUN on the build host: clang-cl/windows on the
+# windows CI, the system cc on a unix host.
+if(CMAKE_HOST_WIN32)
+    set(_ff_hostcc "--host-cc=clang-cl")
+    set(_ff_hostcflags "--host-cflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'")
+    set(_ff_hostldflags "--host-ldflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'")
+else()
+    set(_ff_hostcc "--host-cc=cc")
+    set(_ff_hostcflags "")
+    set(_ff_hostldflags "")
+endif()
+
 ep_automake(ffmpeg
     # release tarball instead of a full clone — the FFmpeg.git history is
     # hundreds of MB and the CI "Receiving objects" step stalls for minutes.
@@ -1937,9 +1949,9 @@ ep_automake(ffmpeg
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/af_asr.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/asrfree_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/asrfree_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
     CONF --toolchain=msvc --cc=clang-cl --arch=x86_64 --target-os=win64
          --enable-cross-compile
-         --host-cc=clang-cl
-         "--host-cflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'"
-         "--host-ldflags='/winsysroot ${_ff_xwin} -fuse-ld=lld'"
+         ${_ff_hostcc}
+         ${_ff_hostcflags}
+         ${_ff_hostldflags}
          "--extra-version=XERBuild-7.1.1-${XER_YEAR}:${XER_DAY}"
          # clang-cl only honours INCLUDE/LIB on Windows hosts — spell the
          # prefix search paths out so probes work on any host. ffmpeg's
