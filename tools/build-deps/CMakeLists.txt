@@ -448,6 +448,7 @@ function(ep_automake name)
         BUILD_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' -j${_jobs}"
         INSTALL_COMMAND "${XER_SH}" -c ". '${_envsh}' && cd <SOURCE_DIR>/${E_DIR} && exec '${_make}' install"
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+        LOG_OUTPUT_ON_FAILURE TRUE
         USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
         BUILD_IN_SOURCE TRUE
     )
@@ -1601,23 +1602,25 @@ configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/cxxfilt.sh.in"
     "${CMAKE_BINARY_DIR}/ep/openmpt-cxxfilt.sh" @ONLY)
 configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/build.sh.in"
     "${CMAKE_BINARY_DIR}/ep/openmpt-build.sh" @ONLY)
-configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/install.sh.in"
-    "${CMAKE_BINARY_DIR}/ep/openmpt-install.sh" @ONLY)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/openmpt-env.sh"
     "export PATH='${_vpx_posix}:${_vpx_llvmbin}:$ENV{PATH}'
 "
 )
+set(_openmpt_version 0.7.9)
 ExternalProject_Add(openmpt
     GIT_REPOSITORY https://github.com/OpenMPT/openmpt.git
-    GIT_TAG libopenmpt-0.7.9
+    GIT_TAG libopenmpt-${_openmpt_version}
     GIT_SHALLOW TRUE
     PREFIX "${CMAKE_BINARY_DIR}/ep/openmpt"
     INSTALL_DIR "${XER_PREFIX}"
     CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E echo "openmpt needs no configure"
     BUILD_COMMAND "${XER_SH}" "${CMAKE_BINARY_DIR}/ep/openmpt-build.sh" <SOURCE_DIR>
-    INSTALL_COMMAND "${XER_SH}" "${CMAKE_BINARY_DIR}/ep/openmpt-install.sh" <SOURCE_DIR>
+    INSTALL_COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=<SOURCE_DIR>"
+        "-DPREFIX_DIR=<INSTALL_DIR>" "-DOPENMPT_VERSION=${_openmpt_version}"
+        -P "${XER_REPO}/cmake/deps/openmpt/install.cmake"
     BUILD_IN_SOURCE TRUE
     LOG_BUILD TRUE LOG_INSTALL TRUE
+    LOG_OUTPUT_ON_FAILURE TRUE
     USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_UPDATE TRUE
 )
 
@@ -1883,7 +1886,6 @@ ep_automake(ffmpeg
     URL_HASH 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/textutils.c" "-DMATCH=#include \"libavutil/time.h\"" "-DAFTER=#include \"libavutil/time_internal.h\"" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/ffbuild/common.mak" "-DMATCH_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "-DREPLACE_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
-         COMMAND "${CMAKE_COMMAND}" "-DPREFIX_DIR=${XER_PREFIX}" "-DLLVM_AR=${XER_TOOLCHAINS}/llvm-project/bin/llvm-ar" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/PrefixLinkAliases.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" "-DPATCH_DIR=${CMAKE_SOURCE_DIR}/ffmpeg-xersocket" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpFfmpegXerSocket.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/dnn/dnn_backend_tf.c" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/tfasync_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/ffmpeg/vf_lcevc.c" "<SOURCE_DIR>/libavfilter/vf_lcevc.c"
@@ -1942,9 +1944,16 @@ ep_automake(ffmpeg
          --enable-gpl --enable-version3 --enable-nonfree
 )
 ExternalProject_Add_StepDependencies(theora configure libogg)
-ExternalProject_Add_StepDependencies(ffmpeg configure
+# A patch can run while its codecs are still building. Create link aliases
+# after the codec installs, before configure runs the pkg-config probes.
+ExternalProject_Add_Step(ffmpeg link_aliases
+    COMMAND "${CMAKE_COMMAND}" "-DPREFIX_DIR=${XER_PREFIX}"
+        "-DLLVM_AR=${XER_TOOLCHAINS}/llvm-project/bin/llvm-ar"
+        -P "${XER_REPO}/cmake/deps/PrefixLinkAliases.cmake"
+    DEPENDEES patch DEPENDERS configure)
+ExternalProject_Add_StepDependencies(ffmpeg link_aliases
     zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
-    fribidi liblc3 rubberband libdvdread libdvdnav
+    fribidi libass liblc3 rubberband libdvdread libdvdnav
     qrencode quirc gsm libmysofa xeve kvazaar lcevcdec
     pocketsphinx rabbitmq-c gme uavs3d libplacebo rav1e
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc

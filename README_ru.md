@@ -67,6 +67,20 @@ cmake --build --preset windows-deps
 зависимостей, существующих только как DLL (ggml, whisper, shaderc,
 vulkan), delay-load'ятся из `YA.MediaDecoderUniversal.dll`.
 
+### Проверки CI для Windows
+
+Основной процесс CI собирает Windows x64. Полный набор зависимостей и
+зависимости отдельной сборки FFmpeg хранятся в разных кэшах. После сборки
+проверки редактора можно повторить в PowerShell из корня репозитория.
+
+```powershell
+ctest --test-dir out/build/windows-deps -R '^XER_VideoEditor_Tests$' --no-tests=error --timeout 600 --output-on-failure
+$bin = 'out/build/windows-deps/bin'
+& "$bin/ztzmake.exe" tools/video_editor/assets/extensions_src/demo -o "$bin/demo_smoke.xexrj"
+& "$bin/ztzvertfy.exe" "$bin/demo_smoke.xexrj" -r manifest.toml -r main.js -r static/index.html -l
+& "$bin/video_editor.exe" --smoke
+```
+
 ### Linux / macOS
 
 Зависимости собираются суперсборкой `tools/build-deps` в общий prefix,

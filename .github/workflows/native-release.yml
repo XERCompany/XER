@@ -28,14 +28,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
+
+      - name: Prepare Windows dependencies
+        uses: ./.github/actions/windows-deps
 
       - name: Build and package Windows SDK
         shell: powershell
         env:
           TAG: ${{ env.RELEASE_TAG }}
         run: |
-          powershell -ExecutionPolicy Bypass -File tools/native/scripts/Build-WindowsSdk.ps1 -Tag "$env:TAG"
+          powershell -ExecutionPolicy Bypass -File tools/native/scripts/Build-WindowsSdk.ps1 -Tag "$env:TAG" -DependenciesReady
 
       - name: Publish Windows SDK release asset
         shell: bash

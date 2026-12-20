@@ -27,120 +27,32 @@ on:
 permissions:
   contents: write
 
+# Superseded PR builds can be cancelled. Serialize pushes to avoid
+# concurrent uploads to the same rolling release.
+concurrency:
+  group: ci-windows-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  linux-deps:
-    name: linux-x64 (deps prefix)
-    runs-on: ubuntu-22.04
-    continue-on-error: true
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      # Incremental dependency builds: a restored prefix lets the
-      # superbuild resume where the last run stopped. Every run saves a
-      # fresh key; restore-keys picks the newest previous one (LRU
-      # eviction bounds total size).
-      - name: Cache deps prefix
-        uses: actions/cache@v4
-        with:
-          path: third_party/prefix
-          key: deps-prefix-linux-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
-          restore-keys: |
-            deps-prefix-linux-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
-
-      - name: Toolchain packages
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential ninja-build git curl ca-certificates nasm yasm m4 help2man gperf \
-            python3-pip
-          pip3 install --user cmake
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-
-      - name: Configure deps superbuild
-        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
-
-      - name: Build all deps
-        run: cmake --build third_party/.build-deps
-
-      - name: Upload dep build tree
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: deps-build-linux
-          path: third_party/prefix
-          retention-days: 7
-          if-no-files-found: ignore
-
   windows-deps:
     name: windows-x64 (clang-cl + deps prefix)
     runs-on: windows-latest
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      # Cache the prefix AND the ExternalProject build tree (stamps, objects,
-      # downloaded sources). The key hashes every deps input — superbuild,
-      # helper scripts, recipes — so an exact hit means the whole dependency
-      # build step is a verified no-op instead of a 50-minute rebuild. There
-      # are deliberately no restore-keys: falling back to a tree built from
-      # different inputs would resurrect stale EP stamps and silently skip
-      # steps whose recipe changed (patch scripts are copied, not tracked as
-      # timestamped inputs). Cold rebuild after a deps-input change is the
-      # correct cost.
-      - name: Restore deps cache
-        uses: actions/cache/restore@v4
-        id: deps-cache
-        with:
-          path: |
-            third_party/prefix
-            third_party/.build-deps
-          key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
-
-      - name: Provision toolchain
-        shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File Install.ps1
-
-      - name: Configure deps superbuild
-        shell: pwsh
-        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
-
-      # A cache hit on this exact key means these exact deps inputs
-      # already produced this prefix — rebuilding them adds nothing.
-      # Partial trees never enter the cache because the save step below
-      # only runs when the deps build itself succeeded, so a hit is
-      # always a complete prefix and the build can be skipped outright.
-      - name: Build all deps into shared prefix
-        id: deps-build
-        if: steps.deps-cache.outputs.cache-hit != 'true'
-        shell: pwsh
-        run: cmake --build third_party/.build-deps
-
-      # ExternalProject writes the compiler/configure output into per-step
-      # logs and only echoes the failing wrapper command to CI. Upload those
-      # logs on failure — without them cold-build errors are undebuggable.
-      - name: Upload dep build logs
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: deps-build-logs-windows
-          path: |
-            third_party/.build-deps/ep/**/*.log
-            third_party/.build-deps/ep/**/*.err
-            third_party/.build-deps/ep/**/*.out
-          retention-days: 14
-          if-no-files-found: ignore
+      - name: Prepare Windows dependencies
+        uses: ./.github/actions/windows-deps
 
       # ccache is keyed per-run but restored by prefix from the previous
       # run — content-hashed, so a TU that did not change never recompiles.
       - name: Restore compiler cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         id: ccache-cache
         with:
           path: .ccache
-          key: ccache-windows-${{ github.run_id }}
+          key: ccache-windows-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             ccache-windows-
 
@@ -157,6 +69,7 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=${{ github.workspace }}/third_party/toolchains/ccache/ccache.exe
 
       - name: Build
+        id: build
         shell: pwsh
         env:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -174,98 +87,22 @@ jobs:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: cmake --build --preset windows-deps
 
-      - name: Tests
-        shell: pwsh
-        run: |
-          $exe = "out/build/windows-deps/bin/XER_VideoEditor_Tests.exe"
-          Write-Host '--- imported DLLs ---'
-          & third_party/toolchains/llvm-project/bin/llvm-readobj.exe --coff-imports $exe |
-              Select-String 'DLL Name' | ForEach-Object { $_.Line.Trim() } | Sort-Object -Unique
-          Write-Host '--- gtest_list_tests probe ---'
-          & $exe --gtest_list_tests 2>&1 | Select-Object -First 15
-          Write-Host "list exit: $LASTEXITCODE"
-          Write-Host '--- test run ---'
-          # cmd redirection to files, not pwsh pipes: stderr is unbuffered
-          # in the CRT, so everything the process wrote before a crash
-          # survives — a pwsh pipeline loses it when the process dies.
-          # The suite has hung inside encoder teardown before, so cap the
-          # run and still dump whatever the files captured.
-          $env:XER_EXPORT_DEBUG = '1'
-          $proc = Start-Process -PassThru -NoNewWindow -FilePath $exe `
-              -RedirectStandardOutput test-stdout.txt `
-              -RedirectStandardError test-stderr.txt
-          if ($proc.WaitForExit(600000)) {
-              $code = $proc.ExitCode
-              # WaitForExit(timeout) does NOT wait for the async stream
-              # readers that fill the redirect files — after a crash the
-              # pipe still holds the process output but nothing has
-              # copied it yet, leaving the files empty. The parameterless
-              # WaitForExit blocks until the readers finish flushing.
-              $proc.WaitForExit()
-          } else {
-              Write-Host 'test run exceeded 10 minutes — killing'
-              Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
-              $code = 124
-          }
-          Write-Host "run exit: $code"
-          Write-Host '--- test stderr ---'
-          if (Test-Path test-stderr.txt) { Get-Content test-stderr.txt -Tail 120 }
-          Write-Host '--- test stdout ---'
-          if (Test-Path test-stdout.txt) { Get-Content test-stdout.txt -Tail 40 }
-          exit $code
-
-      # Save both caches even when the test/smoke steps fail — the split
-      # restore/save actions with if:always() are the supported pattern
-      # (save-always on actions/cache is deprecated and inert).
-      - name: Save deps cache
-        if: always() && steps.deps-cache.outputs.cache-hit != 'true' && steps.deps-build.outcome == 'success'
-        uses: actions/cache/save@v4
-        with:
-          path: |
-            third_party/prefix
-            third_party/.build-deps
-          key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
+      - name: Test Studio and extension packaging
+        timeout-minutes: 20
+        uses: ./.github/actions/studio-checks
 
       - name: Save compiler cache
-        if: always()
-        uses: actions/cache/save@v4
+        if: "!cancelled() && steps.ccache-cache.outcome == 'success' && steps.build.outcome != 'skipped'"
+        uses: actions/cache/save@v5
         with:
           path: .ccache
-          key: ccache-windows-${{ github.run_id }}
-
-      # The .xexrj extension pipeline: pack the demo extension source
-      # into TZ, then verify crc + OVERFLOW + required members — the
-      # exact contract the editor's ext_host enforces at runtime.
-      - name: TZ extension smoke
-        if: always()
-        shell: pwsh
-        run: |
-          $BIN = "out/build/windows-deps/bin"
-          & "$BIN/ztzmake.exe" tools/video_editor/assets/extensions_src/demo `
-            -o "$BIN/demo_smoke.xexrj"
-          & "$BIN/ztzvertfy.exe" "$BIN/demo_smoke.xexrj" `
-            -r manifest.toml -r main.js -r static/index.html -l
-
-      # --smoke runs the headless self-check suite; an internal
-      # watchdog hard-caps the run (kWatchdogSeconds, smoke_checks.cc)
-      # so a hung decoder can't stall the job.
-      - name: Smoke — CLI help + smoke suite + DLL check
-        if: always()
-        shell: pwsh
-        run: |
-          $BIN = "out/build/windows-deps/bin"
-          & "$BIN/video_editor.exe" --help
-          & "$BIN/video_editor.exe" --smoke-list
-          & "$BIN/video_editor.exe" --smoke
-          $dlls = (Get-ChildItem "$BIN/*.dll" -ErrorAction SilentlyContinue).Count
-          Write-Host "deployed dlls: $dlls"
+          key: ${{ steps.ccache-cache.outputs.cache-primary-key }}
 
       # Release packaging: FFmpeg (ff tools + av*/sw*/xersocket libs,
       # headers, pkg-config) and the full XER program set + SDK API
       # (xer include/lib/bin). Published to the rolling `latest` release
       # on main pushes — no build artifacts, release assets only.
       - name: Package xer-ffmpeg release zip
-        if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -288,6 +125,7 @@ jobs:
               Copy-Item -Recurse "$P/include/$d" "$stage/include/"
             }
           }
+          Copy-Item "$P/share/doc/ffmpeg/*" "$stage/licenses/"
           Set-Content "$stage/VERSION.txt" `
             "xer-ffmpeg`nffmpeg n7.1.1 + libavxersocket`ncommit $env:GITHUB_SHA`nbuild clang-cl + xwin, static /MT"
           Compress-Archive -Path "$stage/*" `
@@ -296,7 +134,6 @@ jobs:
             Format-List Name, Length
 
       - name: Package xer full programs + SDK release zip
-        if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -341,7 +178,7 @@ jobs:
             Format-List Name, Length
 
       - name: Publish rolling release
-        if: always() && github.event_name != 'pull_request'
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -354,11 +191,10 @@ jobs:
           )
           for asset in "${assets[@]}"; do test -f "$asset"; done
           notes="XER windows-x64 rolling build — FFmpeg (n7.1.1 + libavxersocket) plus every XER program and the SDK API (xer include/lib/bin). clang-cl + xwin static /MT. Commit $GITHUB_SHA."
-          gh release create "$tag" "${assets[@]}"             --title "XER latest (windows-x64)"             --notes "$notes"             --target "$GITHUB_SHA" ||             gh release upload "$tag" "${assets[@]}" --clobber || {
-              for attempt in 1 2 3 4 5; do
-                sleep 2
-                gh release upload "$tag" "${assets[@]}" --clobber && exit 0
-              done
-              exit 1
-            }
-          gh release edit "$tag" --target "$GITHUB_SHA" || true
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "${assets[@]}" --clobber
+            gh release edit "$tag" --notes "$notes"
+          else
+            gh release create "$tag" "${assets[@]}" \
+              --title "XER latest (windows-x64)" --notes "$notes" --target "$GITHUB_SHA"
+          fi

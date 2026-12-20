@@ -29,12 +29,11 @@ jobs:
 
   # The rolling tag should track the commit the build ran on, not the
   # commit it was first created from — repoint it once both uploads
-  # land (best-effort: the assets are already refreshed by then).
+  # land. Editing a release target does not move an existing tag.
   retag:
     name: repoint nightly tags
-    runs-on: ubuntu-22.04
+    runs-on: windows-latest
     needs: [studio, ffmpeg]
-    if: always()
     steps:
       - name: Repoint rolling tags at this commit
         shell: bash
@@ -42,5 +41,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           for tag in nightly ffmpeg-nightly; do
-            gh release edit "$tag" --target "$GITHUB_SHA" || true
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$tag" \
+              -f sha="$GITHUB_SHA" -F force=true
           done

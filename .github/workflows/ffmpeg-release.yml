@@ -4,7 +4,7 @@ name: ffmpeg-release
 # ServerAudio bridge (libavxersocket, af_xersocket filter, -xer-* ff tool
 # options), clang-cl + xwin static /MT build from the deps superbuild.
 #
-# Deliberately no actions/upload-artifact: the job publishes its package
+# The job publishes its package
 # directly to the GitHub Release for the ffmpeg-v* tag (native-release.yml
 # pattern). Manual runs take a release_tag input; the nightly pipeline
 # reuses this workflow through workflow_call.
@@ -39,33 +39,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
-      # Same incremental-deps cache as ci.yml — a restored prefix lets the
-      # superbuild resume where the last run stopped.
-      - name: Cache deps prefix
-        uses: actions/cache@v4
+      - name: Prepare Windows dependencies
+        uses: ./.github/actions/windows-deps
         with:
-          path: third_party/prefix
-          key: deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
-          restore-keys: |
-            deps-prefix-windows-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
-
-      - name: Provision toolchain
-        shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File Install.ps1
-
-      - name: Configure deps superbuild
-        shell: pwsh
-        run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
-
-      # The ffmpeg target's configure step-dependency pulls the codec
-      # stack (zlib, x264/x265, lame, opus, vorbis, webp, aom, openjpeg,
-      # freetype, fontconfig, harfbuzz, SDL2, nv-codec-headers) — one
-      # build covers everything the ffmpeg link needs.
-      - name: Build ffmpeg + codec deps into shared prefix
-        shell: pwsh
-        run: cmake --build third_party/.build-deps --target ffmpeg
+          target: ffmpeg
 
       - name: Package xer-ffmpeg zip
         shell: pwsh
@@ -100,15 +79,7 @@ jobs:
             }
           }
 
-          # upstream license texts — the build enables GPL + nonfree
-          $src = Get-ChildItem 'third_party/.build-deps/ffmpeg-prefix/src' `
-            -Directory -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-          if ($src) {
-            Copy-Item "$($src.FullName)/COPYING*", `
-              "$($src.FullName)/LICENSE*" "$stage/licenses/" `
-              -ErrorAction SilentlyContinue
-          }
+          Copy-Item "$P/share/doc/ffmpeg/*" "$stage/licenses/"
           Set-Content "$stage/VERSION.txt" `
             "xer-ffmpeg $TAG`nffmpeg n7.1.1 + libavxersocket`ncommit $env:GITHUB_SHA`nbuild clang-cl + xwin, static /MT"
 
