@@ -1866,9 +1866,10 @@ ep_cargo_c(rav1e
 )
 
 ep_automake(ffmpeg
-    GIT https://github.com/FFmpeg/FFmpeg.git
-    TAG n7.1.1
-    FULL_CLONE
+    # release tarball instead of a full clone — the FFmpeg.git history is
+    # hundreds of MB and the CI "Receiving objects" step stalls for minutes.
+    URL https://ffmpeg.org/releases/ffmpeg-7.1.1.tar.xz
+    URL_HASH 733984395e0dbbe5c046abda2dc49a5544e7e0e1e2366bba849222ae9e3a03b1
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/libavfilter/textutils.c" "-DMATCH=#include \"libavutil/time.h\"" "-DAFTER=#include \"libavutil/time_internal.h\"" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/ffbuild/common.mak" "-DMATCH_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-match.txt" "-DREPLACE_FILE=${CMAKE_BINARY_DIR}/ep/ffmpeg-rcpatch-replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DPREFIX_DIR=${XER_PREFIX}" "-DLLVM_AR=${XER_TOOLCHAINS}/llvm-project/bin/llvm-ar" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/PrefixLinkAliases.cmake"
