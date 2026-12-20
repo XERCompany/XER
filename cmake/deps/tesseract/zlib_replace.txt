@@ -8,6 +8,9 @@ find_package(ZLIB REQUIRED)
       target_link_libraries(xer_zstd_zstd INTERFACE zstd::libzstd_static)
       add_library(ZSTD::ZSTD ALIAS xer_zstd_zstd)
   endif()
+  # tiff's exported config sets TIFF_LIBRARIES=TIFF::tiff whose interface
+  # references WebP::webp / WebP::libwebpmux without finding them.
+  find_package(WebP CONFIG QUIET)
   if(NOT TARGET CMath::CMath)
       add_library(CMath::CMath INTERFACE IMPORTED)
   endif()
