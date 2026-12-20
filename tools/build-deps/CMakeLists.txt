@@ -1472,6 +1472,11 @@ ep_cmake(srt
             USE_ENCLIB=openssl "OPENSSL_ROOT_DIR=${XER_PREFIX}"
             ENABLE_STDCXX_SYNC=ON
 )
+# srt/libssh link openssl as their crypto backend — without the edge their
+# configure probes race the openssl build (ninja schedules them in parallel).
+ExternalProject_Add_StepDependencies(srt configure openssl)
+ExternalProject_Add_StepDependencies(libssh configure openssl)
+
 
 ep_cmake(chromaprint
     GIT https://github.com/acoustid/chromaprint.git
