@@ -809,7 +809,7 @@ ep_cmake(vst3sdk
     GIT_SUBMODULES base cmake pluginterfaces public.sdk
     DEFINES SMTG_ENABLE_VST3_PLUGIN_EXAMPLES=OFF SMTG_ENABLE_VST3_HOSTING_EXAMPLES=OFF
             SMTG_BUILD_SHARED_LIBS=OFF SMTG_ENABLE_VSTGUI_SUPPORT=OFF
-            SMTG_USE_STATIC_CRT=ON
+            SMTG_USE_STATIC_CRT=ON SMTG_RUN_VST_VALIDATOR=OFF
             # ep builds are native cmake invocations — no CMAKE_SYSTEM_NAME —
             # so platform detection keys off the host and picks module_linux
             # on a linux build VM. The target is always windows here.
