@@ -498,6 +498,13 @@ ExternalProject_Add_Step(libjpeg-turbo libalias
             "${XER_PREFIX}/lib/jpeg-static.lib" "${XER_PREFIX}/lib/libjpeg.lib"
     DEPENDEES install)
 
+# pkg-config metadata across the image chain advertises -lz — publish the
+# z.lib alias so linkers resolve the static-only zlibstatic.lib install.
+ExternalProject_Add_Step(zlib libalias
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${XER_PREFIX}/lib/zlibstatic.lib" "${XER_PREFIX}/lib/z.lib"
+    DEPENDEES install)
+
 ep_cmake(zstd
     GIT https://github.com/facebook/zstd.git
     TAG v1.5.7
