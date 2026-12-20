@@ -83,10 +83,12 @@ std::uint8_t ReadInputByte() noexcept {
 }
 
 void* AllocPages(std::uint32_t pages) noexcept {
-    return std::malloc(static_cast<std::size_t>(pages) * 4096u);
+    if (!pages || pages > 16) return nullptr;
+    return std::calloc(pages, 4096u);
 }
 
 std::uint32_t FreePages(void* address, std::uint32_t pages) noexcept {
+    if (!address) return 0;
     std::free(address);
     return pages;
 }

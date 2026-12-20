@@ -1,6 +1,7 @@
 
 
 #include "native/plugin/pxer/pxer_host.h"
+#include "native/plugin/pxer/pxer_global_hooks.h"
 #include "native/plugin/pxer/pxer_plugin_api.h"
 
 #include "async_io/io_thread_pool.h"
@@ -816,9 +817,8 @@ std::vector<std::string> PluginHost::RegisteredCalls() const {
 	return SortedMapKeys(state.call_overrides);
 }
 
-void PluginHost::HostLog(PxerPluginHandle* handle, int level, const char* message) {
-	PluginHostState& state = MutableState();
-	std::lock_guard<std::mutex> lock(state.mutex);
+static void LogLocked(PluginHostState& state, PxerPluginHandle* handle,
+                      int level, const char* message) {
 	std::string source = "plugin";
 	if (handle != nullptr) {
 		auto iterator = state.plugins.find(handle->instance_id);
@@ -827,6 +827,12 @@ void PluginHost::HostLog(PxerPluginHandle* handle, int level, const char* messag
 		}
 	}
 	AppendEventLocked(state, "pxer.log." + std::to_string(level), SafeString(message), source);
+}
+
+void PluginHost::HostLog(PxerPluginHandle* handle, int level, const char* message) {
+	PluginHostState& state = MutableState();
+	std::lock_guard lock(state.mutex);
+	LogLocked(state, handle, level, message);
 }
 
 int PluginHost::HostSetSetting(PxerPluginHandle* handle, const char* key, const char* value) {
@@ -1048,11 +1054,11 @@ int PluginHost::HostRegisterJsModule(PxerPluginHandle* handle, const char* modul
 	std::string name(module_name);
 	uint64_t iid = handle->instance_id;
 	if (state.js_module_builders.count(name) && state.js_module_builders[name].first != iid) {
-		HostLog(handle, 2, ("PXER: JS module name conflict: " + name).c_str());
+		LogLocked(state, handle, 2, ("PXER: JS module name conflict: " + name).c_str());
 		return 0;
 	}
 	state.js_module_builders[name] = {iid, builder_fn_ptr};
-	HostLog(handle, 1, ("PXER: register_js_module saved: " + name).c_str());
+	LogLocked(state, handle, 1, ("PXER: register_js_module saved: " + name).c_str());
 	return 1;
 }
 
@@ -1063,11 +1069,11 @@ int PluginHost::HostRegisterFluxType(PxerPluginHandle* handle, const char* type_
 	std::string name(type_name);
 	uint64_t iid = handle->instance_id;
 	if (state.flux_types.count(name) && state.flux_types[name].first != iid) {
-		HostLog(handle, 2, ("PXER: Flux type name conflict: " + name).c_str());
+		LogLocked(state, handle, 2, ("PXER: Flux type name conflict: " + name).c_str());
 		return 0;
 	}
 	state.flux_types[name] = {iid, type_info_ptr};
-	HostLog(handle, 1, ("PXER: register_flux_type saved: " + name).c_str());
+	LogLocked(state, handle, 1, ("PXER: register_flux_type saved: " + name).c_str());
 	return 1;
 }
 
@@ -1078,11 +1084,11 @@ int PluginHost::HostRegisterFluxTrigger(PxerPluginHandle* handle, const char* tr
 	std::string name(trigger_name);
 	uint64_t iid = handle->instance_id;
 	if (state.flux_triggers.count(name) && state.flux_triggers[name].first != iid) {
-		HostLog(handle, 2, ("PXER: Flux trigger name conflict: " + name).c_str());
+		LogLocked(state, handle, 2, ("PXER: Flux trigger name conflict: " + name).c_str());
 		return 0;
 	}
 	state.flux_triggers[name] = {iid, trigger_info_ptr};
-	HostLog(handle, 1, ("PXER: register_flux_trigger saved: " + name).c_str());
+	LogLocked(state, handle, 1, ("PXER: register_flux_trigger saved: " + name).c_str());
 	return 1;
 }
 
@@ -1093,11 +1099,11 @@ int PluginHost::HostRegisterGlobalHook(PxerPluginHandle* handle, const char* hoo
 	std::string name(hook_name);
 	uint64_t iid = handle->instance_id;
 	if (state.global_hooks.count(name) && state.global_hooks[name].first != iid) {
-		HostLog(handle, 2, ("PXER: Global hook name conflict: " + name).c_str());
+		LogLocked(state, handle, 2, ("PXER: Global hook name conflict: " + name).c_str());
 		return 0;
 	}
 	state.global_hooks[name] = {iid, hook_fn_ptr};
-	HostLog(handle, 1, ("PXER: register_global_hook saved: " + name).c_str());
+	LogLocked(state, handle, 1, ("PXER: register_global_hook saved: " + name).c_str());
 	return 1;
 }
 
@@ -1192,3 +1198,38 @@ void PluginHost::RemoveGlobalHook(const std::string& name) {
 
 
 }  // namespace XER::Native::Plugin::Pxer
+
+void pxer_hooks::CallAll(const std::string& event, void* data) {
+	using namespace XER::Native::Plugin::Pxer;
+	using Hook = int (*)(const char*, void*);
+	auto& state = MutableState();
+	std::vector<std::string> names;
+	{
+		std::lock_guard lock(state.mutex);
+		for (const auto& entry : state.global_hooks) names.push_back(entry.first);
+	}
+	for (const auto& name : names) {
+		Hook callback;
+		PluginHost::PluginRecord* owner;
+		{
+			std::lock_guard lock(state.mutex);
+			const auto hook = state.global_hooks.find(name);
+			if (hook == state.global_hooks.end()) continue;
+			const auto plugin = state.plugins.find(hook->second.first);
+			if (plugin == state.plugins.end() || !plugin->second->loaded) continue;
+			callback = reinterpret_cast<Hook>(hook->second.second);
+			owner = plugin->second.get();
+			++owner->pending_async;
+		}
+		// Prevent Unload while allowing hooks to re-enter the host.
+		struct Pin {
+			PluginHostState& state;
+			PluginHost::PluginRecord* owner;
+			~Pin() {
+				std::lock_guard lock(state.mutex);
+				--owner->pending_async;
+			}
+		} pin{state, owner};
+		callback(event.c_str(), data);
+	}
+}

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <climits>
 #include <vector>
 
 #include "content/ai/sd_base/weights/sd_safetensors.h"
@@ -19,8 +20,10 @@ namespace nn {
 inline void GroupNorm(Blob& x, int c, int h, int w,
                const SdWeightTensor* gamma, const SdWeightTensor* beta,
                int groups = 32) {
-    if (c <= 0 || h <= 0 || w <= 0) return;
+    if (groups <= 0 || c <= 0 || h <= 0 || w <= 0 || h > INT_MAX / w ||
+        static_cast<size_t>(c) > x.size() / h / w) return;
     groups = std::min(groups, c);
+    if (c % groups != 0) return;
     const int cg = c / groups;
     const int hw = h * w;
     const float eps = 1e-5f;
@@ -60,7 +63,13 @@ inline void GroupNorm(Blob& x, int c, int h, int w,
 
 inline Blob LinearSpatial(const Blob& x, int c, int h, int w,
                    const SdWeightTensor* wt, const SdWeightTensor* bias) {
+    if (!wt || wt->shape.empty() || wt->shape[0] <= 0 || wt->shape[0] > INT_MAX ||
+        c <= 0 || h <= 0 || w <= 0 || h > INT_MAX / w ||
+        static_cast<size_t>(c) > x.size() / h / w) return {};
     const int o = static_cast<int>(wt->shape[0]);
+    if (static_cast<size_t>(o) > wt->data.size() / c ||
+        (bias && bias->data.size() < static_cast<size_t>(o)) ||
+        static_cast<size_t>(o) > x.max_size() / h / w) return {};
     const int hw = h * w;
     Blob y(static_cast<size_t>(o) * hw, 0.0f);
     const float* Wm = wt->data.data();
@@ -83,16 +92,21 @@ inline Blob LinearSpatial(const Blob& x, int c, int h, int w,
 }
 
 inline Blob CatChannels(const Blob& a, const Blob& b, int h, int w) {
-    const int ca = static_cast<int>(a.size() / (h * w));
-    const int cb = static_cast<int>(b.size() / (h * w));
-    Blob out(static_cast<size_t>(ca + cb) * h * w);
+    if (h <= 0 || w <= 0 || static_cast<size_t>(h) > a.max_size() / w ||
+        a.size() > a.max_size() - b.size()) return {};
     const size_t plane = static_cast<size_t>(h) * w;
-    std::memcpy(out.data(), a.data(), plane * ca * sizeof(float));
-    std::memcpy(out.data() + plane * ca, b.data(), plane * cb * sizeof(float));
+    if (a.size() % plane || b.size() % plane) return {};
+    Blob out;
+    out.reserve(a.size() + b.size());
+    out.insert(out.end(), a.begin(), a.end());
+    out.insert(out.end(), b.begin(), b.end());
     return out;
 }
 
 inline Blob Upsample2x(const Blob& x, int c, int h, int w) {
+    if (c <= 0 || h <= 0 || w <= 0 || h > INT_MAX / 2 || w > INT_MAX / 2 ||
+        static_cast<size_t>(c) > x.size() / h / w ||
+        static_cast<size_t>(c) > x.max_size() / 4 / h / w) return {};
     const int nh = h * 2, nw = w * 2;
     Blob out(static_cast<size_t>(c) * nh * nw);
     for (int ch = 0; ch < c; ++ch) {
@@ -101,7 +115,7 @@ inline Blob Upsample2x(const Blob& x, int c, int h, int w) {
         for (int y = 0; y < nh; ++y) {
             const int sy = y / 2;
             for (int xx = 0; xx < nw; ++xx) {
-                dst[y * nw + xx] = src[sy * w + (xx / 2)];
+                dst[static_cast<size_t>(y) * nw + xx] = src[static_cast<size_t>(sy) * w + (xx / 2)];
             }
         }
     }

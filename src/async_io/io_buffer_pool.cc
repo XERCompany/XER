@@ -16,8 +16,8 @@ IOBufferPool::IOBufferPool(size_t minBucketSize, size_t maxBucketSize, size_t ma
       maxPerBucket_(maxPerBucket) {
     size_t bucketSize = minBucketSize_;
     while (bucketSize <= maxBucketSize_) {
-        buckets_.emplace_back();
-        buckets_.back().size = bucketSize;
+        buckets_.push_back(std::make_shared<Bucket>());
+        buckets_.back()->size = bucketSize;
         if (bucketSize > (SIZE_MAX / 2)) {
             break;
         }
@@ -39,6 +39,7 @@ size_t IOBufferPool::RoundUpToBucket(size_t size) const noexcept {
     }
     size_t result = minBucketSize_;
     while (result < size && result < maxBucketSize_) {
+        if (result > maxBucketSize_ / 2) return size;
         result <<= 1;
     }
     if (result < size) {
@@ -65,57 +66,50 @@ size_t IOBufferPool::BucketIndexForSize(size_t size) const noexcept {
 
 IOBufferPool::BufferPtr IOBufferPool::Acquire(size_t minSize) {
     const size_t targetSize = RoundUpToBucket(minSize);
-    const size_t idx = BucketIndexForSize(targetSize);
-
-    Bucket &bucket = buckets_[idx];
-    {
-        std::lock_guard<std::mutex> guard(bucket.lock);
-        if (!bucket.freeList.empty()) {
-            Buffer *reusable = bucket.freeList.back();
-            bucket.freeList.pop_back();
-            reusable->clear();
-            reusable->reserve(bucket.size);
-            return BufferPtr(reusable, [this](Buffer *p) noexcept { Release(p); });
+    auto bucket = buckets_[BucketIndexForSize(targetSize)];
+    std::unique_ptr<Buffer> buffer;
+    if (targetSize <= bucket->size) {
+        std::lock_guard guard(bucket->lock);
+        if (!bucket->freeList.empty()) {
+            buffer = std::move(bucket->freeList.back());
+            bucket->freeList.pop_back();
         }
+    } else {
+        // Oversized allocations must never borrow an undersized bucket.
+        bucket.reset();
     }
-
-    Buffer *newBuffer = new Buffer();
-    newBuffer->reserve(targetSize);
-    return BufferPtr(newBuffer, [this](Buffer *p) noexcept { Release(p); });
+    if (!buffer) buffer = std::make_unique<Buffer>();
+    buffer->reserve(targetSize);
+    // Buffers may outlive a non-singleton pool. Keep the bucket alive
+    // only for the duration of recycling, never capture a raw pool pointer.
+    return BufferPtr(buffer.release(),
+        [weak = std::weak_ptr<Bucket>(bucket), limit = maxPerBucket_](Buffer* p) noexcept {
+            Recycle(weak.lock(), limit, p);
+        });
 }
 
-void IOBufferPool::Release(Buffer *buffer) noexcept {
-    if (buffer == nullptr) {
-        return;
+void IOBufferPool::Recycle(const std::shared_ptr<Bucket>& bucket, size_t limit,
+                           Buffer* buffer) noexcept {
+    std::unique_ptr<Buffer> owned(buffer);
+    if (!bucket || buffer->capacity() > bucket->size) return;
+    std::lock_guard guard(bucket->lock);
+    if (bucket->freeList.size() >= limit) return;
+    owned->clear();
+    try {
+        bucket->freeList.push_back(std::move(owned));
+    } catch (const std::bad_alloc&) {
+        // Recycling is optional when the free list cannot grow.
     }
+}
 
-    size_t capacity = buffer->capacity();
-    size_t bucketSize = RoundUpToBucket(capacity);
-
-    if (bucketSize > maxBucketSize_ || bucketSize < minBucketSize_) {
-        delete buffer;
-        return;
-    }
-
-    size_t idx = BucketIndexForSize(bucketSize);
-    Bucket &bucket = buckets_[idx];
-
-    std::lock_guard<std::mutex> guard(bucket.lock);
-    if (bucket.freeList.size() >= maxPerBucket_) {
-        delete buffer;
-    } else {
-        buffer->clear();
-        bucket.freeList.push_back(buffer);
-    }
+void IOBufferPool::Release(Buffer* buffer) noexcept {
+    if (buffer) Recycle(buckets_[BucketIndexForSize(buffer->capacity())], maxPerBucket_, buffer);
 }
 
 void IOBufferPool::Clear() noexcept {
-    for (Bucket &bucket : buckets_) {
-        std::lock_guard<std::mutex> guard(bucket.lock);
-        for (Buffer *p : bucket.freeList) {
-            delete p;
-        }
-        bucket.freeList.clear();
+    for (const auto& bucket : buckets_) {
+        std::lock_guard guard(bucket->lock);
+        bucket->freeList.clear();
     }
 }
 

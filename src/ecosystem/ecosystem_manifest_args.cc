@@ -1,10 +1,11 @@
 #include "ecosystem/ecosystem_manifest_args.h"
 
-#include <absl/strings/ascii.h>
+#include <string_view>
 
 std::vector<std::string> EcoSystemManifestArgs::Split(const std::string& text) {
     std::vector<std::string> out;
     std::string token;
+    bool started = false;
     char quote = '\0';
 
     for (std::size_t i = 0; i < text.size(); ++i) {
@@ -20,24 +21,25 @@ std::vector<std::string> EcoSystemManifestArgs::Split(const std::string& text) {
         }
 
         if (c == '\'' || c == '"') {
+            started = true;
             quote = c;
             continue;
         }
 
-        if (absl::ascii_isspace(static_cast<unsigned char>(c))) {
-            if (!token.empty()) {
-                token = std::string(absl::StripAsciiWhitespace(token));
+        if (std::string_view(" \t\r\n\f\v").find(c) != std::string_view::npos) {
+            if (started) {
+                started = false;
                 out.push_back(token);
                 token.clear();
             }
             continue;
         }
 
+        started = true;
         token.push_back(c);
     }
 
-    if (!token.empty()) {
-        token = std::string(absl::StripAsciiWhitespace(token));
+    if (started) {
         out.push_back(token);
     }
 

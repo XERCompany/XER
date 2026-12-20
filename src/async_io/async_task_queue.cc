@@ -5,7 +5,7 @@
 namespace XER::AsyncIO::IO::Async {
 
 AsyncTaskQueue::AsyncTaskQueue(size_t max_queue_size)
-    : max_queue_size_(max_queue_size), task_id_counter_(0), tasks_processed_(0), is_running_(true) {}
+    : max_queue_size_(max_queue_size ? max_queue_size : 1), task_id_counter_(0), tasks_processed_(0), is_running_(true) {}
 
 AsyncTaskQueue::~AsyncTaskQueue() {
     Shutdown();
@@ -26,7 +26,7 @@ uint64_t AsyncTaskQueue::EnqueueTask(AsyncTask task, int priority, CompletionCal
     QueuedTask q_task(task, on_complete, priority, task_id);
     task_queue_.push(q_task);
 
-    queue_cv_.notify_one();
+    queue_cv_.notify_all();
     return task_id;
 }
 
@@ -42,7 +42,7 @@ bool AsyncTaskQueue::TryEnqueueTask(AsyncTask task, int priority, CompletionCall
     QueuedTask q_task(task, on_complete, priority, task_id);
     task_queue_.push(q_task);
 
-    queue_cv_.notify_one();
+    queue_cv_.notify_all();
     return true;
 }
 
@@ -55,7 +55,7 @@ bool AsyncTaskQueue::DequeueTask(QueuedTask& task) {
 
         task = task_queue_.top();
         task_queue_.pop();
-        queue_cv_.notify_one();
+        queue_cv_.notify_all();
 
         if (cancelled_tasks_.count(task.task_id)) {
             cancelled_tasks_.erase(task.task_id);
@@ -71,27 +71,22 @@ bool AsyncTaskQueue::DequeueTask(QueuedTask& task) {
 
 bool AsyncTaskQueue::WaitAndDequeue(QueuedTask& task, int timeout_ms) {
     std::unique_lock<std::mutex> lock(queue_mutex_);
-    auto pred = [this] { return !is_running_ || !task_queue_.empty(); };
-
-    if (timeout_ms < 0) {
-        queue_cv_.wait(lock, pred);
-    } else {
-        if (!queue_cv_.wait_for(lock, std::chrono::milliseconds(timeout_ms), pred)) {
-            return false;  // timed out
+    const auto ready = [this] { return !is_running_ || !task_queue_.empty(); };
+    const auto deadline = std::chrono::steady_clock::now() +
+                          std::chrono::milliseconds(timeout_ms);
+    while (is_running_) {
+        if (timeout_ms < 0) {
+            queue_cv_.wait(lock, ready);
+        } else if (!queue_cv_.wait_until(lock, deadline, ready)) {
+            return false;
         }
-    }
-    if (!is_running_ && task_queue_.empty()) {
-        return false;
-    }
-
-    while (!task_queue_.empty()) {
-        task = task_queue_.top();
+        if (!is_running_) return false;
+        const auto& next = task_queue_.top();
+        const bool cancelled = cancelled_tasks_.erase(next.task_id) != 0;
+        if (!cancelled) task = next;
         task_queue_.pop();
-        queue_cv_.notify_one();
-        if (cancelled_tasks_.count(task.task_id)) {
-            cancelled_tasks_.erase(task.task_id);
-            continue;
-        }
+        queue_cv_.notify_all();
+        if (cancelled) continue;
         ++tasks_processed_;
         return true;
     }

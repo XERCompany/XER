@@ -1,4 +1,5 @@
 #include "wrapper/ffmpeg/ffmpeg_video_decoder.h"
+#include "video/frame_layout.h"
 #include "flux/core/flux_log.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 
@@ -455,7 +456,7 @@ bool VideoDecoder::NextFrame(std::vector<uint8_t>& bgra, int& width, int& height
     if (!IsOpen()) {
         return false;
     }
-    bgra.assign(static_cast<size_t>(p.width) * p.height * 4u, 0);
+    bgra.clear();
     width = p.width;
     height = p.height;
 
@@ -530,37 +531,56 @@ bool VideoDecoder::NextFrame(std::vector<uint8_t>& bgra, int& width, int& height
                     1.0 / (p.fps > 0.0 ? p.fps : 30.0);
             }
 
+            // A stream may switch resolution or format after Open().
+            width = p.frame->width;
+            height = p.frame->height;
+            const auto bytes = video::detail::FrameBytes(width, height, video::PixelFormat::BGRA8);
+            if (!bytes || bytes > bgra.max_size() || !p.frame->data[0]) {
+                av_frame_unref(p.frame);
+                return false;
+            }
+            bgra.resize(bytes);
+            const auto format = static_cast<AVPixelFormat>(p.frame->format);
+            bool converted = false;
             // Fast path: libyuv SIMD YUV->ARGB for the common pixel formats.
             // FOURCC_ARGB is 0xAARRGGBB -> bytes B,G,R,A = BGRA, matching the
             // canvas D2D1_BITMAP pixel format. Other formats fall back to
             // swscale.
-            if (p.codec->pix_fmt == AV_PIX_FMT_YUV420P && p.frame->data[1] &&
+            if (format == AV_PIX_FMT_YUV420P && p.frame->data[1] &&
                 p.frame->data[2]) {
-                libyuv::I420ToARGB(
+                converted = libyuv::I420ToARGB(
                     p.frame->data[0], p.frame->linesize[0],
                     p.frame->data[1], p.frame->linesize[1],
                     p.frame->data[2], p.frame->linesize[2], bgra.data(),
-                    p.width * 4, p.width, p.height);
-            } else if (p.codec->pix_fmt == AV_PIX_FMT_NV12 &&
+                    width * 4, width, height) == 0;
+            } else if (format == AV_PIX_FMT_NV12 &&
                        p.frame->data[1]) {
-                libyuv::NV12ToARGB(
+                converted = libyuv::NV12ToARGB(
                     p.frame->data[0], p.frame->linesize[0],
                     p.frame->data[1], p.frame->linesize[1], bgra.data(),
-                    p.width * 4, p.width, p.height);
-            } else if (p.codec->pix_fmt == AV_PIX_FMT_YUV422P &&
+                    width * 4, width, height) == 0;
+            } else if (format == AV_PIX_FMT_YUV422P &&
                        p.frame->data[1] && p.frame->data[2]) {
-                libyuv::I422ToARGB(
+                converted = libyuv::I422ToARGB(
                     p.frame->data[0], p.frame->linesize[0],
                     p.frame->data[1], p.frame->linesize[1],
                     p.frame->data[2], p.frame->linesize[2], bgra.data(),
-                    p.width * 4, p.width, p.height);
+                    width * 4, width, height) == 0;
             } else {
-                uint8_t* dst[1] = {bgra.data()};
-                int dst_stride[1] = {p.width * 4};
-                sws_scale(p.sws, p.frame->data, p.frame->linesize, 0,
-                          p.height, dst, dst_stride);
+                p.sws = sws_getCachedContext(p.sws, width, height, format,
+                    width, height, AV_PIX_FMT_BGRA, SWS_BILINEAR, nullptr, nullptr, nullptr);
+                uint8_t* dst[4] = {bgra.data()};
+                int dst_stride[4] = {width * 4};
+                converted = p.sws && sws_scale(p.sws, p.frame->data, p.frame->linesize,
+                                                0, height, dst, dst_stride) == height;
             }
             av_frame_unref(p.frame);
+            if (!converted) {
+                bgra.clear();
+                return false;
+            }
+            p.width = width;
+            p.height = height;
             return true;
         }
         if (recv_ret == AVERROR_EOF) {

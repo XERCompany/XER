@@ -25,9 +25,10 @@ XerBuffer XerBuffer::FromString(std::string_view text) {
 }
 
 XerBuffer XerBuffer::FromFile(const std::filesystem::path& path, std::string* error_out) {
-    if (!std::filesystem::exists(path)) {
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec)) {
         if (error_out != nullptr) {
-            *error_out = "buffer source file does not exist";
+            *error_out = "buffer source is not a regular file";
         }
         return XerBuffer();
     }
@@ -45,6 +46,10 @@ XerBuffer XerBuffer::FromFile(const std::filesystem::path& path, std::string* er
     input.seekg(0, std::ios::beg);
 
     std::vector<std::uint8_t> bytes;
+    if (!input || size < 0 || static_cast<std::uintmax_t>(size) > bytes.max_size()) {
+        if (error_out) *error_out = "failed to determine buffer source size";
+        return XerBuffer();
+    }
     if (size > 0) {
         bytes.resize(static_cast<std::size_t>(size));
         input.read(reinterpret_cast<char*>(bytes.data()), size);

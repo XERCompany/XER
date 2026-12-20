@@ -13,7 +13,8 @@ public:
     explicit AudioFIFOQueue(size_t capacity);
     ~AudioFIFOQueue();
 
-    // Write operations
+    // Capacity, availability and write results count samples. Planar I/O
+    // transfers complete frames only. Planar Read returns the frame count.
     size_t Write(const float* data, size_t frame_count);
     size_t Write(const float* const* data, int channels, size_t frame_count);
 
@@ -24,17 +25,17 @@ public:
     // Status
     size_t GetAvailableFrames() const;
     size_t GetCapacity() const { return capacity_; }
-    bool IsEmpty() const { return available_frames_ == 0; }
-    bool IsFull() const { return available_frames_ >= capacity_; }
+    bool IsEmpty() const { return GetAvailableFrames() == 0; }
+    bool IsFull() const { return GetAvailableFrames() >= capacity_; }
 
     // Control
     void Clear();
     void Reset();
 
     // Statistics
-    uint64_t GetTotalWritten() const { return total_written_; }
-    uint64_t GetTotalRead() const { return total_read_; }
-    size_t GetOverflowCount() const { return overflow_count_; }
+    uint64_t GetTotalWritten() const { std::lock_guard lock(mutex_); return total_written_; }
+    uint64_t GetTotalRead() const { std::lock_guard lock(mutex_); return total_read_; }
+    size_t GetOverflowCount() const { std::lock_guard lock(mutex_); return overflow_count_; }
 
 private:
     std::vector<float> buffer_;

@@ -1,5 +1,6 @@
 #include "packet.h"
-#include <cstring>
+#include "helper/span_reader.h"
+#include "helper/span_writer.h"
 
 namespace Lunca::Common {
 
@@ -29,9 +30,10 @@ std::vector<uint8_t> AudioPacket::Serialize() const {
     std::vector<uint8_t> data;
     data.reserve(HEADER_SIZE + payload_.size());
 
-    // Serialize header
-    const uint8_t* header_bytes = reinterpret_cast<const uint8_t*>(&header_);
-    data.insert(data.end(), header_bytes, header_bytes + HEADER_SIZE);
+    XER::Helper::SpanWriter writer(&data);
+    writer.WriteU32(header_.stream_id);
+    writer.WriteU16(header_.sequence);
+    writer.WriteU16(header_.timestamp);
 
     // Append payload
     data.insert(data.end(), payload_.begin(), payload_.end());
@@ -40,16 +42,15 @@ std::vector<uint8_t> AudioPacket::Serialize() const {
 }
 
 bool AudioPacket::Deserialize(const std::vector<uint8_t>& data) {
-    if (data.size() < HEADER_SIZE) {
+    AudioPacketHeader header;
+    XER::Helper::SpanReader reader(data.data(), data.size());
+    if (!reader.ReadU32(&header.stream_id) || !reader.ReadU16(&header.sequence) ||
+        !reader.ReadU16(&header.timestamp) || !header.stream_id || reader.empty()) {
         return false;
     }
-
-    // Deserialize header
-    std::memcpy(&header_, data.data(), HEADER_SIZE);
-
-    // Extract payload
-    payload_.assign(data.begin() + HEADER_SIZE, data.end());
-
+    std::vector<uint8_t> payload(data.begin() + HEADER_SIZE, data.end());
+    payload_.swap(payload);
+    header_ = header;
     return true;
 }
 

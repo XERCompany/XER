@@ -11,11 +11,12 @@ void SeekableBuffer::Append(const std::uint8_t* data, std::size_t size,
     Block b;
     b.data.assign(data, data + size);
     b.timestamp = timestamp;
-    size_ += size;
     blocks_.push_back(std::move(b));
+    size_ += size;
 }
 
 std::size_t SeekableBuffer::Peek(std::uint8_t* out, std::size_t size) const {
+    if (!out) return 0;
     std::size_t done = 0;
     for (const auto& b : blocks_) {
         if (done >= size) break;
@@ -29,15 +30,20 @@ std::size_t SeekableBuffer::Peek(std::uint8_t* out, std::size_t size) const {
 
 std::size_t SeekableBuffer::Read(std::uint8_t* out, std::size_t size,
                                  TimeTicks* timestamp_out) {
+    if (!out) return 0;
     if (timestamp_out)
         *timestamp_out =
             blocks_.empty() ? kNoTimestamp : blocks_.front().timestamp;
+    return Consume(out, size);
+}
+
+std::size_t SeekableBuffer::Consume(std::uint8_t* out, std::size_t size) {
     std::size_t done = 0;
     while (done < size && !blocks_.empty()) {
         Block& b = blocks_.front();
         const std::size_t avail = b.data.size() - b.consumed;
         const std::size_t n = std::min(avail, size - done);
-        std::memcpy(out + done, b.data.data() + b.consumed, n);
+        if (out) std::memcpy(out + done, b.data.data() + b.consumed, n);
         b.consumed += n;
         done += n;
         size_ -= n;
@@ -47,13 +53,7 @@ std::size_t SeekableBuffer::Read(std::uint8_t* out, std::size_t size,
 }
 
 void SeekableBuffer::Skip(std::size_t size) {
-    std::uint8_t scratch[512];
-    while (size) {
-        const std::size_t n = std::min(size, sizeof scratch);
-        const std::size_t got = Read(scratch, n, nullptr);
-        if (!got) break;
-        size -= got;
-    }
+    Consume(nullptr, size);
 }
 
 bool SeekableBuffer::SeekBackward(TimeTicks target) {

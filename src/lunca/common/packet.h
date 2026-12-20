@@ -53,7 +53,7 @@ public:
     bool IsValid() const;
 
 private:
-    static constexpr size_t HEADER_SIZE = sizeof(AudioPacketHeader);
+    static constexpr size_t HEADER_SIZE = 8;  // uint32 + uint16 + uint16, little-endian
 
     AudioPacketHeader header_;
     std::vector<uint8_t> payload_;

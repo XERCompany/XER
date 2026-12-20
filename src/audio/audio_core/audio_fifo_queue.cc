@@ -51,7 +51,8 @@ size_t AudioFIFOQueue::Write(const float* const* data, int channels, size_t fram
     const size_t sample_count = frame_count * static_cast<size_t>(channels);
     std::lock_guard<std::mutex> lock(mutex_);
     const size_t writable = capacity_ - available_frames_;
-    const size_t to_write = std::min(sample_count, writable);
+    // A partial interleaved frame would shift every subsequent channel.
+    const size_t to_write = std::min(sample_count, writable - writable % channels);
     if (to_write < sample_count) ++overflow_count_;
 
     const size_t write_now = std::min(to_write, capacity_ - write_pos_);
@@ -116,9 +117,9 @@ size_t AudioFIFOQueue::Read(float* const* data, int channels, size_t frame_count
         data[channel][frame] = buffer_[source_index];
     }
 
-    read_pos_ = (read_pos_ + to_read) % capacity_;
-    available_frames_ -= to_read;
-    total_read_ += to_read;
+    read_pos_ = (read_pos_ + complete_samples) % capacity_;
+    available_frames_ -= complete_samples;
+    total_read_ += complete_samples;
     return frames_read;
 }
 
@@ -136,7 +137,8 @@ void AudioFIFOQueue::Clear() {
 }
 
 void AudioFIFOQueue::Reset() {
-    Clear();
+    std::lock_guard<std::mutex> lock(mutex_);
+    read_pos_ = write_pos_ = available_frames_ = 0;
     total_written_ = 0;
     total_read_ = 0;
     overflow_count_ = 0;

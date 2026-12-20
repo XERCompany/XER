@@ -36,17 +36,17 @@ void WriteFlowScriptLine(flux::terminal::OutputStream stream, const std::string&
 void FlowScript::Init(v8::Isolate* isolate) {
     (void)isolate;
     const EngineParams params = EngineParamsFromEnv();
-    Engine::V8Runtime::EnsureInitialized(params.v8_platform_workers);  
+    XER::V8Runtime::EnsureInitialized(params.v8_platform_workers);
 }
 
 void FlowScript::Shutdown() {
-    Engine::V8Runtime::Shutdown();
+    XER::V8Runtime::Shutdown();
 }
 
 v8::Isolate* FlowScript::CreateIsolate() {
     const EngineParams params = EngineParamsFromEnv();
     std::string warning;
-    v8::Isolate* isolate = Engine::V8Runtime::CreateManagedIsolate(params, &warning);
+    v8::Isolate* isolate = XER::V8Runtime::CreateManagedIsolate(params, &warning);
     if (!warning.empty()) {
         WriteFlowScriptLine(flux::terminal::OutputStream::kStderr,
             absl::StrCat("[flow_script] ", warning));
@@ -59,8 +59,8 @@ void FlowScript::DisposeIsolate(v8::Isolate* isolate) {
         return;
     }
 
-    Engine::ErrorHandler::BindIsolate(nullptr);
-    Engine::V8Runtime::DisposeManagedIsolate(isolate);
+    XER::ErrorHandler::BindIsolate(nullptr);
+    XER::V8Runtime::DisposeManagedIsolate(isolate);
 }
 
 FlowScript::FlowScript(std::string path) : path_(std::move(path)), env_(nullptr) {}
@@ -81,16 +81,16 @@ bool FlowScript::Run() const {
         WriteFlowScriptLine(flux::terminal::OutputStream::kStderr, "Failed to create V8 isolate");
         return false;
     }
-    Engine::ErrorHandler::BindIsolate(isolate);
+    XER::ErrorHandler::BindIsolate(isolate);
 
     const EngineParams params = EngineParamsFromEnv();
-    const Engine::RuntimeSafety::SandboxSettings sandbox_settings = Engine::RuntimeSafety::ResolveSandboxSettings(params);
+    const XER::RuntimeSafety::SandboxSettings sandbox_settings = XER::RuntimeSafety::ResolveSandboxSettings(params);
 
     if (params.is_verbose()) {
         WriteFlowScriptLine(flux::terminal::OutputStream::kStderr, absl::StrCat("[flow_script] run: ", path_));
         if (sandbox_settings.enabled) {
             WriteFlowScriptLine(flux::terminal::OutputStream::kStderr,
-                absl::StrCat("[flow_script]   ", Engine::RuntimeSafety::BuildSandboxSummary(sandbox_settings)));
+                absl::StrCat("[flow_script]   ", XER::RuntimeSafety::BuildSandboxSummary(sandbox_settings)));
         }
         if (params.max_memory_used > 0) {
             WriteFlowScriptLine(flux::terminal::OutputStream::kStderr,

@@ -28,12 +28,15 @@ public:
     /// Clear entire cache.
     void ClearCache();
 
-    std::size_t CacheSize() const { return cache_.size(); }
+    std::size_t CacheSize() const;
 
 private:
     ImageManager() = default;
-    std::unordered_map<std::string,
-                       std::shared_ptr<ImageBuffer>> cache_;
+    struct Entry {
+        std::shared_ptr<ImageBuffer> buffer;
+        ImageDescriptor descriptor;
+    };
+    std::unordered_map<std::string, Entry> cache_;
 };
 
 }  // namespace image

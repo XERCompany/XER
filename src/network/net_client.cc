@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <climits>
 
 namespace XER::Network {
 namespace {
@@ -29,6 +30,9 @@ NetResponse Fetch(const std::string& method, const std::string& url,
                   long timeout_ms) {
     if (url.empty()) return Rejected("url is empty");
     if (method.empty()) return Rejected("method is empty");
+#if LONG_MAX > INT_MAX
+    if (timeout_ms > INT_MAX) return Rejected("timeout_ms exceeds transport range");
+#endif
     if (timeout_ms <= 0) return Rejected("timeout_ms must be positive");
 
     // The verb is compared literally for body handling, so normalize
@@ -92,6 +96,7 @@ NetResponse Post(const std::string& url, const std::string& body,
 
 bool DownloadFile(const std::string& url, const std::string& dest_path,
                   long timeout_ms, std::string* error_out) {
+    if (error_out) error_out->clear();
     auto fail = [error_out](std::string msg) {
         if (error_out != nullptr) *error_out = std::move(msg);
         return false;
@@ -115,6 +120,7 @@ bool DownloadFile(const std::string& url, const std::string& dest_path,
                     " for writing");
     }
     out.write(r.body.data(), static_cast<std::streamsize>(r.body.size()));
+    out.close();
     if (!out.good()) {
         return fail("net_client: write failed for " + dest_path);
     }

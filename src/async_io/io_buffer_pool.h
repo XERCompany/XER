@@ -40,10 +40,12 @@ private:
     struct Bucket {
         size_t size;
         mutable std::mutex lock;
-        std::vector<Buffer *> freeList;
+        std::vector<std::unique_ptr<Buffer>> freeList;
     };
 
-    std::deque<Bucket> buckets_;
+    static void Recycle(const std::shared_ptr<Bucket>& bucket, size_t limit,
+                        Buffer* buffer) noexcept;
+    std::deque<std::shared_ptr<Bucket>> buckets_;
 };
 
 } // namespace XER::AsyncIO::IO::Async

@@ -25,6 +25,7 @@ public:
     IOThreadPool &operator=(const IOThreadPool &) = delete;
 
     void Start();
+    // Call from outside the pool. A worker cannot join itself, so its call is ignored.
     void Stop();
     void Enqueue(std::function<void()> task);
     // Move-only task overload: the queue stores std::function, which requires

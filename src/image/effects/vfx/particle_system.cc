@@ -35,7 +35,7 @@ void ParticleSystem::Update(float dt) {
 }
 
 void ParticleSystem::Render(ImageBuffer& img) const {
-    if (!img.IsValid() || particles_.empty()) return;
+    if (!detail::SupportsPackedEffects(img) || particles_.empty()) return;
     if (!XER::Bridge::Skia::IsAvailable()) return;
     int w=img.Width(), h=img.Height();
     std::vector<uint32_t> px(w*h);

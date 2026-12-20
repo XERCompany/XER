@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <climits>
 
 namespace XER::Audio::CodecIO {
 
@@ -48,10 +49,14 @@ bool WavPcmCodec::Encode16(
         return false;
     }
 
-	const std::uint16_t wav_channels = static_cast<std::uint16_t>(channels);
+    if (channels > UINT16_MAX / 2) return false;
+    const std::uint16_t wav_channels = static_cast<std::uint16_t>(channels);
     const std::uint32_t wav_sample_rate = static_cast<std::uint32_t>(sample_rate);
     const std::uint16_t bits_per_sample = 16;
 	const std::uint16_t block_align = static_cast<std::uint16_t>(wav_channels * (bits_per_sample / 8));
+    if (wav_sample_rate > UINT32_MAX / block_align ||
+        frames > (UINT32_MAX - 36u) / block_align ||
+        frames > (out.max_size() - kWavHeaderBytes) / block_align) return false;
     const std::uint32_t byte_rate = wav_sample_rate * block_align;
     const std::uint32_t data_size = static_cast<std::uint32_t>(frames * block_align);
 
@@ -81,9 +86,9 @@ bool WavPcmCodec::Encode16(
     ditherer.SetChannelStride(channels > 0 ? channels : 1);
     const size_t total_samples = frames * static_cast<size_t>(channels);
     std::vector<int16_t> pcm(total_samples);
-    ditherer.ConvertBuffer(input, XER::Audio::Core::AudioBitDepth::FLOAT_32,
+    if (!ditherer.ConvertBuffer(input, XER::Audio::Core::AudioBitDepth::FLOAT_32,
                            pcm.data(), XER::Audio::Core::AudioBitDepth::BITS_16,
-                           total_samples);
+                           total_samples)) return false;
 
     for (size_t sample_index = 0; sample_index < total_samples; ++sample_index) {
         const int16_t s = pcm[sample_index];
@@ -118,11 +123,11 @@ bool WavPcmCodec::Decode16(
     std::uint16_t channels = 0;
     std::uint16_t bits_per_sample = 0;
     std::uint32_t sample_rate = 0;
-    while (cursor + 8 <= bytes) {
+    while (bytes - cursor >= 8) {
         const char* chunk_id = reinterpret_cast<const char*>(data + cursor);
         const std::uint32_t chunk_size = ReadLe32(data + cursor + 4);
         const std::size_t chunk_data = cursor + 8;
-        if (chunk_data + chunk_size > bytes) {
+        if (chunk_size > bytes - chunk_data) {
             return false;
         }
         if (std::memcmp(chunk_id, "fmt ", 4) == 0 && chunk_size >= 16) {
@@ -134,10 +139,12 @@ bool WavPcmCodec::Decode16(
             data_offset = chunk_data;
             data_size = chunk_size;
         }
-        cursor = chunk_data + chunk_size + (chunk_size & 1u);
+        cursor = chunk_data + chunk_size;
+        if ((chunk_size & 1u) && cursor < bytes) ++cursor;
     }
 
-    if (audio_format != 1 || channels == 0 || bits_per_sample != 16 || data_size < 2) {
+    if (audio_format != 1 || channels == 0 || channels > UINT16_MAX / 2 ||
+        sample_rate == 0 || sample_rate > INT_MAX || bits_per_sample != 16 || data_size < 2) {
         return false;
     }
 

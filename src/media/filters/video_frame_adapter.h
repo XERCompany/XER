@@ -6,17 +6,17 @@
 #pragma once
 
 #include "media/decoders/decoder.h"
-#include "video/frame.h"
+#include "video/frame_layout.h"
+#include <cstring>
 
 namespace XER::Media {
 
 inline video::Frame ToVideoFrame(const DecodedFrame& src) {
     video::Frame f;
-    f.Allocate(src.width, src.height, video::PixelFormat::BGRA8);
-    const std::size_t n = f.DataSize() < src.pixels.size()
-                              ? f.DataSize()
-                              : src.pixels.size();
-    std::memcpy(f.Data(), src.pixels.data(), n);
+    const auto bytes = video::detail::FrameBytes(src.width, src.height, video::PixelFormat::BGRA8);
+    if (!bytes || src.pixels.size() < bytes ||
+        !f.Allocate(src.width, src.height, video::PixelFormat::BGRA8)) return f;
+    std::memcpy(f.Data(), src.pixels.data(), bytes);
     f.SetPts(src.timestamp);
     f.Meta().dts = src.timestamp;
     f.Meta().fps = src.duration > 0 ? 1000000.0 / src.duration : 0.0;
@@ -25,6 +25,8 @@ inline video::Frame ToVideoFrame(const DecodedFrame& src) {
 
 inline DecodedFrame FromVideoFrame(const video::Frame& src) {
     DecodedFrame f;
+    if (!src.IsValid() || src.Format() != video::PixelFormat::BGRA8 ||
+        src.DataSize() != video::detail::FrameBytes(src.Width(), src.Height(), src.Format())) return f;
     f.width = src.Width();
     f.height = src.Height();
     f.timestamp = src.Pts();

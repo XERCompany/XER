@@ -120,6 +120,7 @@ public:
         Layout::Rect rect, float radius,
         const std::vector<std::pair<float, Theme::Color>>& stops,
         float angle_deg) {
+        (void)angle_deg;
         if (!stops.empty()) {
             FillRect(rect, stops.front().second, radius);
         }
@@ -183,6 +184,7 @@ public:
     virtual bool DrawImage(std::string_view path, Layout::Rect rect,
                            float opacity = 1.0f, float corner_radius = 0.0f,
                            int fit = 0) {
+        (void)fit;
         (void)path;
         (void)rect;
         (void)opacity;

@@ -37,6 +37,7 @@ public:
     bool empty() const { return size_ == 0; }
 
 private:
+    std::size_t Consume(std::uint8_t* out, std::size_t size);
     struct Block {
         std::vector<std::uint8_t> data;
         TimeTicks timestamp = kNoTimestamp;

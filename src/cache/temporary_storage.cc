@@ -4,24 +4,26 @@
 #include <string>
 
 #include <absl/strings/str_cat.h>
-#include <range/v3/algorithm/contains.hpp>
 
 #include "cache/cache_utils.h"
 
 namespace XER::Cache {
 
 std::string TemporaryStorage::StorageKey(const CacheEntry& entry) {
-	return absl::StrCat(entry.scope, "::", entry.key, "::", entry.name);
+	// Delimiters may also occur inside any of the three fields.
+	return absl::StrCat(entry.scope.size(), ":", entry.scope,
+			    entry.key.size(), ":", entry.key, entry.name);
 }
 
 bool TemporaryStorage::Exists(const CacheEntry& entry) const {
 	std::lock_guard<std::mutex> lock(mutex_);
-	return ranges::contains(entries_, StorageKey(entry), &std::unordered_map<std::string, std::vector<std::uint8_t>>::value_type::first);
+	return entries_.contains(StorageKey(entry));
 }
 
-bool TemporaryStorage::Remove(const CacheEntry& entry, std::string* /*error_out*/) {
+bool TemporaryStorage::Remove(const CacheEntry& entry, std::string* error_out) {
 	std::lock_guard<std::mutex> lock(mutex_);
 	entries_.erase(StorageKey(entry));
+	if (error_out) error_out->clear();
 	return true;
 }
 
@@ -51,6 +53,7 @@ bool TemporaryStorage::ReadBinary(const CacheEntry& entry,
 		return false;
 	}
 	*bytes = it->second;
+	if (error_out) error_out->clear();
 	return true;
 }
 
@@ -66,6 +69,7 @@ bool TemporaryStorage::WriteBinary(const CacheEntry& entry,
 
 	std::lock_guard<std::mutex> lock(mutex_);
 	entries_[StorageKey(entry)] = bytes;
+	if (error_out) error_out->clear();
 	return true;
 }
 

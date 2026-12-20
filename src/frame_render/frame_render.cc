@@ -16,6 +16,7 @@
 #endif
 
 #include <algorithm>
+#include "video/frame_layout.h"
 
 namespace XER::FrameRender {
 namespace {
@@ -159,15 +160,14 @@ bool Service::Normalize(const video::Frame& src,
     if (!src.IsValid() || w <= 0 || h <= 0) {
         return false;
     }
-    const std::size_t need =
-        static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4u;
+    const auto input = video::detail::FrameBytes(w, h, src.Format());
+    const auto need = video::detail::FrameBytes(w, h, video::PixelFormat::BGRA8);
+    if (!input || src.DataSize() < input || !need || need > bgra->max_size()) return false;
     switch (src.Format()) {
         case video::PixelFormat::BGRA8:
-            if (src.DataSize() < need) return false;
             bgra->assign(src.Data(), src.Data() + need);
             break;
         case video::PixelFormat::RGBA8: {
-            if (src.DataSize() < need) return false;
             bgra->resize(need);
             const std::uint8_t* s = src.Data();
             std::uint8_t* d = bgra->data();
@@ -182,30 +182,27 @@ bool Service::Normalize(const video::Frame& src,
         case video::PixelFormat::NV12: {
             const std::size_t y_bytes =
                 static_cast<std::size_t>(w) * h;
-            if (src.DataSize() < y_bytes * 3 / 2) return false;
             bgra->resize(need);
             const std::uint8_t* y_plane = src.Data();
             const std::uint8_t* uv_plane = y_plane + y_bytes;
             YuvToBgraScalar(y_plane, static_cast<std::size_t>(w),
                             uv_plane, nullptr,
-                            static_cast<std::size_t>(w),
+                            2 * video::detail::ChromaExtent(w),
                             /*uv_interleaved=*/true, bgra->data(), w, h);
             break;
         }
         case video::PixelFormat::YUV420P: {
             const std::size_t y_bytes =
                 static_cast<std::size_t>(w) * h;
-            const std::size_t uv_plane_bytes = y_bytes / 4;
-            if (src.DataSize() < y_bytes + 2 * uv_plane_bytes) {
-                return false;
-            }
+            const auto uv_plane_bytes =
+                video::detail::ChromaExtent(w) * video::detail::ChromaExtent(h);
             bgra->resize(need);
             const std::uint8_t* y_plane = src.Data();
             const std::uint8_t* u_plane = y_plane + y_bytes;
             const std::uint8_t* v_plane = u_plane + uv_plane_bytes;
             YuvToBgraScalar(y_plane, static_cast<std::size_t>(w),
                             u_plane, v_plane,
-                            static_cast<std::size_t>(w / 2),
+                            video::detail::ChromaExtent(w),
                             /*uv_interleaved=*/false, bgra->data(), w, h);
             break;
         }
@@ -223,6 +220,11 @@ bool Service::Present(XER::UI::Rendering::Renderer& renderer,
         return false;
     }
     if (frame.Format() == video::PixelFormat::BGRA8) {
+        const auto bytes = video::detail::FrameBytes(frame.Width(), frame.Height(), frame.Format());
+        if (!bytes || frame.DataSize() < bytes) {
+            last_backend_ = Backend::kNone;
+            return false;
+        }
         // Zero-copy fast path — the producer's buffer goes straight to
         // the transport, no normalize pass.
         return PresentBgra(renderer, frame.Data(), frame.Width(),
@@ -239,14 +241,14 @@ bool Service::Present(XER::UI::Rendering::Renderer& renderer,
 bool Service::PresentBgra(XER::UI::Rendering::Renderer& renderer,
                           const void* bgra, int width, int height,
                           XER::UI::Layout::Rect dst, float opacity) {
-    if (!ready_ || bgra == nullptr || width <= 0 || height <= 0) {
+    const auto bytes = video::detail::FrameBytes(width, height, video::PixelFormat::BGRA8);
+    if (!ready_ || bgra == nullptr || !bytes) {
         last_backend_ = Backend::kNone;
         return false;
     }
 #if XER_FR_HAS_RENDER_STORE
-    if (options_.store != nullptr && options_.allow_store_upload) {
-        const std::uint32_t payload = static_cast<std::uint32_t>(
-            static_cast<std::size_t>(width) * height * 4u);
+    if (options_.store != nullptr && options_.allow_store_upload && bytes <= UINT32_MAX) {
+        const auto payload = static_cast<std::uint32_t>(bytes);
         // The write is seqlocked — a mid-write read on the worker side
         // just retries, so this can run inside the paint callback.
         if (options_.store->Write(
