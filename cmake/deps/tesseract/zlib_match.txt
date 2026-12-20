@@ -1,1 +1,1 @@
-find_package(Leptonica
+  find_package(Leptonica ${MINIMUM_LEPTONICA_VERSION} CONFIG)

@@ -16,4 +16,4 @@ find_package(ZLIB REQUIRED)
   endif()
   # config-mode find disabled: leptonica exports references to targets that
   # do not exist outside its own build — the pkg-config fallback engages.
-  find_package(Leptonica_CONFIGDISABLED
+  find_package(Leptonica_CONFIGDISABLED ${MINIMUM_LEPTONICA_VERSION} CONFIG)
