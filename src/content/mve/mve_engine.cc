@@ -1,6 +1,8 @@
 #include "mve_engine.h"
 #include "mve_preprocess.h"
 
+#include <utility>
+
 namespace XER::MVE {
 
 VisionEngine::VisionEngine() = default;
@@ -118,29 +120,49 @@ FaceComparison VisionEngine::VerifyFace(const RgbaImage& image, const std::strin
     return CompareFaceTemplates(live, stored);
 }
 
+bool VisionEngine::LoadOcr(const std::string& detector, const std::string& recognizer,
+                           const std::string& dictionary, std::string* error_out) {
+    auto engine = std::make_unique<OcrEngine>();
+    if (!engine->LoadDetector(detector, error_out) ||
+        !engine->LoadRecognizer(recognizer, dictionary, error_out)) return false;
+    ocr_ = std::move(engine);
+    return true;
+}
+
 VisionAnalysis VisionEngine::AnalyzePhoto(const RgbaImage& image) {
-    VisionAnalysis analysis;
-    const GrayImage gray = RgbaToGray(image);
-    analysis.qr = DecodeQr(gray);
-    analysis.barcode = DecodeBarcode(gray);
-    analysis.document = DetectDocumentQuad(gray);
-    if (object_detector_.IsLoaded()) {
-        analysis.objects = object_detector_.Detect(image);
+    return AnalyzePhoto(image, {});
+}
+
+VisionAnalysis VisionEngine::AnalyzePhoto(const RgbaImage& image, const AnalysisOptions& options) {
+    auto analysis = AnalyzeGray(RgbaToGray(image), options);
+    if (!analysis.quality.valid) return analysis;
+    if (options.objects && object_detector_.IsLoaded()) {
         analysis.objects_enabled = true;
+        analysis.objects = object_detector_.Detect(image, options.detector, &analysis.object_error);
     }
-    if (face_detector_.IsLoaded()) {
-        analysis.faces = face_detector_.Detect(image);
+    if (options.faces && face_detector_.IsLoaded()) {
         analysis.faces_enabled = true;
+        analysis.faces = face_detector_.Detect(image, 0.5f, &analysis.face_error);
+    }
+    if (options.ocr && ocr_ && ocr_->Ready()) {
+        analysis.ocr_enabled = true;
+        analysis.ocr = ocr_->Recognize(image);
     }
     return analysis;
 }
 
 bool VisionEngine::OpenCamera(int device_index, std::string* error_out) {
+    ResetTracking();
     return camera_.Open(device_index, 1280, 720, error_out);
 }
 
 void VisionEngine::CloseCamera() {
     camera_.Close();
+    ResetTracking();
+}
+
+void VisionEngine::ResetTracking() {
+    capture_.Reset();
     tracker_.Reset();
 }
 
@@ -149,24 +171,46 @@ bool VisionEngine::CameraOpen() const {
 }
 
 VisionEngine::LiveFrame VisionEngine::PumpCamera(bool extract_meshes, std::string* error_out) {
+    LiveOptions options;
+    options.extract_meshes = extract_meshes;
+    return PumpCamera(options, error_out);
+}
+
+VisionEngine::LiveFrame VisionEngine::PumpCamera(const LiveOptions& options, std::string* error_out) {
+    RgbaImage image;
+    if (!camera_.GrabFrame(image, error_out)) return {};
+    return ProcessFrame(std::move(image), options);
+}
+
+VisionEngine::LiveFrame VisionEngine::ProcessFrame(RgbaImage image, const LiveOptions& options) {
     LiveFrame frame;
-    if (!camera_.GrabFrame(frame.image, error_out)) {
+    if (!image.Valid()) {
+        ResetTracking();
         return frame;
     }
+    auto analysis = AnalyzePhoto(image, options.analysis);
     frame.valid = true;
-    if (face_detector_.IsLoaded()) {
-        const std::vector<FaceBox> detections = face_detector_.Detect(frame.image, 0.5f, nullptr);
-        frame.tracked_faces = tracker_.Update(detections);
-        if (extract_meshes && face_mesh_.IsLoaded()) {
+    frame.quality = analysis.quality;
+    frame.capture = capture_.Update(analysis, image.width, image.height, options.capture);
+    frame.document = analysis.document;
+    frame.qr_codes = std::move(analysis.qr_codes);
+    frame.barcode = std::move(analysis.barcode);
+    frame.objects = std::move(analysis.objects);
+    frame.ocr = std::move(analysis.ocr);
+    frame.object_error = std::move(analysis.object_error);
+    frame.face_error = std::move(analysis.face_error);
+    if (analysis.faces_enabled) {
+        frame.tracked_faces = tracker_.Update(analysis.faces);
+        if (options.extract_meshes && face_mesh_.IsLoaded()) {
             for (const TrackedFace& track : frame.tracked_faces) {
-                if (track.frames_since_seen == 0) {
-                    frame.meshes.push_back(face_mesh_.Extract(frame.image, track.box, nullptr));
-                }
+                frame.meshes.push_back(track.frames_since_seen == 0
+                    ? face_mesh_.Extract(image, track.box, nullptr) : FaceMeshResult{});
             }
         }
+    } else {
+        tracker_.Reset();
     }
-    // Document detection on live frames is cheap enough at 720p.
-    frame.document = DetectDocumentQuad(RgbaToGray(frame.image));
+    frame.image = std::move(image);
     return frame;
 }
 
@@ -186,6 +230,23 @@ void VisionEngine::DrawOverlays(LiveFrame& frame) const {
     }
     if (frame.document.valid) {
         DrawDocumentFrame(frame.image, frame.document, frame_r, frame_g, frame_b, 2, true);
+    }
+    for (const auto& code : frame.qr_codes) {
+        DrawPolyline(frame.image, code.corners, 4, true, 255, 210, 0, 2);
+    }
+    for (const auto& line : frame.ocr.lines) {
+        DrawPolyline(frame.image, line.corners, 4, true, 100, 230, 60);
+    }
+    for (const auto& object : frame.objects) {
+        const float box[][2] = {{object.x0, object.y0}, {object.x1, object.y0},
+                                {object.x1, object.y1}, {object.x0, object.y1}};
+        DrawPolyline(frame.image, box, 4, true, 230, 90, 165);
+    }
+    if (frame.barcode.valid) {
+        const auto& b = frame.barcode;
+        const float dx = b.vertical ? 0 : b.half_width, dy = b.vertical ? b.half_width : 0;
+        const float axis[][2] = {{b.center_x - dx, b.center_y - dy}, {b.center_x + dx, b.center_y + dy}};
+        DrawPolyline(frame.image, axis, 2, false, 255, 210, 0, 2);
     }
     for (const TrackedFace& face : frame.tracked_faces) {
         float box[4][2] = {{face.box.x0, face.box.y0}, {face.box.x1, face.box.y0},

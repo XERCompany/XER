@@ -35,6 +35,8 @@ target_link_libraries(XER_SecurityFlash_Smoke PRIVATE XER_SecurityFlash)
 target_compile_features(XER_SecurityFlash_Smoke PRIVATE cxx_std_23)
 add_test(NAME XER_SecurityFlash_Smoke COMMAND XER_SecurityFlash_Smoke)
 
+add_subdirectory(mve)
+
 add_executable(XER_ContentApps_Smoke content_apps_smoke.cc)
 target_link_libraries(XER_ContentApps_Smoke PRIVATE
     XER_ContentModel3D

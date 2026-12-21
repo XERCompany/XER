@@ -42,18 +42,19 @@ __global__ void WarpRgbaKernel(const uint8_t* src, int sw, int sh,
     const float fx = (float)((a * x + b * y + c) / den);
     const float fy = (float)((d * x + e * y + f) / den);
     uint8_t* out = dst + (y * dw + x) * 4;
-    if (fx < 0.0f || fy < 0.0f || fx >= sw - 1 || fy >= sh - 1) {
+    if (!(fx >= 0 && fy >= 0 && fx <= sw - 1 && fy <= sh - 1)) {
         out[0] = out[1] = out[2] = 0;
-        out[3] = 255;
+        out[3] = 0;
         return;
     }
     const int x0 = (int)fx, y0 = (int)fy;
+    const int x1 = min(x0 + 1, sw - 1), y1 = min(y0 + 1, sh - 1);
     const float tx = fx - x0, ty = fy - y0;
     for (int ch = 0; ch < 4; ++ch) {
         const float v00 = src[(y0 * sw + x0) * 4 + ch];
-        const float v10 = src[(y0 * sw + x0 + 1) * 4 + ch];
-        const float v01 = src[((y0 + 1) * sw + x0) * 4 + ch];
-        const float v11 = src[((y0 + 1) * sw + x0 + 1) * 4 + ch];
+        const float v10 = src[(y0 * sw + x1) * 4 + ch];
+        const float v01 = src[(y1 * sw + x0) * 4 + ch];
+        const float v11 = src[(y1 * sw + x1) * 4 + ch];
         const float top = v00 + (v10 - v00) * tx;
         const float bot = v01 + (v11 - v01) * tx;
         out[ch] = (uint8_t)fminf(fmaxf(top + (bot - top) * ty + 0.5f, 0.0f), 255.0f);

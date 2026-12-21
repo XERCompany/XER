@@ -85,6 +85,10 @@ bool InFinderArea(int x, int y, int dim) {
 
 RgbaImage RenderQrArt(const std::vector<uint8_t>& modules, int dimension,
                       const QrArtOptions& options) {
+    if (dimension < 21 || dimension > 177 || dimension % 4 != 1 ||
+        modules.size() < static_cast<size_t>(dimension * dimension) ||
+        options.scale <= 0 || options.quiet_modules < 0 ||
+        dimension + 2LL * options.quiet_modules > 16384 / options.scale) return {};
     const int total = dimension + options.quiet_modules * 2;
     const int size = total * options.scale;
     RgbaImage img(size, size);
@@ -126,7 +130,7 @@ RgbaImage RenderQrArt(const std::vector<uint8_t>& modules, int dimension,
     const float s = static_cast<float>(options.scale);
     const float quiet = static_cast<float>(options.quiet_modules) * s;
 
-    auto fg_at = [&](int x, int y, uint8_t& r, uint8_t& g, uint8_t& b) {
+    auto fg_at = [&](int y, uint8_t& r, uint8_t& g, uint8_t& b) {
         if (!options.use_gradient) {
             r = options.fg_r;
             g = options.fg_g;
@@ -145,7 +149,7 @@ RgbaImage RenderQrArt(const std::vector<uint8_t>& modules, int dimension,
             if (!modules[static_cast<size_t>(y) * dimension + x]) continue;
             if (options.circular_finders && InFinderArea(x, y, dimension)) continue;
             uint8_t r, g, b;
-            fg_at(x, y, r, g, b);
+            fg_at(y, r, g, b);
             const float cx = quiet + (x + 0.5f) * s;
             const float cy = quiet + (y + 0.5f) * s;
             switch (options.style) {
@@ -202,7 +206,7 @@ RgbaImage RenderQrArt(const std::vector<uint8_t>& modules, int dimension,
     const int finder_origins[3][2] = {{0, 0}, {dimension - 7, 0}, {0, dimension - 7}};
     for (const auto& fo : finder_origins) {
         uint8_t r, g, b;
-        fg_at(fo[0] + 3, fo[1] + 3, r, g, b);
+        fg_at(fo[1] + 3, r, g, b);
         if (options.circular_finders) {
             // Ring aesthetic: outer ring, white gap ring, solid core disc —
             // circle centers at module (3.5, 3.5) of the 7x7 finder.

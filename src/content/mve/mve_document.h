@@ -43,6 +43,12 @@ DocumentQuad DetectDocumentQuad(const GrayImage& src, const DocumentDetectionOpt
 RgbaImage ExtractDocument(const RgbaImage& src, const DocumentQuad& quad, int out_w = 0, int out_h = 0);
 GrayImage ExtractDocument(const GrayImage& src, const DocumentQuad& quad, int out_w = 0, int out_h = 0);
 
+// Correct perspective, then optionally prepare a grayscale or local
+// black-and-white scan for OCR or PDF export.
+enum class DocumentMode { Color, Grayscale, Binary };
+RgbaImage PrepareDocument(const RgbaImage& src, const DocumentQuad& quad,
+                          DocumentMode mode = DocumentMode::Color);
+
 // Interactive refinement: given a user-dragged frame (any convex quad) and
 // the detected document edges, snap each corner to the nearest strong edge
 // intersection within the snap radius. Returns the snapped quad; unchanged

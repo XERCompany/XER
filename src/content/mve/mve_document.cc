@@ -7,31 +7,23 @@
 
 namespace XER::MVE {
 
-static float QuadArea(const Point2f q[4]) {
-    double acc = 0.0;
-    for (int i = 0; i < 4; ++i) {
-        const Point2f& a = q[i];
-        const Point2f& b = q[(i + 1) % 4];
-        acc += static_cast<double>(a.x) * b.y - static_cast<double>(b.x) * a.y;
-    }
-    return static_cast<float>(std::abs(acc) * 0.5);
-}
-
 DocumentQuad DetectDocumentQuad(const GrayImage& src, const DocumentDetectionOptions& options) {
     DocumentQuad best;
-    if (!src.Valid()) {
+    if (!src.Valid() || options.max_analysis_dimension < 2 || !(options.approx_epsilon_fraction > 0)) {
         return best;
     }
 
     // Work on a downscaled copy for speed; remember the scale to map back.
     float scale = 1.0f;
-    GrayImage work = src;
+    GrayImage resized;
     const int max_dim = std::max(src.width, src.height);
     if (max_dim > options.max_analysis_dimension) {
         scale = static_cast<float>(options.max_analysis_dimension) / max_dim;
-        work = ResizeBilinear(src, static_cast<int>(src.width * scale), static_cast<int>(src.height * scale));
+        resized = ResizeBilinear(src, std::max(1, static_cast<int>(src.width * scale)),
+                                 std::max(1, static_cast<int>(src.height * scale)));
     }
 
+    const GrayImage& work = resized.Valid() ? resized : src;
     const GrayImage blurred = GaussianBlur(work, 1.6f);
     GrayImage edges = CannyEdges(blurred, options.canny_low, options.canny_high);
     edges = MorphClose(edges, 1);
@@ -111,9 +103,15 @@ static void DocumentOutputSize(const Point2f corners[4], int& out_w, int& out_h,
 
 template <typename ImageT>
 static ImageT ExtractDocumentImpl(const ImageT& src, const DocumentQuad& quad, int out_w, int out_h) {
+    if (!src.Valid() || !quad.valid || out_w < 0 || out_h < 0) return {};
+    for (const auto& p : quad.corners) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y) || p.x < 0 || p.x > src.width ||
+            p.y < 0 || p.y > src.height) return {};
+    }
     int w = 0;
     int h = 0;
     DocumentOutputSize(quad.corners, w, h, out_w, out_h);
+    if (w < 2 || h < 2 || !ImageArea(w, h)) return {};
     Point2f dst[4] = {{0.0f, 0.0f},
                       {static_cast<float>(w - 1), 0.0f},
                       {static_cast<float>(w - 1), static_cast<float>(h - 1)},
@@ -136,6 +134,18 @@ RgbaImage ExtractDocument(const RgbaImage& src, const DocumentQuad& quad, int ou
 
 GrayImage ExtractDocument(const GrayImage& src, const DocumentQuad& quad, int out_w, int out_h) {
     return ExtractDocumentImpl(src, quad, out_w, out_h);
+}
+
+RgbaImage PrepareDocument(const RgbaImage& src, const DocumentQuad& quad, DocumentMode mode) {
+    auto page = ExtractDocument(src, quad);
+    if (!page.Valid() || mode == DocumentMode::Color) return page;
+    auto gray = RgbaToGray(page);
+    if (mode == DocumentMode::Binary) gray = SauvolaThreshold(gray);
+    for (size_t i = 0; i < gray.pixels.size(); ++i) {
+        uint8_t* p = page.pixels.data() + i * 4;
+        p[0] = p[1] = p[2] = gray.pixels[i];
+    }
+    return page;
 }
 
 DocumentQuad SnapQuadToEdges(const GrayImage& edges, const DocumentQuad& user_quad, float snap_radius) {

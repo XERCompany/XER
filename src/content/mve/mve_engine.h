@@ -4,33 +4,24 @@
 // together: symbology decoding, document scanning, object detection, face
 // analysis with mesh/templates/age, and camera-driven live tracking.
 //
-// Usage pattern for photos: load the image, call Analyze* one-shot methods.
-// Usage pattern for cameras: open the camera, pump Frames() in a loop and
-// read the tracked overlays. Face tracking activates only while a camera is
-// connected, by design.
+// AnalyzePhoto is stateless. ProcessFrame accepts external video streams.
+// ResetTracking between sources or after seeking in a video.
 
-#include "mve_barcode.h"
+#include "mve_analysis.h"
 #include "mve_camera.h"
-#include "mve_detect.h"
-#include "mve_document.h"
-#include "mve_face.h"
-#include "mve_face_template.h"
-#include "mve_qr.h"
-
-#include <memory>
-#include <string>
-#include <vector>
 
 namespace XER::MVE {
 
-struct VisionAnalysis {
-    QrResult qr;
-    BarcodeResult barcode;
-    DocumentQuad document;
-    std::vector<Detection> objects;
-    std::vector<FaceBox> faces;
-    bool objects_enabled = false;
-    bool faces_enabled = false;
+struct LiveOptions {
+    // Keep continuous scanning lightweight. Opt into codes and OCR as needed.
+    AnalysisOptions analysis = [] {
+        AnalysisOptions options;
+        options.qr_limit = 0;
+        options.barcode = options.ocr = false;
+        return options;
+    }();
+    CaptureOptions capture;
+    bool extract_meshes = true;
 };
 
 class VisionEngine {
@@ -48,6 +39,10 @@ public:
     bool LoadFaceDetector(const std::string& onnx_path, std::string* error_out = nullptr);
     bool LoadFaceMesh(const std::string& onnx_path, std::string* error_out = nullptr);
     bool LoadAgeEstimator(const std::string& onnx_path, std::string* error_out = nullptr);
+
+    // Both models and the dictionary are replaced together on success.
+    bool LoadOcr(const std::string& detector, const std::string& recognizer,
+                 const std::string& dictionary, std::string* error_out = nullptr);
 
     // ---- One-shot image analysis -------------------------------------------
     QrResult ScanQr(const RgbaImage& image);
@@ -71,6 +66,8 @@ public:
     // Everything at once for a photo.
     VisionAnalysis AnalyzePhoto(const RgbaImage& image);
 
+    VisionAnalysis AnalyzePhoto(const RgbaImage& image, const AnalysisOptions& options);
+
     // ---- Live camera ----------------------------------------------------------
     bool OpenCamera(int device_index, std::string* error_out = nullptr);
     void CloseCamera();
@@ -82,9 +79,21 @@ public:
         std::vector<FaceMeshResult> meshes;  // parallel to tracked_faces where extracted
         DocumentQuad document;
         bool valid = false;
+        FrameQuality quality;
+        CaptureState capture;
+        std::vector<QrResult> qr_codes;
+        BarcodeResult barcode;
+        std::vector<Detection> objects;
+        OcrResult ocr;
+        std::string object_error;
+        std::string face_error;
     };
     // Grab and analyze one camera frame. Tracking state persists across calls.
     LiveFrame PumpCamera(bool extract_meshes = true, std::string* error_out = nullptr);
+
+    LiveFrame PumpCamera(const LiveOptions& options, std::string* error_out = nullptr);
+    LiveFrame ProcessFrame(RgbaImage image, const LiveOptions& options = {});
+    void ResetTracking();
 
     // ---- Preview overlays -------------------------------------------------
     // User-selected document frame color (default cyan-green). Per the MVE
@@ -99,7 +108,7 @@ public:
     DocumentQuad SnapUserQuad(const RgbaImage& image, const DocumentQuad& user_quad) const;
 
     // Draw all overlays for a live frame into its image: document frame in
-    // the user color (snapped to edges), tracked face boxes with ids, mesh
+    // the user color (snapped to edges), tracked face boxes, mesh
     // landmark points, detection boxes.
     void DrawOverlays(LiveFrame& frame) const;
 
@@ -111,6 +120,8 @@ private:
     AgeEstimator age_estimator_;
     FaceTracker tracker_;
     CameraCapture camera_;
+    DocumentCapture capture_;
+    std::unique_ptr<OcrEngine> ocr_;
 };
 
 }  // namespace XER::MVE

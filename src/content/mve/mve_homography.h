@@ -25,9 +25,7 @@ struct Matrix3x3 {
 // the system is degenerate.
 bool HomographyFrom4Points(const Point2f src[4], const Point2f dst[4], Matrix3x3& out);
 
-// Order four corners as top-left, top-right, bottom-right, bottom-left using
-// the sum/difference heuristic (smallest sum = tl, largest sum = br,
-// smallest difference = tr, largest difference = bl).
+// Order convex corners clockwise from the smallest x+y, breaking ties by y.
 void OrderCornersTLTRBRBL(Point2f corners[4]);
 
 // Warp a grayscale image through the inverse homography into a rectangle of

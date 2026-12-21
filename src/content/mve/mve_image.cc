@@ -1,6 +1,9 @@
 #include "mve_image.h"
 
 #include "cuda/mve_cuda.h"
+#include "image/core/image_buffer.h"
+
+#include <cstring>
 
 #include <algorithm>
 #include <cmath>
@@ -13,7 +16,80 @@ uint8_t GrayImage::AtClamped(int x, int y) const {
     return pixels[static_cast<size_t>(y) * width + x];
 }
 
+GrayImage CopyLumaPlane(std::span<const uint8_t> data, int width, int height,
+                        int row_stride, int pixel_stride) {
+    if (!ImageArea(width, height) || pixel_stride < 1 || row_stride < 0) return {};
+    const uint64_t row_bytes = static_cast<uint64_t>(width - 1) * pixel_stride + 1;
+    const uint64_t stride = row_stride ? row_stride : static_cast<uint64_t>(width) * pixel_stride;
+    if (stride < row_bytes || row_bytes > data.size() ||
+        static_cast<uint64_t>(height - 1) > (data.size() - row_bytes) / stride) return {};
+    GrayImage out(width, height);
+    for (int y = 0; y < height; ++y) {
+        const auto* row = data.data() + static_cast<size_t>(y * stride);
+        if (pixel_stride == 1) std::memcpy(&out.At(0, y), row, width);
+        else for (int x = 0; x < width; ++x) out.At(x, y) = row[static_cast<size_t>(x) * pixel_stride];
+    }
+    return out;
+}
+
+RgbaImage FromImageBuffer(const image::ImageBuffer& source) {
+    using enum image::PixelFormat;
+    const size_t area = ImageArea(source.Width(), source.Height());
+    if (!area) return {};
+    const auto format = source.Format();
+    size_t bytes = 0;
+    switch (format) {
+        case Gray8: bytes = 1; break;
+        case Gray16: bytes = 2; break;
+        case RGB8: case BGR8: bytes = 3; break;
+        case RGBA8: case BGRA8: bytes = 4; break;
+        case RGBA16: bytes = 8; break;
+        case RGBA32F: bytes = 16; break;
+        default: return {};
+    }
+    const bool float_plane = format == RGBA32F && source.FloatData().size() >= area * 4;
+    if (!float_plane && source.DataSize() / bytes < area) return {};
+    RgbaImage out(source.Width(), source.Height());
+    if (format == RGBA8) {
+        std::memcpy(out.pixels.data(), source.Data(), area * 4);
+        return out;
+    }
+    for (size_t i = 0; i < area; ++i) {
+        auto* dst = out.pixels.data() + i * 4;
+        const auto* src = float_plane ? nullptr : source.Data() + i * bytes;
+        if (format == RGBA32F) {
+            float pixel[4];
+            if (float_plane) std::copy_n(source.FloatData().data() + i * 4, 4, pixel);
+            else std::memcpy(pixel, src, sizeof(pixel));
+            for (int c = 0; c < 4; ++c) {
+                dst[c] = std::isfinite(pixel[c])
+                    ? static_cast<uint8_t>(std::clamp(pixel[c], 0.0f, 1.0f) * 255 + 0.5f) : 0;
+            }
+        } else if (format == RGBA16 || format == Gray16) {
+            for (size_t c = 0; c < bytes / 2; ++c) {
+                uint16_t sample;
+                std::memcpy(&sample, src + 2 * c, sizeof(sample));
+                dst[c] = static_cast<uint8_t>((sample + 128) / 257);
+            }
+        } else if (format == Gray8) {
+            dst[0] = src[0];
+        } else {
+            const bool blue_first = format == BGR8 || format == BGRA8;
+            dst[0] = src[blue_first ? 2 : 0];
+            dst[1] = src[1];
+            dst[2] = src[blue_first ? 0 : 2];
+            dst[3] = bytes == 4 ? src[3] : 255;
+        }
+        if (format == Gray8 || format == Gray16) {
+            dst[2] = dst[1] = dst[0];
+            dst[3] = 255;
+        }
+    }
+    return out;
+}
+
 GrayImage RgbaToGray(const RgbaImage& rgba) {
+    if (!rgba.Valid()) return {};
     GrayImage out(rgba.width, rgba.height);
     const size_t count = static_cast<size_t>(rgba.width) * rgba.height;
     for (size_t i = 0; i < count; ++i) {
@@ -66,16 +142,14 @@ void SampleBilinearRgba(const RgbaImage& img, float x, float y, uint8_t out[4]) 
 }
 
 GrayImage ResizeBilinear(const GrayImage& src, int dst_w, int dst_h) {
+    if (!src.Valid() || !ImageArea(dst_w, dst_h)) return {};
     GrayImage out(dst_w, dst_h);
-    if (!src.Valid() || dst_w <= 0 || dst_h <= 0) {
-        return out;
-    }
     const float sx = static_cast<float>(src.width) / dst_w;
     const float sy = static_cast<float>(src.height) / dst_h;
     for (int y = 0; y < dst_h; ++y) {
         for (int x = 0; x < dst_w; ++x) {
-            const float src_x = (x + 0.5f) * sx - 0.5f;
-            const float src_y = (y + 0.5f) * sy - 0.5f;
+            const float src_x = std::clamp((x + 0.5f) * sx - 0.5f, 0.0f, src.width - 1.0f);
+            const float src_y = std::clamp((y + 0.5f) * sy - 0.5f, 0.0f, src.height - 1.0f);
             out.At(x, y) = static_cast<uint8_t>(std::clamp(SampleBilinear(src, src_x, src_y), 0.0f, 255.0f));
         }
     }
@@ -83,23 +157,16 @@ GrayImage ResizeBilinear(const GrayImage& src, int dst_w, int dst_h) {
 }
 
 RgbaImage ResizeBilinear(const RgbaImage& src, int dst_w, int dst_h) {
-    if (src.Valid()) {
-        RgbaImage gpu(dst_w, dst_h);
-        if (Cuda::ResizeRgbaBilinear(src.pixels.data(), src.width, src.height,
-                                     gpu.pixels.data(), dst_w, dst_h)) {
-            return gpu;
-        }
-    }
+    if (!src.Valid() || !ImageArea(dst_w, dst_h)) return {};
     RgbaImage out(dst_w, dst_h);
-    if (!src.Valid() || dst_w <= 0 || dst_h <= 0) {
-        return out;
-    }
+    if (Cuda::ResizeRgbaBilinear(src.pixels.data(), src.width, src.height,
+                                  out.pixels.data(), dst_w, dst_h)) return out;
     const float sx = static_cast<float>(src.width) / dst_w;
     const float sy = static_cast<float>(src.height) / dst_h;
     for (int y = 0; y < dst_h; ++y) {
         for (int x = 0; x < dst_w; ++x) {
-            const float src_x = (x + 0.5f) * sx - 0.5f;
-            const float src_y = (y + 0.5f) * sy - 0.5f;
+            const float src_x = std::clamp((x + 0.5f) * sx - 0.5f, 0.0f, src.width - 1.0f);
+            const float src_y = std::clamp((y + 0.5f) * sy - 0.5f, 0.0f, src.height - 1.0f);
             SampleBilinearRgba(src, src_x, src_y, out.Pixel(x, y));
         }
     }

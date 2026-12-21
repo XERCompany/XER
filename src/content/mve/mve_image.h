@@ -7,10 +7,21 @@
 // RGBA8 interop surface converts to/from the engine's ImageBuffer without
 // pulling image/ headers into the algorithms themselves.
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <span>
 #include <vector>
 
+namespace image { class ImageBuffer; }
+
 namespace XER::MVE {
+
+// Reject nonpositive extents and storage-size overflow before allocating.
+inline size_t ImageArea(int w, int h) {
+    if (w <= 0 || h <= 0 || static_cast<size_t>(w) > std::numeric_limits<size_t>::max() / 4 / h) return 0;
+    return static_cast<size_t>(w) * h;
+}
 
 struct GrayImage {
     int width = 0;
@@ -18,9 +29,9 @@ struct GrayImage {
     std::vector<uint8_t> pixels;  // row-major, one byte per pixel
 
     GrayImage() = default;
-    GrayImage(int w, int h) : width(w), height(h), pixels(static_cast<size_t>(w) * h, 0) {}
+    GrayImage(int w, int h) : width(w), height(h), pixels(ImageArea(w, h), 0) {}
 
-    bool Valid() const { return width > 0 && height > 0 && pixels.size() >= static_cast<size_t>(width) * height; }
+    bool Valid() const { return ImageArea(width, height) != 0 && pixels.size() >= ImageArea(width, height); }
     uint8_t At(int x, int y) const { return pixels[static_cast<size_t>(y) * width + x]; }
     uint8_t& At(int x, int y) { return pixels[static_cast<size_t>(y) * width + x]; }
     // Clamped read for border handling in filters.
@@ -33,9 +44,9 @@ struct FloatImage {
     std::vector<float> pixels;
 
     FloatImage() = default;
-    FloatImage(int w, int h) : width(w), height(h), pixels(static_cast<size_t>(w) * h, 0.0f) {}
+    FloatImage(int w, int h) : width(w), height(h), pixels(ImageArea(w, h), 0.0f) {}
 
-    bool Valid() const { return width > 0 && height > 0 && pixels.size() >= static_cast<size_t>(width) * height; }
+    bool Valid() const { return ImageArea(width, height) != 0 && pixels.size() >= ImageArea(width, height); }
     float At(int x, int y) const { return pixels[static_cast<size_t>(y) * width + x]; }
     float& At(int x, int y) { return pixels[static_cast<size_t>(y) * width + x]; }
 };
@@ -46,12 +57,21 @@ struct RgbaImage {
     std::vector<uint8_t> pixels;  // row-major RGBA8, 4 bytes per pixel
 
     RgbaImage() = default;
-    RgbaImage(int w, int h) : width(w), height(h), pixels(static_cast<size_t>(w) * h * 4, 0) {}
+    RgbaImage(int w, int h) : width(w), height(h), pixels(ImageArea(w, h) * 4, 0) {}
 
-    bool Valid() const { return width > 0 && height > 0 && pixels.size() >= static_cast<size_t>(width) * height * 4; }
+    bool Valid() const { return ImageArea(width, height) != 0 && pixels.size() >= ImageArea(width, height) * 4; }
     const uint8_t* Pixel(int x, int y) const { return &pixels[(static_cast<size_t>(y) * width + x) * 4]; }
     uint8_t* Pixel(int x, int y) { return &pixels[(static_cast<size_t>(y) * width + x) * 4]; }
 };
+
+// Convert the packed formats of XER's image core to RGBA8. 16-bit samples
+// are native-endian. Normalized RGBA32F is clamped to display range.
+RgbaImage FromImageBuffer(const image::ImageBuffer& source);
+
+// Copy an 8-bit Y plane, e.g. Android YUV_420_888, NV12/NV21 or YUV420P.
+// Strides are bytes. Zero row_stride selects tightly packed rows.
+GrayImage CopyLumaPlane(std::span<const uint8_t> data, int width, int height,
+                        int row_stride = 0, int pixel_stride = 1);
 
 // Rec.601 luma conversion; alpha is ignored.
 GrayImage RgbaToGray(const RgbaImage& rgba);

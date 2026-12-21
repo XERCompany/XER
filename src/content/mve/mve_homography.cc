@@ -14,7 +14,7 @@ bool Matrix3x3::Project(float x, float y, float& out_x, float& out_y) const {
     }
     out_x = static_cast<float>((At(0, 0) * x + At(0, 1) * y + At(0, 2)) / w);
     out_y = static_cast<float>((At(1, 0) * x + At(1, 1) * y + At(1, 2)) / w);
-    return true;
+    return std::isfinite(out_x) && std::isfinite(out_y);
 }
 
 // Gaussian elimination with partial pivoting for a dense NxN system.
@@ -98,34 +98,30 @@ bool InvertHomography(const Matrix3x3& h, Matrix3x3& out) {
 }
 
 void OrderCornersTLTRBRBL(Point2f corners[4]) {
-    // tl = smallest x+y, br = largest x+y, tr = smallest x-y... note the
-    // standard heuristic uses difference y-x: tr has the smallest y-x? We use
-    // the conventional sum/diff on (x+y) and (x-y): tr minimizes (y - x),
-    // bl maximizes it — equivalently tr minimizes diff = x - y inverted.
-    int tl = 0, br = 0, tr = 0, bl = 0;
-    float min_sum = 1e30f, max_sum = -1e30f, min_diff = 1e30f, max_diff = -1e30f;
+    Point2f center;
     for (int i = 0; i < 4; ++i) {
-        const float sum = corners[i].x + corners[i].y;
-        const float diff = corners[i].y - corners[i].x;
-        if (sum < min_sum) { min_sum = sum; tl = i; }
-        if (sum > max_sum) { max_sum = sum; br = i; }
-        if (diff < min_diff) { min_diff = diff; tr = i; }
-        if (diff > max_diff) { max_diff = diff; bl = i; }
+        center.x += corners[i].x * 0.25f;
+        center.y += corners[i].y * 0.25f;
     }
-    const Point2f copy[4] = {corners[0], corners[1], corners[2], corners[3]};
-    corners[0] = copy[tl];
-    corners[1] = copy[tr];
-    corners[2] = copy[br];
-    corners[3] = copy[bl];
+    // Independent sum/difference extrema can select the same point twice.
+    std::sort(corners, corners + 4, [&](const Point2f& a, const Point2f& b) {
+        return std::atan2(a.y - center.y, a.x - center.x) < std::atan2(b.y - center.y, b.x - center.x);
+    });
+    const auto tl = std::min_element(corners, corners + 4, [](const Point2f& a, const Point2f& b) {
+        if (a.x + a.y == b.x + b.y) return a.y < b.y;
+        return a.x + a.y < b.x + b.y;
+    });
+    std::rotate(corners, tl, corners + 4);
 }
 
 GrayImage WarpPerspective(const GrayImage& src, const Matrix3x3& inv_h, int dst_w, int dst_h) {
+    if (!src.Valid() || !ImageArea(dst_w, dst_h)) return {};
     GrayImage out(dst_w, dst_h);
     for (int y = 0; y < dst_h; ++y) {
         for (int x = 0; x < dst_w; ++x) {
             float sx = 0.0f;
             float sy = 0.0f;
-            if (inv_h.Project(x + 0.5f, y + 0.5f, sx, sy)) {
+            if (inv_h.Project(x, y, sx, sy)) {
                 out.At(x, y) = static_cast<uint8_t>(std::clamp(SampleBilinear(src, sx, sy), 0.0f, 255.0f));
             }
         }
@@ -134,24 +130,20 @@ GrayImage WarpPerspective(const GrayImage& src, const Matrix3x3& inv_h, int dst_
 }
 
 RgbaImage WarpPerspective(const RgbaImage& src, const Matrix3x3& inv_h, int dst_w, int dst_h) {
-    if (src.Valid()) {
-        // Matrix3x3 row-major m[3][3]; CUDA path wants the 8 coefficients
-        // with the homogeneous divisor implied by m[2][2] = 1.
-        double h[8] = {inv_h.At(0, 0), inv_h.At(0, 1), inv_h.At(0, 2),
-                       inv_h.At(1, 0), inv_h.At(1, 1), inv_h.At(1, 2),
-                       inv_h.At(2, 0), inv_h.At(2, 1)};
-        RgbaImage gpu(dst_w, dst_h);
-        if (Cuda::WarpRgba(src.pixels.data(), src.width, src.height,
-                           gpu.pixels.data(), dst_w, dst_h, h)) {
-            return gpu;
-        }
-    }
+    if (!src.Valid() || !ImageArea(dst_w, dst_h)) return {};
     RgbaImage out(dst_w, dst_h);
+    // CUDA takes eight coefficients with the bottom-right one fixed at 1.
+    if (std::abs(inv_h.m[8]) > 1e-12 && Cuda::Available()) {
+        double h[8];
+        for (int i = 0; i < 8; ++i) h[i] = inv_h.m[i] / inv_h.m[8];
+        if (Cuda::WarpRgba(src.pixels.data(), src.width, src.height,
+                           out.pixels.data(), dst_w, dst_h, h)) return out;
+    }
     for (int y = 0; y < dst_h; ++y) {
         for (int x = 0; x < dst_w; ++x) {
             float sx = 0.0f;
             float sy = 0.0f;
-            if (inv_h.Project(x + 0.5f, y + 0.5f, sx, sy)) {
+            if (inv_h.Project(x, y, sx, sy)) {
                 SampleBilinearRgba(src, sx, sy, out.Pixel(x, y));
             }
         }

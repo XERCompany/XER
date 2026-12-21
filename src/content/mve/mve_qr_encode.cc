@@ -178,6 +178,14 @@ int PenaltyScore(const std::vector<uint8_t>& m, int dim) {
 
 bool EncodeQr(const std::string& text, const QrEncodeOptions& options,
               std::vector<uint8_t>* modules_out, int* dimension_out, std::string* error_out) {
+    if (!modules_out || !dimension_out || options.version < 0 || options.version > 40) {
+        if (error_out) *error_out = "invalid QR output or version";
+        return false;
+    }
+    if (text.size() > 2953) {
+        if (error_out) *error_out = "payload too large for any version";
+        return false;
+    }
     if (text.empty()) {
         if (error_out) *error_out = "empty payload";
         return false;
@@ -206,6 +214,11 @@ bool EncodeQr(const std::string& text, const QrEncodeOptions& options,
     }
     const int capacity = capacity_bytes(version);
     const int count_bits = version < 10 ? 8 : 16;
+
+    if (4 + count_bits + static_cast<int>(text.size()) * 8 > capacity * 8) {
+        if (error_out) *error_out = "payload exceeds requested QR version capacity";
+        return false;
+    }
 
     // Bitstream: byte mode (0100), count, data, terminator, pad bytes.
     BitWriter writer;
@@ -344,14 +357,14 @@ bool EncodeQr(const std::string& text, const QrEncodeOptions& options,
         // Version info areas v7+.
         if (version >= 7) {
             for (int i = 0; i < 18; ++i) {
-                reserve(dim - 9 - i % 3, i / 3);
-                reserve(i / 3, dim - 9 - i % 3);
+                reserve(dim - 11 + i % 3, i / 3);
+                reserve(i / 3, dim - 11 + i % 3);
             }
             const uint32_t vbits = BchVersionEncode(version);
             for (int i = 0; i < 18; ++i) {
                 const int bit = (vbits >> i) & 1;
-                set(dim - 9 - i % 3, i / 3, bit);
-                set(i / 3, dim - 9 - i % 3, bit);
+                set(dim - 11 + i % 3, i / 3, bit);
+                set(i / 3, dim - 11 + i % 3, bit);
             }
         }
         // Data placement: zigzag column pairs, skipping column 6.
@@ -414,6 +427,9 @@ bool EncodeQr(const std::string& text, const QrEncodeOptions& options,
 
 GrayImage RenderQrImage(const std::vector<uint8_t>& modules, int dimension,
                         int scale, int quiet_modules) {
+    if (dimension < 21 || dimension > 177 || dimension % 4 != 1 ||
+        modules.size() < static_cast<size_t>(dimension * dimension) ||
+        scale <= 0 || quiet_modules < 0 || (dimension + 2LL * quiet_modules) > 16384 / scale) return {};
     const int total = dimension + quiet_modules * 2;
     GrayImage img(total * scale, total * scale);
     std::fill(img.pixels.begin(), img.pixels.end(), 255);

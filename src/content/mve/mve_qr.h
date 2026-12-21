@@ -25,10 +25,13 @@ struct QrResult {
     // the outer boundary) for overlay rendering.
     float corners[4][2]{};
     std::string error;         // populated when valid == false
+    bool inverted = false;
+    bool mirrored = false;
 };
 
-// Detect and decode the first QR code found in the image. Detection scans
-// rows for finder-pattern run ratios; use options for multi-code later.
+// Decode up to 16 separate QR symbols, including inverted and mirrored
+// prints. Identical payloads in different locations are retained.
+std::vector<QrResult> DecodeQrMulti(const GrayImage& src, size_t limit = 8);
 QrResult DecodeQr(const GrayImage& src);
 
 // Decode from an already-sampled square module grid (1 bit per module,

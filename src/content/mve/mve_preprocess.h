@@ -32,6 +32,10 @@ GrayImage Binarize(const GrayImage& src, int threshold);
 // darker than the local mean minus bias. Window is (2*radius+1)^2.
 GrayImage AdaptiveThreshold(const GrayImage& src, int radius, float bias);
 
+// Local mean and deviation threshold for text on unevenly lit paper.
+// The window is clipped at image edges. Black ink is 0, paper is 255.
+GrayImage SauvolaThreshold(const GrayImage& src, int radius = 15, float k = 0.2f);
+
 // Binary morphology on 0/255 images with a 3x3 structuring element.
 GrayImage Dilate(const GrayImage& src, int iterations = 1);
 GrayImage Erode(const GrayImage& src, int iterations = 1);

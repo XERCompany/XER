@@ -162,10 +162,10 @@ GrayImage CannyEdges(const GrayImage& src, float low_thresh, float high_thresh) 
 
 int OtsuThreshold(const GrayImage& src) {
     uint64_t hist[256] = {};
-    for (uint8_t v : src.pixels) {
-        hist[v]++;
-    }
-    const double total = static_cast<double>(src.pixels.size());
+    if (!src.Valid()) return 127;
+    const size_t area = ImageArea(src.width, src.height);
+    for (size_t i = 0; i < area; ++i) ++hist[src.pixels[i]];
+    const double total = static_cast<double>(area);
     double sum_all = 0.0;
     for (int i = 0; i < 256; ++i) {
         sum_all += i * static_cast<double>(hist[i]);
@@ -205,23 +205,68 @@ GrayImage Binarize(const GrayImage& src, int threshold) {
 }
 
 GrayImage BinarizeOtsu(const GrayImage& src) {
-    return Binarize(src, OtsuThreshold(src));
+    // The threshold itself belongs to the dark histogram class.
+    return Binarize(src, OtsuThreshold(src) + 1);
 }
 
 GrayImage AdaptiveThreshold(const GrayImage& src, int radius, float bias) {
+    if (!src.Valid() || radius < 0) return {};
+    radius = std::min(radius, std::max(src.width, src.height));
     IntegralImage integral;
     integral.Build(src);
     GrayImage out(src.width, src.height);
-    const int side = 2 * radius + 1;
-    const float area = static_cast<float>(side * side);
     for (int y = 0; y < src.height; ++y) {
         for (int x = 0; x < src.width; ++x) {
-            const uint64_t sum = integral.RectSum(x - radius, y - radius, x + radius + 1, y + radius + 1);
+            const int x0 = std::max(0, x - radius), y0 = std::max(0, y - radius);
+            const int x1 = x + std::min(radius, src.width - x - 1) + 1;
+            const int y1 = y + std::min(radius, src.height - y - 1) + 1;
+            const float area = static_cast<float>(x1 - x0) * (y1 - y0);
+            const uint64_t sum = integral.RectSum(x0, y0, x1, y1);
             const float mean = static_cast<float>(sum) / area;
             out.At(x, y) = (src.At(x, y) >= mean - bias) ? 255 : 0;
         }
     }
     return out;
+}
+
+GrayImage SauvolaThreshold(const GrayImage& src, int radius, float k) {
+    if (!src.Valid() || radius < 1 || !(k >= 0 && k <= 1)) return {};
+    const int w = src.width, h = src.height;
+    GrayImage output(w, h);
+    // Sliding column sums keep temporary storage proportional to image width.
+    struct Column { double sum = 0, squares = 0; };
+    std::vector<Column> columns(w);
+    auto update_row = [&](int y, int sign) {
+        for (int x = 0; x < w; ++x) {
+            const int v = src.At(x, y);
+            columns[x].sum += sign * v;
+            columns[x].squares += sign * v * v;
+        }
+    };
+    for (int y = 0; y < std::min(radius, h); ++y) update_row(y, 1);
+    for (int y = 0; y < h; ++y) {
+        if (y > radius) update_row(y - radius - 1, -1);
+        if (radius < h - y) update_row(y + radius, 1);
+        const int rows = 1 + std::min(y, radius) + std::min(h - y - 1, radius);
+        double sum = 0, squares = 0;
+        int left = 0, right = 0;
+        for (int x = 0; x < w; ++x) {
+            while (right <= x + std::min(radius, w - x - 1)) {
+                sum += columns[right].sum;
+                squares += columns[right++].squares;
+            }
+            if (left < x - radius) {
+                sum -= columns[left].sum;
+                squares -= columns[left++].squares;
+            }
+            const double count = static_cast<double>(rows) * (right - left);
+            const double mean = sum / count;
+            const double deviation = std::sqrt(std::max(0.0, squares / count - mean * mean));
+            const double threshold = mean * (1 + k * (deviation / 128 - 1));
+            output.At(x, y) = src.At(x, y) > threshold ? 255 : 0;
+        }
+    }
+    return output;
 }
 
 static GrayImage Morph3x3(const GrayImage& src, bool dilate) {
@@ -267,6 +312,7 @@ GrayImage MorphOpen(const GrayImage& src, int iterations) {
 
 GrayImage HybridBinarize(const GrayImage& src, int block) {
     GrayImage out(src.width, src.height);
+    if (!src.Valid() || block < 1) return {};
     const int global_t = OtsuThreshold(src);
     const int bx_count = (src.width + block - 1) / block;
     const int by_count = (src.height + block - 1) / block;

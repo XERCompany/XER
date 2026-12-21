@@ -7,7 +7,7 @@
 file(GLOB MVE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
 file(GLOB MVE_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
-add_library(XER_ContentMve STATIC ${MVE_SOURCES} ${MVE_HEADERS})
+add_library(XER_ContentMve STATIC ${MVE_SOURCES} ${MVE_HEADERS} cuda/mve_cuda.cc)
 
 target_include_directories(XER_ContentMve
     PUBLIC
@@ -21,9 +21,9 @@ endif()
 target_compile_features(XER_ContentMve PUBLIC cxx_std_23)
 
 if(MSVC)
-    target_compile_options(XER_ContentMve PRIVATE /W4 /WX- /O2)
+    target_compile_options(XER_ContentMve PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/W4;/WX-;/O2>")
 else()
-    target_compile_options(XER_ContentMve PRIVATE -Wall -Wextra -O3)
+    target_compile_options(XER_ContentMve PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-Wall;-Wextra;-O3>")
 endif()
 
 # ONNX session abstraction ships inside the find_object module in both

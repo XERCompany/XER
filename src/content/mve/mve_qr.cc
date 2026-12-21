@@ -1,6 +1,6 @@
 #include "mve_qr.h"
 
-#include <cstdio>
+#include <bit>
 
 #include "mve_homography.h"
 #include "mve_preprocess.h"
@@ -15,7 +15,6 @@
 // table values are facts from the ISO 18004 specification (Table 9).
 
 namespace XER::MVE {
-QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension);
 
 namespace {
 
@@ -78,7 +77,7 @@ int BchFormatEncode(int data5) {
 }
 
 int Hamming15(uint32_t a, uint32_t b) {
-    return __builtin_popcount(a ^ b);
+    return std::popcount(a ^ b);
 }
 
 // Returns format data5 (ec bits + mask) or -1.
@@ -113,7 +112,7 @@ int DecodeVersionBits(uint32_t bits18) {
     int best_dist = 19;
     int best_version = -1;
     for (int v = 7; v <= 40; ++v) {
-        const int dist = __builtin_popcount(bits18 ^ static_cast<uint32_t>(BchVersionEncode(v)));
+        const int dist = std::popcount(bits18 ^ static_cast<uint32_t>(BchVersionEncode(v)));
         if (dist < best_dist) {
             best_dist = dist;
             best_version = v;
@@ -218,7 +217,7 @@ uint32_t ReadFormatBits(const BitMatrix& m) {
 
 }  // namespace
 
-QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) {
+static QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) {
     QrResult result;
     BitMatrix m;
     m.size = dimension;
@@ -247,15 +246,10 @@ QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) 
 
     int version = (dimension - 17) / 4;
     if (version >= 7) {
-        // Read version info bits (bottom-left copy): 6 rows x 3 cols at
-        // rows dim-11..dim-9, cols 0..5. Bit order MSB-first per column scan.
-        // Bottom-left copy: rows dim-11..dim-9, columns 0..5, MSB first
-        // reading column by column (bit 17 first at bottom-left corner).
+        // Bottom-left copy, most significant bit first (ISO 18004).
         uint32_t vbits = 0;
-        for (int x = 0; x < 6; ++x) {
-            for (int y = dimension - 11; y < dimension - 8; ++y) {
-                vbits = (vbits << 1) | (m.At(x, y) ? 1u : 0u);
-            }
+        for (int i = 17; i >= 0; --i) {
+            vbits = (vbits << 1) | m.At(i / 3, dimension - 11 + i % 3);
         }
         const int decoded = DecodeVersionBits(vbits);
         if (decoded > 0) {
@@ -374,14 +368,16 @@ QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) 
     struct BitReader {
         const std::vector<uint8_t>& bytes;
         size_t bit_pos = 0;
+        bool truncated = false;
         int Read(int n) {
+            if (static_cast<size_t>(n) > Remaining()) {
+                truncated = true;
+                bit_pos = bytes.size() * 8;
+                return 0;
+            }
             int v = 0;
             for (int i = 0; i < n; ++i) {
                 const size_t byte_idx = bit_pos / 8;
-                if (byte_idx >= bytes.size()) {
-                    bit_pos += n - i;
-                    return v << (n - i);  // pad zeros at end
-                }
                 const int bit_idx = 7 - (bit_pos % 8);
                 v = (v << 1) | ((bytes[byte_idx] >> bit_idx) & 1);
                 ++bit_pos;
@@ -443,10 +439,12 @@ QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) 
             }
             if (remaining == 2) {
                 const int v = reader.Read(7);
+                if (v >= 100) { result.error = "numeric overflow"; return result; }
                 text += static_cast<char>('0' + v / 10);
                 text += static_cast<char>('0' + v % 10);
             } else if (remaining == 1) {
                 const int v = reader.Read(4);
+                if (v >= 10) { result.error = "numeric overflow"; return result; }
                 text += static_cast<char>('0' + v);
             }
         } else if (mode == 2) {
@@ -460,6 +458,7 @@ QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) 
             }
             if (remaining == 1) {
                 const int v = reader.Read(6);
+                if (v >= 45) { result.error = "alnum overflow"; return result; }
                 text += kAlnum[v];
             }
         } else if (mode == 4) {
@@ -478,6 +477,10 @@ QrResult DecodeQrGridNormal(const std::vector<uint8_t>& modules, int dimension) 
         }
     }
 
+    if (reader.truncated) {
+        result.error = "truncated QR segment";
+        return result;
+    }
     result.valid = true;
     result.text = std::move(text);
     result.ec_level = ec_name;
@@ -494,6 +497,7 @@ struct FinderCandidate {
     float y = 0.0f;
     float module_size = 0.0f;
     int count = 1;
+    bool inverted = false;
 };
 
 // Check run lengths [b,w,b,w,b] for the 1:1:3:1:1 finder ratio.
@@ -513,248 +517,203 @@ bool MatchFinderRatio(const int runs[5], int& module_out) {
     return false;
 }
 
-}  // namespace
-
-QrResult DecodeQr(const GrayImage& src) {
-    QrResult result;
-    if (!src.Valid()) {
-        result.error = "invalid image";
-        return result;
-    }
-
-    // Binarize adaptively; QR detection is robust to moderate blur.
-    GrayImage binary = HybridBinarize(src);
-
-    // Scan rows for finder-pattern candidates using run-length transitions.
-    std::vector<FinderCandidate> candidates;
-    const int w = src.width;
-    const int h = src.height;
-    const int row_step = std::max(1, h / 240);  // adaptive scan density
-    for (int y = 0; y < h; y += row_step) {
-        int runs[5] = {};
-        int run_idx = 0;
-        bool current_black = binary.At(0, y) == 0;
-        int run_len = 0;
-        auto flush = [&](int x) {
-            (void)x;
-            if (run_idx < 5) {
-                runs[run_idx++] = run_len;
-            } else {
-                runs[0] = runs[1];
-                runs[1] = runs[2];
-                runs[2] = runs[3];
-                runs[3] = runs[4];
-                runs[4] = run_len;
-                int total7 = 0;
-                if (MatchFinderRatio(runs, total7)) {
-                    // Center of the middle (3-wide) run.
-                    const int center_run_len = runs[2];
-                    const int end_x = x - 1;
-                    const float center_x = end_x - runs[4] - runs[3] - center_run_len / 2.0f;
-                    const float module = total7 / 7.0f;
-                    // Merge with existing candidate if close.
-                    bool merged = false;
-                    for (auto& c : candidates) {
-                        if (std::abs(c.x - center_x) < module * 2 && std::abs(c.y - y) < module * 2) {
-                            c.x = (c.x * c.count + center_x) / (c.count + 1);
-                            c.y = (c.y * c.count + y) / (c.count + 1);
-                            c.module_size = (c.module_size * c.count + module) / (c.count + 1);
-                            c.count++;
-                            merged = true;
-                            break;
-                        }
-                    }
-                    if (!merged) {
-                        candidates.push_back({center_x, static_cast<float>(y), module, 1});
-                    }
-                }
-            }
-            run_len = 0;
-        };
-        for (int x = 0; x < w; ++x) {
-            const bool black = binary.At(x, y) == 0;
-            if (black == current_black) {
-                ++run_len;
-            } else {
-                flush(x);
-                current_black = black;
-                run_len = 1;
+// Refine the vertical center and reject horizontal coincidences in text.
+bool CrossCheck(const GrayImage& image, int x, int y, int span, float& center_y) {
+    const uint8_t core = image.At(x, y);
+    int runs[5]{};
+    for (int step : {-1, 1}) {
+        int pos = step < 0 ? y : y + 1;
+        for (int i = 0; i < 3; ++i) {
+            int& count = runs[2 + i * step];
+            while (pos >= 0 && pos < image.height && (image.At(x, pos) == core) == (i != 1)) {
+                if (++count > span) return false;
+                pos += step;
             }
         }
-        flush(w);
+        if (step < 0) center_y = static_cast<float>(y - runs[2] + 1);
     }
+    center_y += (runs[2] - 1) * 0.5f;
+    int height = 0;
+    return MatchFinderRatio(runs, height) && std::abs(height - span) <= span * 0.45f;
+}
 
-    if (candidates.size() < 3) {
-        result.error = "fewer than 3 finder patterns";
-        return result;
+std::vector<FinderCandidate> FindPatterns(const GrayImage& binary) {
+    std::vector<FinderCandidate> candidates;
+    const int step = std::max(1, binary.height / 480);
+    for (int y = 0; y < binary.height; y += step) {
+        int runs[5]{};
+        int start = 0;
+        for (int x = 1; x <= binary.width; ++x) {
+            if (x < binary.width && binary.At(x, y) == binary.At(start, y)) continue;
+            std::shift_left(std::begin(runs), std::end(runs), 1);
+            runs[4] = x - start;
+            start = x;
+            int span = 0;
+            if (!MatchFinderRatio(runs, span)) continue;
+            const float cx = x - runs[4] - runs[3] - (runs[2] + 1) * 0.5f;
+            const int mid = static_cast<int>(cx);
+            float cy = 0;
+            if (!CrossCheck(binary, mid, y, span, cy)) continue;
+            const bool inverted = binary.At(mid, y) != 0;
+            const float module = span / 7.0f;
+            auto it = std::find_if(candidates.begin(), candidates.end(), [&](const FinderCandidate& c) {
+                return inverted == c.inverted && std::abs(c.x - cx) < module * 2 &&
+                       std::abs(c.y - cy) < module * 2;
+            });
+            if (it != candidates.end()) {
+                ++it->count;
+                it->x += (cx - it->x) / it->count;
+                it->y += (cy - it->y) / it->count;
+                it->module_size += (module - it->module_size) / it->count;
+            } else if (candidates.size() < 512) {
+                candidates.push_back({cx, cy, module, 1, inverted});
+            }
+        }
     }
-
-    // Pick the three strongest mutually-consistent candidates: distances
-    // TL-TR and TL-BL should be roughly equal.
-    std::sort(candidates.begin(), candidates.end(), [](const FinderCandidate& a, const FinderCandidate& b) {
+    std::stable_sort(candidates.begin(), candidates.end(), [](const auto& a, const auto& b) {
         return a.count > b.count;
     });
-    FinderCandidate tl, tr, bl;
-    bool found_triplet = false;
-    float best_err = 1e30f;
-    int max_count = 1;
-    for (const auto& c : candidates) {
-        max_count = std::max(max_count, c.count);
-    }
-    std::vector<FinderCandidate> strong;
-    for (const auto& c : candidates) {
-        if (c.count >= std::max(3, max_count / 4)) {
-            strong.push_back(c);
-        }
-    }
-    const size_t limit = std::min(strong.size(), static_cast<size_t>(12));
-    for (size_t i = 0; i < limit; ++i) {
-        for (size_t j = 0; j < limit; ++j) {
-            if (j == i) continue;
-            for (size_t k = 0; k < limit; ++k) {
-                if (k == i || k == j) continue;
-                const FinderCandidate& a = strong[i];
-                const FinderCandidate& b = strong[j];
-                const FinderCandidate& c = strong[k];
-                // a is the corner: check that ab and ac are perpendicular-ish
-                // and equidistant.
-                const float abx = b.x - a.x, aby = b.y - a.y;
-                const float acx = c.x - a.x, acy = c.y - a.y;
-                const float lab = std::hypot(abx, aby);
-                const float lac = std::hypot(acx, acy);
-                if (lab < 10.0f || lac < 10.0f) {
-                    continue;
-                }
-                const float dot = (abx * acx + aby * acy) / (lab * lac);
-                if (std::abs(dot) > 0.3f) {
-                    continue;  // not perpendicular
-                }
-                const float ratio_err = std::abs(lab - lac) / std::max(lab, lac);
-                if (ratio_err > 0.25f) {
-                    continue;
-                }
-                // Determine orientation: b should be clockwise of c around a.
-                const float cross = abx * acy - aby * acx;
-                const float mmean = (a.module_size + b.module_size + c.module_size) / 3.0f;
-                const float mvar = std::max({std::abs(a.module_size - mmean), std::abs(b.module_size - mmean),
-                                             std::abs(c.module_size - mmean)}) / std::max(1.0f, mmean);
-                if (mvar > 0.30f) {
-                    continue;  // inconsistent scales - not the same symbol
-                }
-                const float err = ratio_err + std::abs(dot) + mvar;
-                if (err < best_err) {
-                    best_err = err;
-                    tl = a;
-                    if (cross > 0) {
-                        tr = b;
-                        bl = c;
-                    } else {
-                        tr = c;
-                        bl = b;
-                    }
-                    found_triplet = true;
-                }
+    if (candidates.size() > 64) candidates.resize(64);
+    return candidates;
+}
+
+struct Triplet {
+    size_t tl, tr, bl;
+    int dimension;
+    float error;
+};
+
+std::vector<Triplet> FindTriplets(const std::vector<FinderCandidate>& patterns) {
+    std::vector<Triplet> out;
+    for (size_t i = 0; i < patterns.size(); ++i) {
+        const auto& a = patterns[i];
+        for (size_t j = 0; j < patterns.size(); ++j) {
+            const auto& b = patterns[j];
+            if (i == j || a.inverted != b.inverted) continue;
+            const float bx = b.x - a.x, by = b.y - a.y;
+            const float ab = std::hypot(bx, by);
+            if (ab < 10) continue;
+            for (size_t k = j + 1; k < patterns.size(); ++k) {
+                const auto& c = patterns[k];
+                if (i == k || a.inverted != c.inverted) continue;
+                const float cx = c.x - a.x, cy = c.y - a.y;
+                const float ac = std::hypot(cx, cy);
+                if (ac < 10) continue;
+                const float dot = std::abs((bx * cx + by * cy) / (ab * ac));
+                const float ratio = std::abs(ab - ac) / std::max(ab, ac);
+                if (dot > 0.3f || ratio > 0.25f) continue;
+                const float pitch = (a.module_size + b.module_size + c.module_size) / 3;
+                const float spread = std::max({std::abs(a.module_size - pitch),
+                    std::abs(b.module_size - pitch), std::abs(c.module_size - pitch)}) / pitch;
+                if (spread > 0.3f) continue;
+                const float estimated = 7 + (ab + ac) / (2 * pitch);
+                if (estimated < 18 || estimated > 180) continue;
+                const int version = std::clamp(static_cast<int>(std::round((estimated - 17) / 4)), 1, 40);
+                const int dim = DimensionForVersion(version);
+                const bool clockwise = bx * cy > by * cx;
+                out.push_back({i, clockwise ? j : k, clockwise ? k : j, dim,
+                               dot + ratio + spread + 0.05f * std::abs(dim - estimated)});
             }
         }
     }
-    if (!found_triplet) {
-        result.error = "no consistent finder triplet";
-        return result;
-    }
+    std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.error < b.error; });
+    return out;
+}
 
-    // Module size and dimension estimate.
-    const float module = (tl.module_size + tr.module_size + bl.module_size) / 3.0f;
-    const float span = std::hypot(tr.x - tl.x, tr.y - tl.y);
-    const int dim_estimate = static_cast<int>(std::lround(span / module)) + 7;
-    // Dimension must be 17+4v; round to nearest valid.
-    int best_dim = 21;
-    int best_diff = 1 << 30;
-    for (int v = 1; v <= 40; ++v) {
-        const int d = DimensionForVersion(v);
-        if (std::abs(d - dim_estimate) < best_diff) {
-            best_diff = std::abs(d - dim_estimate);
-            best_dim = d;
-        }
-    }
-    const int dimension = best_dim;
-
-    // Sample the grid. Module centers in image space are interpolated
-    // bilinearly between the finder centers — affine approximation adequate
-    // for moderate viewing angles; the bottom-right corner is extrapolated.
-    // Finder centers sit at module coords (3.5, 3.5) for TL, (dim-3.5, 3.5)
-    // TR, (3.5, dim-3.5) BL.
-    std::vector<uint8_t> grid(static_cast<size_t>(dimension) * dimension, 0);
-    const float denom = (dimension - 7.0f);
-    for (int gy = 0; gy < dimension; ++gy) {
-        for (int gx = 0; gx < dimension; ++gx) {
-            // Bilinear inverse interpolation of module position.
-            const float u = (gx - 3.0f) / denom;
-            const float v = (gy - 3.0f) / denom;
-            const float ix = (1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x +
-                             (1 - u) * v * bl.x + u * v * (tr.x + bl.x - tl.x);
-            const float iy = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y +
-                             (1 - u) * v * bl.y + u * v * (tr.y + bl.y - tl.y);
-            const int px = static_cast<int>(std::lround(ix));
-            const int py = static_cast<int>(std::lround(iy));
-            bool dark = false;
-            if (px >= 0 && py >= 0 && px < w && py < h) {
-                const int radius = std::clamp(static_cast<int>(module * 0.25f), 1, 4);
-                int dark_count = 0;
-                int total_count = 0;
-                for (int oy = -radius; oy <= radius; ++oy) {
-                    for (int ox = -radius; ox <= radius; ++ox) {
-                        const int sx = px + ox;
-                        const int sy = py + oy;
-                        if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
-                        ++total_count;
-                        if (binary.At(sx, sy) == 0) ++dark_count;
-                    }
+QrResult SampleSymbol(const GrayImage& binary, const FinderCandidate& tl,
+                      const FinderCandidate& tr, const FinderCandidate& bl, int dim) {
+    const float pitch = (tl.module_size + tr.module_size + bl.module_size) / 3;
+    const int radius = std::min(4, static_cast<int>(pitch / 4));
+    auto project = [&](float x, float y) -> Point2f {
+        const float u = (x - 3) / (dim - 7), v = (y - 3) / (dim - 7);
+        return {tl.x + u * (tr.x - tl.x) + v * (bl.x - tl.x),
+                tl.y + u * (tr.y - tl.y) + v * (bl.y - tl.y)};
+    };
+    std::vector<uint8_t> grid(static_cast<size_t>(dim) * dim);
+    for (int y = 0; y < dim; ++y) {
+        for (int x = 0; x < dim; ++x) {
+            const auto p = project(x, y);
+            const int px = static_cast<int>(std::lround(p.x)), py = static_cast<int>(std::lround(p.y));
+            int count = 0;
+            for (int j = -radius; j <= radius; ++j) {
+                for (int i = -radius; i <= radius; ++i) {
+                    if ((binary.AtClamped(px + i, py + j) == 0) != tl.inverted) ++count;
                 }
-                const float density = total_count > 0
-                        ? static_cast<float>(dark_count) / static_cast<float>(total_count)
-                        : 0.0f;
-                dark = density >= 0.10f;
             }
-            grid[static_cast<size_t>(gy) * dimension + gx] = dark ? 1 : 0;
+            // Artistic modules may cover only the center of the sample.
+            grid[static_cast<size_t>(y) * dim + x] = count * 10 >= (2 * radius + 1) * (2 * radius + 1);
         }
     }
-
-    result = DecodeQrGrid(grid, dimension);
+    auto result = DecodeQrGrid(grid, dim);
     if (result.valid) {
-        // Corners of the outer boundary for overlays.
-        auto to_image = [&](float gx, float gy, float& ix, float& iy) {
-            const float u = (gx - 3.0f) / denom;
-            const float v = (gy - 3.0f) / denom;
-            ix = (1 - u) * (1 - v) * tl.x + u * (1 - v) * tr.x +
-                 (1 - u) * v * bl.x + u * v * (tr.x + bl.x - tl.x);
-            iy = (1 - u) * (1 - v) * tl.y + u * (1 - v) * tr.y +
-                 (1 - u) * v * bl.y + u * v * (tr.y + bl.y - tl.y);
-        };
-        to_image(-0.5f, -0.5f, result.corners[0][0], result.corners[0][1]);
-        to_image(dimension - 0.5f, -0.5f, result.corners[1][0], result.corners[1][1]);
-        to_image(dimension - 0.5f, dimension - 0.5f, result.corners[2][0], result.corners[2][1]);
-        to_image(-0.5f, dimension - 0.5f, result.corners[3][0], result.corners[3][1]);
+        result.inverted ^= tl.inverted;
+        const float end = dim - 0.5f;
+        const Point2f corners[] = {project(-0.5f, -0.5f), project(end, -0.5f),
+                                   project(end, end), project(-0.5f, end)};
+        for (int i = 0; i < 4; ++i) {
+            result.corners[i][0] = corners[i].x;
+            result.corners[i][1] = corners[i].y;
+        }
     }
     return result;
 }
 
+}  // namespace
 
-// Retry with inverted modules: light-on-dark artistic prints scan as
-// inverted symbols. zxing-style fallback — attempt the normal decode first.
+std::vector<QrResult> DecodeQrMulti(const GrayImage& src, size_t limit) {
+    if (!src.Valid() || limit == 0) return {};
+    limit = std::min<size_t>(limit, 16);
+    const auto binary = HybridBinarize(src);
+    const auto patterns = FindPatterns(binary);
+    std::vector<bool> used(patterns.size());
+    std::vector<QrResult> results;
+    int attempts = 0;
+    for (const auto& t : FindTriplets(patterns)) {
+        if (used[t.tl] || used[t.tr] || used[t.bl]) continue;
+        if (++attempts > 64) break;
+        auto r = SampleSymbol(binary, patterns[t.tl], patterns[t.tr], patterns[t.bl], t.dimension);
+        if (!r.valid) continue;
+        used[t.tl] = used[t.tr] = used[t.bl] = true;
+        results.push_back(std::move(r));
+        if (results.size() == limit) break;
+    }
+    return results;
+}
+
+QrResult DecodeQr(const GrayImage& src) {
+    auto results = DecodeQrMulti(src, 1);
+    if (!results.empty()) return std::move(results.front());
+    QrResult result;
+    result.error = src.Valid() ? "no QR code found" : "invalid image";
+    return result;
+}
+
 QrResult DecodeQrGrid(const std::vector<uint8_t>& modules, int dimension) {
-    QrResult r = DecodeQrGridNormal(modules, dimension);
-    if (r.valid) {
-        return r;
+    if (dimension < 21 || dimension > 177 || dimension % 4 != 1 ||
+        modules.size() < static_cast<size_t>(dimension * dimension)) {
+        QrResult result;
+        result.error = "invalid QR grid dimensions";
+        return result;
     }
-    std::vector<uint8_t> inverted(modules.size());
-    for (size_t i = 0; i < modules.size(); ++i) {
-        inverted[i] = modules[i] ? 0 : 1;
+    std::vector<uint8_t> grid(modules.begin(), modules.begin() + dimension * dimension);
+    auto result = DecodeQrGridNormal(grid, dimension);
+    if (result.valid) return result;
+    for (int attempt = 1; attempt <= 3; ++attempt) {
+        if (attempt == 2) {
+            for (int y = 0; y < dimension; ++y) {
+                for (int x = 0; x < y; ++x) std::swap(grid[y * dimension + x], grid[x * dimension + y]);
+            }
+        } else {
+            for (auto& bit : grid) bit = !bit;
+        }
+        auto retry = DecodeQrGridNormal(grid, dimension);
+        if (retry.valid) {
+            retry.mirrored = attempt >= 2;
+            retry.inverted = attempt != 3;
+            return retry;
+        }
     }
-    QrResult ri = DecodeQrGridNormal(inverted, dimension);
-    if (ri.valid) {
-        return ri;
-    }
-    return r;  // report the original error
+    return result;
 }
 
 }  // namespace XER::MVE

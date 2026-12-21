@@ -1,7 +1,6 @@
 #include "mve_barcode.h"
-#include <cstdio>
-
-#include "mve_preprocess.h"
+#include <array>
+#include <span>
 
 #include <algorithm>
 #include <cmath>
@@ -40,201 +39,6 @@ static const uint8_t kParity[10] = {
     0b000000, 0b001011, 0b001101, 0b001110, 0b010011,
     0b011001, 0b011100, 0b010101, 0b010110, 0b011010};
 
-struct ScanDecode {
-    std::string digits;
-    float start_x = 0.0f;
-    float end_x = 0.0f;
-    bool valid = false;
-};
-
-// Attempt EAN-13 decode on a binary run starting at some offset.
-// scanline: 1 = bar (dark), 0 = space. We search for the quiet-zone +
-// guard pattern 101 then read 6 left digits, center guard 01010, 6 right
-// digits, end guard 101.
-ScanDecode TryDecodeEan13At(const std::vector<uint8_t>& line, size_t start) {
-    ScanDecode out;
-    const size_t n = line.size();
-    if (start + 95 > n) {
-        return out;  // EAN-13 is exactly 95 modules
-    }
-    // Estimate module width from the guard pattern: the start guard is 3
-    // modules (1-1-1) but single modules are unreliable in pixels; instead
-    // assume `line` is already one bit per module (normalized upstream).
-    auto bit = [&](size_t i) -> int { return line[start + i]; };
-    // Guards.
-    if (!(bit(0) == 1 && bit(1) == 0 && bit(2) == 1)) {
-        return out;
-    }
-    if (!(bit(45) == 0 && bit(46) == 1 && bit(47) == 0 && bit(48) == 1 && bit(49) == 0)) {
-        return out;
-    }
-    if (!(bit(92) == 1 && bit(93) == 0 && bit(94) == 1)) {
-        return out;
-    }
-    auto read_digit = [&](size_t offset, bool right_side, int& digit, bool& odd_parity) -> bool {
-        uint8_t pattern = 0;
-        for (int i = 0; i < 7; ++i) {
-            pattern |= static_cast<uint8_t>(bit(offset + i) << (6 - i));
-        }
-        for (int d = 0; d < 10; ++d) {
-            const uint8_t l = kL[d];
-            const uint8_t r = static_cast<uint8_t>(l ^ 0x7F);
-            const uint8_t g = Reverse7(r);
-            if (right_side) {
-                if (pattern == r) {
-                    digit = d;
-                    odd_parity = true;
-                    return true;
-                }
-            } else {
-                if (pattern == l) {
-                    digit = d;
-                    odd_parity = true;
-                    return true;
-                }
-                if (pattern == g) {
-                    digit = d;
-                    odd_parity = false;
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-
-    std::string digits;
-    uint8_t parity_mask = 0;
-    for (int i = 0; i < 6; ++i) {
-        int digit = -1;
-        bool odd = true;
-        if (!read_digit(3 + i * 7, false, digit, odd)) {
-            return out;
-        }
-        digits += static_cast<char>('0' + digit);
-        if (!odd) {
-            parity_mask |= 1 << (5 - i);
-        }
-    }
-    // First digit from parity pattern.
-    int first = -1;
-    for (int d = 0; d < 10; ++d) {
-        if (kParity[d] == parity_mask) {
-            first = d;
-            break;
-        }
-    }
-    if (first < 0) {
-        return out;
-    }
-    digits = static_cast<char>('0' + first) + digits;
-    for (int i = 0; i < 6; ++i) {
-        int digit = -1;
-        bool odd = true;
-        if (!read_digit(50 + i * 7, true, digit, odd)) {
-            return out;
-        }
-        digits += static_cast<char>('0' + digit);
-    }
-    // Checksum: sum odd positions (1-indexed from left) *1 + even *3.
-    int sum = 0;
-    for (int i = 0; i < 12; ++i) {
-        const int d = digits[i] - '0';
-        sum += (i % 2 == 0) ? d : 3 * d;
-    }
-    const int check = (10 - sum % 10) % 10;
-    if (check != digits[12] - '0') {
-        return out;
-    }
-    out.digits = digits;
-    out.valid = true;
-    return out;
-}
-
-}  // namespace
-
-std::string DecodeEan13Scanline(const std::vector<uint8_t>& scanline) {
-    // Scan for a quiet-zone-then-guard start anywhere along the line.
-    for (size_t start = 0; start + 95 <= scanline.size(); ++start) {
-        ScanDecode d = TryDecodeEan13At(scanline, start);
-        if (d.valid) {
-            return d.digits;
-        }
-    }
-    return {};
-}
-
-BarcodeResult DecodeBarcode(const GrayImage& src) {
-    BarcodeResult result;
-    if (!src.Valid()) {
-        result.error = "invalid image";
-        return result;
-    }
-    const GrayImage binary = BinarizeOtsu(GaussianBlur(src, 1.0f));
-    const int w = binary.width;
-    const int h = binary.height;
-
-    // Vote across multiple scanlines.
-    std::map<std::string, int> votes;
-    float best_center_y = 0.0f;
-    const int rows[] = {h / 2, h / 3, 2 * h / 3, h / 4, 3 * h / 4, h / 2 - h / 8, h / 2 + h / 8};
-    for (int y : rows) {
-        if (y < 0 || y >= h) {
-            continue;
-        }
-        // Run-length encode the row, then normalize to module bits: estimate
-        // module width from the minimum run length near the guard patterns.
-        std::vector<uint8_t> raw(static_cast<size_t>(w));
-        for (int x = 0; x < w; ++x) {
-            raw[static_cast<size_t>(x)] = binary.At(x, y) == 0 ? 1 : 0;
-        }
-        // Sub-sample normalization: scan pixel-level for guard start, then
-        // resample 95 modules over the barcode pixel span.
-        // Simple approach: try a range of module widths and offsets.
-        for (float module = 1.0f; module <= 6.0f; module += 0.25f) {
-            const int span = static_cast<int>(module * 95);
-            if (span > w) {
-                break;
-            }
-            for (int start = 0; start + span <= w; start += std::max(1, static_cast<int>(module))) {
-                // Verify guard signatures before committing to a full decode.
-                auto pix = [&](float mx) -> int {
-                    const int x = start + static_cast<int>(mx * module + module * 0.5f);
-                    return (x >= 0 && x < w) ? raw[static_cast<size_t>(x)] : 0;
-                };
-                if (!(pix(0) == 1 && pix(1) == 0 && pix(2) == 1)) {
-                    continue;
-                }
-                std::vector<uint8_t> modules(95);
-                for (int i = 0; i < 95; ++i) {
-                    modules[static_cast<size_t>(i)] = static_cast<uint8_t>(pix(static_cast<float>(i)));
-                }
-                ScanDecode d = TryDecodeEan13At(modules, 0);
-                if (d.valid) {
-                    votes[d.digits] += 2;  // validated hit counts double
-                    best_center_y = static_cast<float>(y);
-                }
-            }
-        }
-    }
-
-    if (votes.empty()) {
-        result.error = "no barcode found";
-        return result;
-    }
-    const auto best = std::max_element(votes.begin(), votes.end(),
-                                       [](const auto& a, const auto& b) { return a.second < b.second; });
-    result.valid = true;
-    result.text = best->first;
-    result.center_y = best_center_y;
-    result.center_x = src.width / 2.0f;
-    result.symbology = (best->first[0] == '0') ? "UPC-A" : "EAN-13";
-    return result;
-}
-
-// ---- Code 128 -------------------------------------------------------------
-
-namespace {
-
 // Code 128 symbol patterns: 106 symbols, each 11 modules wide encoded as
 // 6 alternating bar/space widths (sum of bar widths even, spaces odd).
 // Generated from the specification widths table.
@@ -263,136 +67,242 @@ const uint8_t kC128[107][6] = {
     {2,1,1,2,3,2},{2,3,3,1,1,1}
 };
 
+std::string DecodeEan(std::span<const uint8_t> modules, int side) {
+    const int middle = 3 + side * 7;
+    const int size = middle + 5 + side * 7 + 3;
+    if (modules.size() < static_cast<size_t>(size)) return {};
+    for (int i = 0; i < 3; ++i) {
+        if (modules[i] != (1 - i % 2) || modules[size - 3 + i] != (1 - i % 2)) return {};
+    }
+    for (int i = 0; i < 5; ++i) {
+        if (modules[middle + i] != i % 2) return {};
+    }
+    int parity = 0;
+    std::string digits;
+    for (int i = 0; i < side * 2; ++i) {
+        const bool right = i >= side;
+        const int start = 3 + i * 7 + (right ? 5 : 0);
+        int bits = 0;
+        for (int j = 0; j < 7; ++j) bits = bits * 2 + modules[start + j];
+        int digit = 0;
+        for (; digit < 10; ++digit) {
+            const int l = kL[digit], r = l ^ 0x7f;
+            if (bits == (right ? r : l)) break;
+            if (!right && side == 6 && bits == Reverse7(r)) {
+                parity |= 1 << (5 - i);
+                break;
+            }
+        }
+        if (digit == 10) return {};
+        digits += static_cast<char>('0' + digit);
+    }
+    if (side == 6) {
+        const auto first = std::find(std::begin(kParity), std::end(kParity), parity);
+        if (first == std::end(kParity)) return {};
+        digits.insert(digits.begin(), static_cast<char>('0' + (first - kParity)));
+    }
+    int sum = 0, weight = 1;
+    for (auto it = digits.rbegin(); it != digits.rend(); ++it) {
+        sum += (*it - '0') * weight;
+        weight = 4 - weight;
+    }
+    return sum % 10 == 0 ? digits : std::string{};
+}
+
+struct Run {
+    int x;
+    int length;
+    bool dark;
+};
+
+std::vector<Run> Runs(const std::vector<uint8_t>& line) {
+    std::vector<Run> runs;
+    if (line.empty()) return runs;
+    auto [lo, hi] = std::minmax_element(line.begin(), line.end());
+    if (*hi - *lo < 16) return runs;
+    const int threshold = (*lo + *hi) / 2;
+    for (int x = 0; x < static_cast<int>(line.size()); ++x) {
+        const bool dark = line[x] <= threshold;
+        if (runs.empty() || runs.back().dark != dark) runs.push_back({x, 0, dark});
+        ++runs.back().length;
+    }
+    return runs;
+}
+
+struct Hit {
+    std::string text;
+    const char* type = "";
+    int begin = 0, end = 0;
+};
+
+Hit ReadEan(std::span<const Run> runs, int side) {
+    // Each encoded digit contributes four runs. The guards contribute 3+5+3.
+    const size_t count = 11 + side * 8;
+    if (runs.size() < count) return {};
+    const int start = runs.front().x;
+    const int end = runs[count - 1].x + runs[count - 1].length;
+    const int n = 11 + side * 14;
+    const float pitch = static_cast<float>(end - start) / n;
+    if (pitch < 1.0f) return {};
+    for (int i = 0; i < 3; ++i) {
+        if (std::abs(runs[i].length - pitch) > pitch * 0.65f) return {};
+    }
+    std::array<uint8_t, 95> bits{};
+    size_t r = 0;
+    for (int i = 0; i < n; ++i) {
+        const float center = start + (i + 0.5f) * pitch;
+        while (r + 1 < count && runs[r + 1].x <= center) ++r;
+        bits[i] = (r % 2 == 0);
+    }
+    auto text = DecodeEan(bits, side);
+    if (text.empty()) return {};
+    const char* type = side == 4 ? "EAN-8" : (text.front() == '0' ? "UPC-A" : "EAN-13");
+    return {std::move(text), type, start, end};
+}
+
+int Code128Symbol(std::span<const Run> runs) {
+    if (runs.size() < 6) return -1;
+    const float pitch = (runs[5].x + runs[5].length - runs[0].x) / 11.0f;
+    if (pitch < 1.0f) return -1;
+    uint8_t widths[6];
+    for (int k = 0; k < 6; ++k) {
+        const long width = std::lround(runs[k].length / pitch);
+        if (width < 1 || width > 4) return -1;
+        widths[k] = static_cast<uint8_t>(width);
+    }
+    for (int i = 0; i <= 106; ++i) {
+        if (std::equal(std::begin(widths), std::end(widths), kC128[i])) return i;
+    }
+    return -1;
+}
+
+Hit ReadCode128(std::span<const Run> runs) {
+    if (runs.size() < 25) return {};
+    const int start = Code128Symbol(runs);
+    if (start < 103 || start > 105) return {};
+    std::vector<int> values;
+    size_t pos = 6;
+    for (; pos + 7 <= runs.size() && values.size() <= 201; pos += 6) {
+        const int v = Code128Symbol(runs.subspan(pos));
+        if (v == 106) break;
+        if (v < 0 || v >= 103) return {};
+        values.push_back(v);
+    }
+    if (pos + 7 > runs.size() || values.size() < 2 || values.size() > 201) return {};
+    // The stop symbol has a seventh run, a two-module termination bar.
+    const float pitch = (runs[pos + 6].x - runs[pos].x) / 11.0f;
+    if (std::abs(runs[pos + 6].length - 2 * pitch) > pitch * 0.65f) return {};
+    const int checksum = values.back();
+    values.pop_back();
+    int sum = start;
+    for (size_t i = 0; i < values.size(); ++i) sum += values[i] * static_cast<int>(i + 1);
+    if (sum % 103 != checksum) return {};
+
+    int set = start - 103;
+    std::string text;
+    for (size_t i = 0; i < values.size(); ++i) {
+        int v = values[i];
+        if (set == 2 && v < 100) {
+            text += static_cast<char>('0' + v / 10);
+            text += static_cast<char>('0' + v % 10);
+        } else if (v == 102) {
+            if (i != 0) text += '\x1d';  // GS1 FNC1 separator
+        } else if (v >= 99) {
+            if (101 - v == set) return {};  // unsupported FNC4
+            set = 101 - v;
+        } else {
+            int alphabet = set;
+            if (v == 98) {
+                if (++i >= values.size()) return {};
+                v = values[i];
+                alphabet = 1 - set;
+            }
+            if (v >= 96) return {};
+            text += static_cast<char>(alphabet == 0 && v >= 64 ? v - 64 : 32 + v);
+        }
+    }
+    return {std::move(text), "Code 128", runs.front().x, runs[pos + 6].x + runs[pos + 6].length};
+}
+
 }  // namespace
 
-std::string DecodeCode128Scanline(const std::vector<uint8_t>& scanline) {
-    const int n = static_cast<int>(scanline.size());
-    uint8_t lo = 255, hi = 0;
-    for (uint8_t v : scanline) {
-        lo = std::min(lo, v);
-        hi = std::max(hi, v);
-    }
-    if (hi - lo < 40) {
-        return {};
-    }
-    const int thresh = (lo + hi) / 2;
-    std::vector<int> runs;
-    std::vector<bool> dark;
-    int run = 1;
-    for (int i = 1; i < n; ++i) {
-        const bool b0 = scanline[i - 1] < thresh;
-        const bool b1 = scanline[i] < thresh;
-        if (b0 == b1) {
-            ++run;
-        } else {
-            runs.push_back(run);
-            dark.push_back(b0);
-            run = 1;
-        }
-    }
-    runs.push_back(run);
-    dark.push_back(scanline[n - 1] < thresh);
-
-    // Decode one symbol (6 runs) at run index ri. Returns symbol value or -1.
-    auto decode_symbol = [&](size_t ri) -> int {
-        if (ri + 6 > runs.size()) {
-            return -1;
-        }
-        const float total = static_cast<float>(runs[ri] + runs[ri+1] + runs[ri+2] + runs[ri+3] + runs[ri+4] + runs[ri+5]);
-        const float module = total / 11.0f;
-        if (module < 0.5f) {
-            return -1;
-        }
-        int widths[6];
-        int wsum = 0;
-        for (int k = 0; k < 6; ++k) {
-            widths[k] = std::max(1, static_cast<int>(std::lround(runs[ri + k] / module)));
-            wsum += widths[k];
-        }
-        if (wsum != 11) {
-            return -1;  // width quantization must reproduce the 11-module grid
-        }
-        for (int sym = 0; sym < 107; ++sym) {
-            if (sym == 106) {
-                continue;  // stop is terminator structure, not data
-            }
-            bool eq = true;
-            for (int k = 0; k < 6; ++k) {
-                if (kC128[sym][k] != widths[k]) {
-                    eq = false;
-                    break;
-                }
-            }
-            if (eq) {
-                return sym;
-            }
-        }
-        return -1;
-    };
-
-    for (size_t start = 0; start + 8 < runs.size() && start < 12; ++start) {
-        if (!dark[start]) {
-            continue;  // every symbol begins on a bar
-        }
-        std::vector<int> values;
-        size_t ri = start;
-        for (;;) {
-            const int sym = decode_symbol(ri);
-            if (sym < 0) {
-                break;
-            }
-            values.push_back(sym);
-            ri += 6;
-            if (values.size() > 200) {
-                break;
-            }
-        }
-        // Layout: [start, data..., checksum] — anything trailing failed to
-        // decode (typically the stop pattern, whose width signature differs).
-
-        if (values.size() < 3) {
-            continue;
-        }
-        const int start_val = values[0];
-        if (start_val < 103 || start_val > 105) {
-            continue;
-        }
-        const int check_pos = static_cast<int>(values.size()) - 1;
-        int sum = start_val;
-        for (int i = 1; i < check_pos; ++i) {
-            sum += values[i] * i;
-        }
-        if (sum % 103 != values[check_pos]) {
-            continue;
-        }
-        std::string out;
-        int set = start_val == 103 ? 0 : start_val == 104 ? 1 : 2;
-        bool good = true;
-        for (int i = 1; i < check_pos && good; ++i) {
-            const int v = values[i];
-            if (v == 99) { set = 2; continue; }
-            if (v == 100) { set = 1; continue; }
-            if (v == 101) { set = 0; continue; }
-            if (v >= 102) { good = false; break; }
-            if (set == 2) {
-                if (v <= 99) {
-                    out += static_cast<char>('0' + v / 10);
-                    out += static_cast<char>('0' + v % 10);
-                } else {
-                    good = false;
-                }
-            } else if (set == 1) {
-                out += static_cast<char>(32 + v);
-            } else {
-                out += static_cast<char>(v < 64 ? 32 + v : v - 64);
-            }
-        }
-        if (good && !out.empty()) {
-            return out;
-        }
+std::string DecodeEan13Scanline(const std::vector<uint8_t>& line) {
+    for (size_t i = 0; i + 95 <= line.size(); ++i) {
+        auto text = DecodeEan(std::span(line).subspan(i), 6);
+        if (!text.empty()) return text;
     }
     return {};
 }
 
-}  // namespace XER::MVE
+std::string DecodeCode128Scanline(const std::vector<uint8_t>& line) {
+    const auto runs = Runs(line);
+    for (size_t i = 0; i + 25 <= runs.size(); ++i) {
+        if (!runs[i].dark) continue;
+        auto hit = ReadCode128(std::span(runs).subspan(i));
+        if (!hit.text.empty()) return hit.text;
+    }
+    return {};
+}
 
+BarcodeResult DecodeBarcode(const GrayImage& src) {
+    BarcodeResult result;
+    if (!src.Valid()) {
+        result.error = "invalid image";
+        return result;
+    }
+    struct Vote {
+        BarcodeResult hit;
+        int count = 0;
+    };
+    std::map<std::pair<std::string, std::string>, Vote> votes;
+    for (bool vertical : {false, true}) {
+        const int length = vertical ? src.height : src.width;
+        const int rows = vertical ? src.width : src.height;
+        if (length < 46) continue;
+        std::vector<uint8_t> line(length);
+        const int samples = std::min(rows, 31);
+        for (int s = 0; s < samples; ++s) {
+            const int row = static_cast<int>((2LL * s + 1) * rows / (2 * samples));
+            for (int x = 0; x < length; ++x) line[x] = vertical ? src.At(row, x) : src.At(x, row);
+            for (bool reverse : {false, true}) {
+                if (reverse) std::reverse(line.begin(), line.end());
+                const auto runs = Runs(line);
+                for (size_t i = 0; i + 25 <= runs.size(); ++i) {
+                    // Bar polarity is relative to the first run. Accept both
+                    // light-on-dark and dark-on-light symbols.
+                    const auto tail = std::span(runs).subspan(i);
+                    Hit hit = ReadEan(tail, 6);
+                    if (hit.text.empty()) hit = ReadEan(tail, 4);
+                    if (hit.text.empty()) hit = ReadCode128(tail);
+                    if (hit.text.empty()) continue;
+                    auto& vote = votes[{hit.type, hit.text}];
+                    const float center = (hit.begin + hit.end - 1) * 0.5f;
+                    const float axis = reverse ? length - 1 - center : center;
+                    auto& box = vote.hit;
+                    box.valid = true;
+                    box.text = std::move(hit.text);
+                    box.symbology = hit.type;
+                    box.vertical = vertical;
+                    box.center_x += vertical ? row : axis;
+                    box.center_y += vertical ? axis : row;
+                    box.half_width += (hit.end - hit.begin) * 0.5f;
+                    ++vote.count;
+                    break;
+                }
+            }
+        }
+    }
+    int best = 0;
+    for (const auto& [key, vote] : votes) {
+        if (vote.count <= best) continue;
+        result = vote.hit;
+        best = vote.count;
+        result.center_x /= best;
+        result.center_y /= best;
+        result.half_width /= best;
+    }
+    if (!result.valid) result.error = "no barcode found";
+    return result;
+}
+
+}  // namespace XER::MVE
