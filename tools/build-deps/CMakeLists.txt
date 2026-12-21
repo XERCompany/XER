@@ -2014,7 +2014,8 @@ ExternalProject_Add_StepDependencies(ffmpeg configure
     opencl-headers opencl-icd-loader libvpl libtensorflow openssl theora shaderc
     dav1d libvmaf librist openh264 svtav1 vvenc xevd aribcaption snappy lcms2
     libssh srt chromaprint fdk-aac brotli highway libjxl leptonica tesseract glslang twolame speex shine vo-amrwbenc ilbc modplug rtmpdump
-    vpx openmpt zix lv2spec serd sord sratom lilv opencore-amr davs2 xvidcore flite celt zimg soxr libass aribb24ump soxr zimg aribb24 celt flite xvidcore davs2 opencore-amr lilv vpx openmpt)
+    vpx openmpt zix lv2spec serd sord sratom lilv opencore-amr davs2 xvidcore flite celt zimg soxr libass aribb24
+)
 
 
 # stdc++.lib stub — ffmpeg's rubberband probe links -lstdc++ unconditionally,
