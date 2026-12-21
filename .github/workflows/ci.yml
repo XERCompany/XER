@@ -286,6 +286,18 @@ jobs:
               Copy-Item "$env:SystemRoot/System32/$dll" "$stage/bin/"
             }
           }
+          # UCRT for downlevel Windows (7/8.1): api-ms-win-* forwarders and
+          # ucrtbase are in-box only since Windows 10 — bundle them app-local
+          Get-ChildItem "$env:SystemRoot/System32/api-ms-win-*.dll" `
+            -ErrorAction SilentlyContinue | ForEach-Object {
+            if (-not (Test-Path "$stage/bin/$($_.Name)")) {
+              Copy-Item $_.FullName "$stage/bin/"
+            }
+          }
+          if ((Test-Path "$env:SystemRoot/System32/ucrtbase.dll") -and
+              -not (Test-Path "$stage/bin/ucrtbase.dll")) {
+            Copy-Item "$env:SystemRoot/System32/ucrtbase.dll" "$stage/bin/"
+          }
           Copy-Item "$P/lib/libav*.a", "$P/lib/libsw*.a" "$stage/lib/"
           Copy-Item "$P/lib/pkgconfig/libav*.pc", `
             "$P/lib/pkgconfig/libsw*.pc" "$stage/lib/pkgconfig/" `
@@ -330,6 +342,18 @@ jobs:
             } elseif (Test-Path "$env:SystemRoot/System32/$dll") {
               Copy-Item "$env:SystemRoot/System32/$dll" "$stage/bin/"
             }
+          }
+          # UCRT for downlevel Windows (7/8.1): api-ms-win-* forwarders and
+          # ucrtbase are in-box only since Windows 10 — bundle them app-local
+          Get-ChildItem "$env:SystemRoot/System32/api-ms-win-*.dll" `
+            -ErrorAction SilentlyContinue | ForEach-Object {
+            if (-not (Test-Path "$stage/bin/$($_.Name)")) {
+              Copy-Item $_.FullName "$stage/bin/"
+            }
+          }
+          if ((Test-Path "$env:SystemRoot/System32/ucrtbase.dll") -and
+              -not (Test-Path "$stage/bin/ucrtbase.dll")) {
+            Copy-Item "$env:SystemRoot/System32/ucrtbase.dll" "$stage/bin/"
           }
 
           # lib/ — the XER static libraries
