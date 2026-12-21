@@ -10,6 +10,7 @@ namespace XER::MVE {
 
 LetterboxInfo LetterboxRgb(const RgbaImage& image, int size) {
     LetterboxInfo info;
+    if (!image.Valid() || size <= 0 || size > 4096) return info;
     info.size = size;
     info.tensor.assign(static_cast<size_t>(3) * size * size, 114.0f / 255.0f);
     const float scale = std::min(static_cast<float>(size) / image.width, static_cast<float>(size) / image.height);
@@ -100,6 +101,7 @@ ObjectDetector::ObjectDetector() : impl_(std::make_unique<Impl>()) {}
 ObjectDetector::~ObjectDetector() = default;
 
 bool ObjectDetector::Load(const std::string& model_path, std::string* error_out) {
+    impl_->backend.clear();
     if (!impl_->session.Load(model_path, "", error_out)) {
         impl_->loaded = false;
         return false;
@@ -126,11 +128,25 @@ std::vector<Detection> ObjectDetector::Detect(const RgbaImage& image, const Dete
         }
         return empty;
     }
+    if (error_out) error_out->clear();
     int size = options.input_size;
-    if (size <= 0) {
-        size = 640;
+    if (size == 0) {
+        const auto dims = impl_->session.InputDims(0);
+        if (dims.size() == 4 && dims[2] > 0 && dims[3] > 0) {
+            if (dims[2] != dims[3] || dims[2] > 4096) {
+                if (error_out) *error_out = "expected a square detector input up to 4096";
+                return {};
+            }
+            size = static_cast<int>(dims[2]);
+        } else {
+            size = 640;
+        }
     }
     const LetterboxInfo lb = LetterboxRgb(image, size);
+    if (lb.tensor.empty()) {
+        if (error_out) *error_out = "invalid detector image or input size";
+        return {};
+    }
 
     AI::Onnx::Input input;
     input.name = impl_->session.InputNames().empty() ? std::string() : impl_->session.InputNames()[0];
@@ -147,51 +163,69 @@ std::vector<Detection> ObjectDetector::Detect(const RgbaImage& image, const Dete
         }
         return empty;
     }
-    const AI::Onnx::TensorView& out = outs[0];
-    const int64_t rows = out.dims[1];   // 4 + num_classes
-    const int64_t anchors = out.dims[2];
-    const int num_classes = static_cast<int>(rows) - 4;
-    if (num_classes <= 0) {
-        if (error_out) {
-            *error_out = "bad output row count";
-        }
-        return empty;
-    }
-    const float* data = out.data;
+    return DecodeDetections(outs[0], lb, image.width, image.height, options, error_out);
+}
 
+std::vector<Detection> DecodeDetections(const AI::Onnx::TensorView& out, const LetterboxInfo& box,
+                                        int width, int height, const DetectorOptions& options,
+                                        std::string* error_out) {
+    if (error_out) error_out->clear();
+    if (out.dims.size() != 3 || out.dims[0] != 1 || out.dims[1] < 0 || out.dims[2] < 0 ||
+        width <= 0 || height <= 0 || !(box.scale > 0) || !std::isfinite(box.scale) ||
+        !std::isfinite(box.pad_x) || !std::isfinite(box.pad_y) ||
+        !(options.confidence_threshold >= 0 && options.confidence_threshold <= 1) ||
+        !(options.nms_iou_threshold >= 0 && options.nms_iou_threshold <= 1) ||
+        options.max_detections < 0) {
+        if (error_out) *error_out = "invalid detection shape, geometry or thresholds";
+        return {};
+    }
+    const bool transposed = options.layout == DetectionLayout::ChannelsFirst;
+    const bool xyxy = options.layout == DetectionLayout::Xyxy;
+    const bool objectness = options.layout == DetectionLayout::Objectness;
+    const int64_t channels = out.dims[transposed ? 1 : 2];
+    const int64_t anchors = out.dims[transposed ? 2 : 1];
+    const int offset = objectness ? 5 : 4;
+    if (channels <= offset || channels > 65536 || anchors > 1000000 ||
+        (xyxy && channels != 6) || (anchors && !out.data) || channels * anchors > 100000000) {
+        if (error_out) *error_out = "incompatible detection layout or output size";
+        return {};
+    }
+    if (options.max_detections == 0) return {};
     std::vector<Detection> candidates;
     for (int64_t a = 0; a < anchors; ++a) {
-        // Find best class.
-        float best_score = 0.0f;
-        int best_class = -1;
-        for (int c = 0; c < num_classes; ++c) {
-            const float score = data[static_cast<size_t>(4 + c) * anchors + a];
-            if (score > best_score) {
-                best_score = score;
-                best_class = c;
+        auto value = [&](int c) { return out.data[transposed ? c * anchors + a : a * channels + c]; };
+        Detection det;
+        det.source_index = static_cast<size_t>(a);
+        if (xyxy) {
+            const float id = value(5);
+            if (!(id >= 0 && id < 65536) || std::floor(id) != id) continue;
+            det.class_id = static_cast<int>(id);
+            det.confidence = value(4);
+        } else {
+            const float object = objectness ? value(4) : 1.0f;
+            if (!std::isfinite(object) || object < options.confidence_threshold || object > 1) continue;
+            for (int c = offset; c < channels; ++c) {
+                const float p = value(c);
+                if (p <= 1 && object * p > det.confidence) {
+                    det.confidence = object * p;
+                    det.class_id = c - offset;
+                }
             }
         }
-        if (best_score < options.confidence_threshold) {
-            continue;
-        }
-        const float cx = data[static_cast<size_t>(0) * anchors + a];
-        const float cy = data[static_cast<size_t>(1) * anchors + a];
-        const float bw = data[static_cast<size_t>(2) * anchors + a];
-        const float bh = data[static_cast<size_t>(3) * anchors + a];
-        // Map back through the letterbox.
-        Detection det;
-        det.class_id = best_class;
-        det.confidence = best_score;
-        det.x0 = ((cx - bw / 2.0f) - lb.pad_x) / lb.scale;
-        det.y0 = ((cy - bh / 2.0f) - lb.pad_y) / lb.scale;
-        det.x1 = ((cx + bw / 2.0f) - lb.pad_x) / lb.scale;
-        det.y1 = ((cy + bh / 2.0f) - lb.pad_y) / lb.scale;
-        det.x0 = std::clamp(det.x0, 0.0f, static_cast<float>(image.width));
-        det.x1 = std::clamp(det.x1, 0.0f, static_cast<float>(image.width));
-        det.y0 = std::clamp(det.y0, 0.0f, static_cast<float>(image.height));
-        det.y1 = std::clamp(det.y1, 0.0f, static_cast<float>(image.height));
-        det.label = CocoLabel(best_class);
-        candidates.push_back(det);
+        if (!(det.confidence >= options.confidence_threshold && det.confidence <= 1)) continue;
+        const float x = value(0), y = value(1), w = value(2), h = value(3);
+        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(w) || !std::isfinite(h)) continue;
+        auto map_x = [&](float v) { return std::clamp((v - box.pad_x) / box.scale, 0.0f, float(width)); };
+        auto map_y = [&](float v) { return std::clamp((v - box.pad_y) / box.scale, 0.0f, float(height)); };
+        det.x0 = map_x(xyxy ? x : x - w / 2);
+        det.y0 = map_y(xyxy ? y : y - h / 2);
+        det.x1 = map_x(xyxy ? w : x + w / 2);
+        det.y1 = map_y(xyxy ? h : y + h / 2);
+        if (det.x1 <= det.x0 || det.y1 <= det.y0) continue;
+        if (options.labels.empty()) det.label = ObjectDetector::CocoLabel(det.class_id);
+        else if (static_cast<size_t>(det.class_id) < options.labels.size()) det.label = options.labels[det.class_id];
+        else det.label = "unknown";
+        candidates.push_back(std::move(det));
     }
     return Nms(std::move(candidates), options.nms_iou_threshold, static_cast<size_t>(options.max_detections));
 }

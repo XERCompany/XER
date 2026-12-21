@@ -3,10 +3,9 @@
 #include "cuda/mve_cuda.h"
 #include "image/core/image_buffer.h"
 
-#include <cstring>
-
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace XER::MVE {
 
@@ -28,6 +27,33 @@ GrayImage CopyLumaPlane(std::span<const uint8_t> data, int width, int height,
         const auto* row = data.data() + static_cast<size_t>(y * stride);
         if (pixel_stride == 1) std::memcpy(&out.At(0, y), row, width);
         else for (int x = 0; x < width; ++x) out.At(x, y) = row[static_cast<size_t>(x) * pixel_stride];
+    }
+    return out;
+}
+
+RgbaImage FromYuv422(std::span<const uint8_t> data, int width, int height,
+                     int row_stride, Yuv422Order order) {
+    if (!ImageArea(width, height) || width % 2 || row_stride < 0) return {};
+    const size_t bytes = static_cast<size_t>(width) * 2;
+    const size_t stride = row_stride ? static_cast<size_t>(row_stride) : bytes;
+    if (stride < bytes || data.size() < bytes ||
+        static_cast<size_t>(height - 1) > (data.size() - bytes) / stride) return {};
+    RgbaImage out(width, height);
+    const int luma = order == Yuv422Order::Yuyv ? 0 : 1;
+    auto channel = [](int v) { return static_cast<uint8_t>(std::clamp((v + 128) >> 8, 0, 255)); };
+    for (int y = 0; y < height; ++y) {
+        const auto* pair = data.data() + stride * y;
+        for (int x = 0; x < width; x += 2, pair += 4) {
+            const int u = pair[1 - luma] - 128, v = pair[3 - luma] - 128;
+            for (int i = 0; i < 2; ++i) {
+                const int light = 298 * (pair[luma + 2 * i] - 16);
+                auto* pixel = out.Pixel(x + i, y);
+                pixel[0] = channel(light + 409 * v);
+                pixel[1] = channel(light - 100 * u - 208 * v);
+                pixel[2] = channel(light + 516 * u);
+                pixel[3] = 255;
+            }
+        }
     }
     return out;
 }

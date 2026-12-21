@@ -4,8 +4,8 @@
 # onnx_session abstraction through XER_AIFindObject. Windows system libs
 # cover the AES CSPRNG (bcrypt) and Media Foundation camera capture.
 
-file(GLOB MVE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
-file(GLOB MVE_HEADERS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+file(GLOB MVE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cc")
+file(GLOB MVE_HEADERS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
 
 add_library(XER_ContentMve STATIC ${MVE_SOURCES} ${MVE_HEADERS} cuda/mve_cuda.cc)
 

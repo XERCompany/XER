@@ -31,6 +31,7 @@
 - [Аудио: DSP, синтезатор, плагины, кодеки](#audio)
 - [Сеть: сокеты, HTTP, QUIC, WebSocket, S3](#network)
 - [Видео: декодер FFmpeg, сессии, аудиоплеер](#video)
+- [MVE — анализ фото, сканирование и автосъёмка документов](docs/wiki/architecture/mve.md)
 - [SQL: ORM, построитель запросов, SQLite](#sql)
 - [AsyncIO: потоки, память, аппаратная абстракция](#async_io)
 - [Кэш, Helper, обёртки](#misc)
@@ -40,6 +41,14 @@
 ---
 
 ## <a id="build-and-run"></a>Сборка и запуск
+
+### Проверка MVE без сборки редактора
+
+```sh
+cmake -S tests/mve -B out/build/mve -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build out/build/mve
+ctest --test-dir out/build/mve --output-on-failure
+```
 
 ### Windows (clang-cl + deps prefix — основной пресет)
 

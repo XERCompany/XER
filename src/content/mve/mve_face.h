@@ -8,6 +8,7 @@
 // hand-written.
 
 #include "mve_face_template.h"
+#include "mve_detect.h"
 #include "mve_image.h"
 
 #include <memory>
@@ -25,6 +26,12 @@ struct FaceBox {
     // 5-point landmarks (eyes, nose, mouth corners) in image coordinates.
     float landmarks[5][2]{};
 };
+
+// Decode grouped or interleaved stride-8/16/32 outputs of a single
+// SCRFD inference. Keypoints remain associated with the winning box.
+std::vector<FaceBox> DecodeScrfd(std::span<const AI::Onnx::TensorView> outputs,
+                                 const LetterboxInfo& box, int width, int height,
+                                 float confidence_threshold = 0.5f, std::string* error_out = nullptr);
 
 // SCRFD-family detector: input [1,3,S,S] normalized RGB, outputs per-stride
 // score/bbox/(optional)kps tensors. Supports the common 9-tensor export

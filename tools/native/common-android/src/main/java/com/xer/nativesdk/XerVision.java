@@ -3,7 +3,7 @@ package com.xer.nativesdk;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-/** Java facade for XER MegaVisionEye QR creation and recognition. */
+/** Java facade for XER MegaVisionEye photo, camera, document and barcode analysis. */
 public final class XerVision {
     static {
         System.loadLibrary("xer_native_app");
@@ -36,6 +36,27 @@ public final class XerVision {
 
 
     private static native String nativeScanGray(byte[] pixels, int width, int height);
+
+    private static native String nativeAnalyzeGray(byte[] pixels, int width, int height,
+                                                    int rowStride, int pixelStride);
+
+    public static JSONObject analyzePhoto(String path) throws XerNativeException {
+        return resultObject(XerNative.invokeResult("mve", "analyzePhoto", XerNative.payload("path", path)));
+    }
+
+    /** Supply an empty outputPath for detection only. Modes are color, gray and binary. */
+    public static JSONObject scanDocument(String path, String outputPath, String mode) throws XerNativeException {
+        final JSONObject payload = XerNative.payload("path", path);
+        XerNative.put(payload, "outputPath", outputPath);
+        XerNative.put(payload, "mode", mode);
+        return resultObject(XerNative.invokeResult("mve", "scanDocument", payload));
+    }
+
+    /** Analyze an 8-bit Y plane with camera-provided byte strides. */
+    public static JSONObject analyzeGray(byte[] pixels, int width, int height, int rowStride, int pixelStride)
+            throws XerNativeException {
+        return parseScan(nativeAnalyzeGray(pixels, width, height, rowStride, pixelStride));
+    }
 
     public static JSONObject capabilities() throws XerNativeException {
         return resultObject(XerNative.invokeResult("mve", "capabilities", XerNative.payload()));
@@ -93,8 +114,12 @@ public final class XerVision {
     }
 
     public static JSONObject scanGray(byte[] pixels, int width, int height) throws XerNativeException {
+        return parseScan(nativeScanGray(pixels, width, height));
+    }
+
+    private static JSONObject parseScan(String json) throws XerNativeException {
         try {
-            final JSONObject response = new JSONObject(nativeScanGray(pixels, width, height));
+            final JSONObject response = new JSONObject(json);
             if (!response.optBoolean("ok", false)) {
                 throw new XerNativeException(response.optString("error", "XER vision scan failed"));
             }

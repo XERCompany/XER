@@ -1,6 +1,7 @@
 #include "config.h"
 #include "mve_crypto.h"
 
+#include <array>
 #include <cstring>
 
 #if XER_PLATFORM_WINDOWS
@@ -122,7 +123,8 @@ std::vector<uint8_t> Pbkdf2Sha256(const std::string& password, const std::vector
             return Sha256(outer);
         };
         std::vector<uint8_t> u = hmac(msg);
-        std::vector<uint8_t> t = u;
+        std::array<uint8_t, 32> t{};
+        std::memcpy(t.data(), u.data(), t.size());
         for (int iter = 1; iter < iterations; ++iter) {
             u = hmac(u);
             for (size_t i = 0; i < 32; ++i) {

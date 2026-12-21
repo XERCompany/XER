@@ -109,9 +109,10 @@ struct Poly {
         if (scalar == 1) {
             return *this;
         }
-        Poly out = *this;
-        for (auto& c : out.coeffs) {
-            c = gf.Multiply(c, scalar);
+        Poly out;
+        out.coeffs.resize(coeffs.size());
+        for (size_t i = 0; i < coeffs.size(); ++i) {
+            out.coeffs[i] = gf.Multiply(coeffs[i], scalar);
         }
         return out;
     }

@@ -7,6 +7,10 @@ the XER runtime, starting with a multi-track video editor in `tools/`.
 Goal started: 2026-11-15. Design doc:
 `docs/superpowers/specs/2026-11-15-video-editor-design.md`.
 
+## Computer vision
+
+- [MVE](architecture/mve.md) — C++ and Android APIs, supported camera formats, model layouts and tests (Russian).
+
 ## Decisions
 
 - [video-editor-scope.md](decisions/video-editor-scope.md) — every

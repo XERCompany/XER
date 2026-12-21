@@ -65,6 +65,7 @@ FaceDetector::FaceDetector() : impl_(std::make_unique<Impl>()) {}
 FaceDetector::~FaceDetector() = default;
 
 bool FaceDetector::Load(const std::string& model_path, std::string* error_out) {
+    impl_->loaded = false;
     if (!impl_->session.Load(model_path, "", error_out)) {
         return false;
     }
@@ -90,76 +91,95 @@ std::vector<FaceBox> FaceDetector::Detect(const RgbaImage& image, float confiden
         return empty;
     }
     const int size = impl_->input_size;
-    const LetterboxInfo lb = LetterboxRgb(image, size);
+    auto lb = LetterboxRgb(image, size);
+    if (lb.tensor.empty()) {
+        if (error_out) *error_out = "invalid SCRFD input";
+        return {};
+    }
+    // Standard SCRFD exports use (RGB - 127.5) / 128.
+    for (auto& v : lb.tensor) v = (v * 255 - 127.5f) / 128;
     std::vector<AI::Onnx::TensorView> outs;
     if (!RunSingleInput(impl_->session, lb.tensor, 3, size, size, outs, error_out)) {
         return empty;
     }
 
-    // SCRFD exports either 9 tensors (score/bbox/kps per stride 8/16/32) or
-    // 6 (no kps). Identify by count; stride order ascending.
-    std::vector<Detection> boxes;
-    const size_t stride_count = outs.size() / 3;
-    if (outs.size() % 3 != 0 || stride_count == 0) {
-        if (error_out) {
-            *error_out = "unexpected SCRFD output count";
-        }
-        return empty;
-    }
-    static const int kStrides[3] = {8, 16, 32};
-    const bool has_kps = outs.size() == 9;
+    return DecodeScrfd(outs, lb, image.width, image.height, confidence_threshold, error_out);
+}
 
-    for (size_t s = 0; s < stride_count && s < 3; ++s) {
-        const AI::Onnx::TensorView& scores = outs[s * 3 + 0];
-        const AI::Onnx::TensorView& bboxes = outs[s * 3 + 1];
-        const int stride = kStrides[s];
-        if (scores.dims.empty()) {
-            continue;
-        }
-        const int64_t count = scores.dims.back();
-        const int64_t feat_h = size / stride;
-        const int64_t feat_w = size / stride;
-        const bool anchored = count == feat_h * feat_w * 2;  // 2 anchors per cell
-        const int anchors_per_cell = anchored ? 2 : 1;
-        for (int64_t a = 0; a < count; ++a) {
-            const float score = scores.data[a];
-            if (score < confidence_threshold) {
-                continue;
+std::vector<FaceBox> DecodeScrfd(std::span<const AI::Onnx::TensorView> outputs,
+                                 const LetterboxInfo& box, int width, int height,
+                                 float confidence_threshold, std::string* error_out) {
+    if (error_out) error_out->clear();
+    if ((outputs.size() != 6 && outputs.size() != 9) || box.size < 32 || box.size > 4096 ||
+        box.size % 32 || !(box.scale > 0) || !std::isfinite(box.scale) || width <= 0 || height <= 0) {
+        if (error_out) *error_out = "invalid SCRFD outputs or letterbox";
+        return {};
+    }
+    const size_t groups = outputs.size() / 3;  // scores, boxes, optional keypoints
+    // Some exports group outputs by type, others by stride. Check all sizes
+    // before indexing any tensor, including [N,1] and [1,N,1] scores.
+    auto index = [&](bool grouped, size_t s, size_t field) {
+        return grouped ? 3 * field + s : groups * s + field;
+    };
+    auto matches = [&](bool grouped) {
+        for (size_t s = 0; s < 3; ++s) {
+            const int edge = box.size / (8 << s);
+            const size_t cells = static_cast<size_t>(edge) * edge;
+            const size_t count = outputs[index(grouped, s, 0)].ElementCount();
+            if (count != cells && count != cells * 2) return false;
+            for (size_t field = 0; field < groups; ++field) {
+                const auto& tensor = outputs[index(grouped, s, field)];
+                const size_t components = field == 0 ? 1 : field == 1 ? 4 : 10;
+                if (!tensor.data || tensor.ElementCount() != count * components) return false;
             }
-            const int64_t cell = a / anchors_per_cell;
-            const int64_t anchor_idx = a % anchors_per_cell;
-            const float cx = (cell % feat_w + 0.5f) * stride;
-            const float cy = (cell / feat_w + 0.5f) * stride;
-            // SCRFD bbox is distance-decoded: l,t,r,b * stride.
-            const float l = bboxes.data[a * 4 + 0] * stride;
-            const float t = bboxes.data[a * 4 + 1] * stride;
-            const float r = bboxes.data[a * 4 + 2] * stride;
-            const float b = bboxes.data[a * 4 + 3] * stride;
-            (void)anchor_idx;
-            Detection det;
-            det.class_id = 0;
-            det.confidence = score;
-            det.x0 = ((cx - l) - lb.pad_x) / lb.scale;
-            det.y0 = ((cy - t) - lb.pad_y) / lb.scale;
-            det.x1 = ((cx + r) - lb.pad_x) / lb.scale;
-            det.y1 = ((cy + b) - lb.pad_y) / lb.scale;
-            boxes.push_back(det);
+        }
+        return true;
+    };
+    const bool grouped = matches(true);
+    if (!grouped && !matches(false)) {
+        if (error_out) *error_out = "incompatible SCRFD anchor counts";
+        return {};
+    }
+    std::vector<Detection> boxes;
+    std::vector<FaceBox> candidates;
+    for (size_t s = 0; s < 3; ++s) {
+        const auto& scores = outputs[index(grouped, s, 0)];
+        const auto& bboxes = outputs[index(grouped, s, 1)];
+        const int stride = 8 << s;
+        const size_t edge = box.size / stride;
+        const size_t count = scores.ElementCount();
+        const size_t anchors = count / (edge * edge);
+        for (size_t a = 0; a < count; ++a) {
+            const float score = scores.data[a];
+            if (!(score >= confidence_threshold && score <= 1)) continue;
+            const float cx = static_cast<float>((a / anchors) % edge) * stride;
+            const float cy = static_cast<float>((a / anchors) / edge) * stride;
+            auto x = [&](float offset) { return std::clamp((cx + offset * stride - box.pad_x) / box.scale,
+                                                          0.0f, static_cast<float>(width)); };
+            auto y = [&](float offset) { return std::clamp((cy + offset * stride - box.pad_y) / box.scale,
+                                                          0.0f, static_cast<float>(height)); };
+            const float* distances = bboxes.data + a * 4;
+            FaceBox face;
+            face.confidence = score;
+            face.x0 = x(-distances[0]);
+            face.y0 = y(-distances[1]);
+            face.x1 = x(distances[2]);
+            face.y1 = y(distances[3]);
+            if (!(face.x1 > face.x0 && face.y1 > face.y0)) continue;
+            if (groups == 3) {
+                const float* points = outputs[index(grouped, s, 2)].data + a * 10;
+                for (int j = 0; j < 5; ++j) {
+                    face.landmarks[j][0] = x(points[2 * j]);
+                    face.landmarks[j][1] = y(points[2 * j + 1]);
+                }
+            }
+            boxes.push_back({0, score, face.x0, face.y0, face.x1, face.y1, {}, candidates.size()});
+            candidates.push_back(face);
         }
     }
-
-    const std::vector<Detection> kept = Nms(std::move(boxes), 0.4f, 32);
     std::vector<FaceBox> faces;
-    for (const Detection& d : kept) {
-        FaceBox fb;
-        fb.x0 = d.x0;
-        fb.y0 = d.y0;
-        fb.x1 = d.x1;
-        fb.y1 = d.y1;
-        fb.confidence = d.confidence;
-        // Keypoint decode skipped in this pass: mesh extraction uses the box
-        // ROI only. Landmark decode lands with the kps tensor layout pass.
-        (void)has_kps;
-        faces.push_back(fb);
+    for (const auto& box_hit : Nms(std::move(boxes), 0.4f, 32)) {
+        faces.push_back(candidates[box_hit.source_index]);
     }
     return faces;
 }
@@ -175,6 +195,7 @@ FaceMesh::FaceMesh() : impl_(std::make_unique<Impl>()) {}
 FaceMesh::~FaceMesh() = default;
 
 bool FaceMesh::Load(const std::string& model_path, std::string* error_out) {
+    impl_->loaded = false;
     if (!impl_->session.Load(model_path, "", error_out)) {
         return false;
     }
@@ -251,6 +272,7 @@ AgeEstimator::AgeEstimator() : impl_(std::make_unique<Impl>()) {}
 AgeEstimator::~AgeEstimator() = default;
 
 bool AgeEstimator::Load(const std::string& model_path, std::string* error_out) {
+    impl_->loaded = false;
     if (!impl_->session.Load(model_path, "", error_out)) {
         return false;
     }

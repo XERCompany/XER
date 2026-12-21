@@ -200,6 +200,10 @@ set(XER_NATIVE_AUDIO_SOURCES
     ${XER_ROOT}/src/image/io/image_saver.cc
     ${XER_ROOT}/src/image/tools/crop_tool.cc
     ${XER_ROOT}/src/image/tools/transform_tool.cc
+    ${XER_ROOT}/src/content/mve/mve_analysis.cc
+    ${XER_ROOT}/src/content/mve/mve_barcode.cc
+    ${XER_ROOT}/src/content/mve/mve_contour.cc
+    ${XER_ROOT}/src/content/mve/mve_document.cc
     ${XER_ROOT}/src/content/mve/mve_image.cc
     ${XER_ROOT}/src/content/mve/mve_preprocess.cc
     ${XER_ROOT}/src/content/mve/mve_homography.cc

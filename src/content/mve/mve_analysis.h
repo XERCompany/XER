@@ -72,7 +72,7 @@ struct CaptureOptions {
 
 struct CaptureState {
     int stable_frames = 0;
-    bool capture = false;  // true once per stable sheet
+    bool should_capture = false;  // true once per stable sheet
 };
 
 // One instance per video stream. Compare to the first quad in a run so

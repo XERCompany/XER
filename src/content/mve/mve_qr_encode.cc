@@ -49,8 +49,9 @@ void RsEncode(const uint8_t* data, int data_len, int ecc_count, uint8_t* ecc_out
         gen_len++;
         memcpy(gen, next, sizeof(next));
     }
-    uint8_t rem[128] = {};
-    memcpy(rem, data, data_len);
+    // Some level-L blocks contain more than 128 data + parity codewords.
+    std::vector<uint8_t> rem(static_cast<size_t>(data_len) + ecc_count);
+    std::copy_n(data, data_len, rem.begin());
     for (int i = 0; i < data_len; ++i) {
         const uint8_t coef = rem[i];
         if (coef != 0) {
@@ -59,7 +60,7 @@ void RsEncode(const uint8_t* data, int data_len, int ecc_count, uint8_t* ecc_out
             }
         }
     }
-    memcpy(ecc_out, rem + data_len, ecc_count);
+    std::copy_n(rem.data() + data_len, ecc_count, ecc_out);
 }
 
 struct BitWriter {

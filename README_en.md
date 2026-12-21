@@ -31,6 +31,7 @@ a full network stack, and FFmpeg integration.
 - [Audio: DSP, synth, plugins, codecs](#audio)
 - [Network: sockets, HTTP, QUIC, WebSocket, S3](#network)
 - [Video: FFmpeg decoder, sessions, audio player](#video)
+- [MVE — photo analysis, scanning and automatic document capture (Russian)](docs/wiki/architecture/mve.md)
 - [SQL: ORM, query builder, SQLite](#sql)
 - [AsyncIO: threads, memory, hardware abstraction](#async_io)
 - [Cache, Helper, Wrappers](#misc)
@@ -40,6 +41,14 @@ a full network stack, and FFmpeg integration.
 ---
 
 ## Build and run
+
+### Run the MVE suite independently
+
+```sh
+cmake -S tests/mve -B out/build/mve -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build out/build/mve
+ctest --test-dir out/build/mve --output-on-failure
+```
 
 ### Windows (clang-cl / llvm-mingw + deps prefix — primary preset)
 

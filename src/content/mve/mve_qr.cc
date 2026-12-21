@@ -623,7 +623,7 @@ std::vector<Triplet> FindTriplets(const std::vector<FinderCandidate>& patterns) 
 QrResult SampleSymbol(const GrayImage& binary, const FinderCandidate& tl,
                       const FinderCandidate& tr, const FinderCandidate& bl, int dim) {
     const float pitch = (tl.module_size + tr.module_size + bl.module_size) / 3;
-    const int radius = std::min(4, static_cast<int>(pitch / 4));
+    const int radius = pitch < 3.5f ? 0 : std::min(4, static_cast<int>(std::round(pitch / 4)));
     auto project = [&](float x, float y) -> Point2f {
         const float u = (x - 3) / (dim - 7), v = (y - 3) / (dim - 7);
         return {tl.x + u * (tr.x - tl.x) + v * (bl.x - tl.x),

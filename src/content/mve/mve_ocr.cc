@@ -15,6 +15,8 @@ namespace XER::MVE {
 
 std::string CtcGreedyDecode(const float* scores, int timesteps, int num_classes,
                             const std::vector<std::string>& dictionary, float* mean_confidence) {
+    if (mean_confidence) *mean_confidence = 0;
+    if (!scores || timesteps <= 0 || num_classes < 2) return {};
     std::string text;
     int prev_class = -1;
     float confidence_sum = 0.0f;
@@ -73,23 +75,24 @@ bool OcrEngine::LoadRecognizer(const std::string& onnx_path, const std::string& 
         }
         return false;
     }
-    impl_->dictionary.clear();
+    std::vector<std::string> dictionary;
     std::string line;
     while (std::getline(file, line)) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
         if (!line.empty()) {
-            impl_->dictionary.push_back(line);
+            dictionary.push_back(line);
         }
     }
-    if (impl_->dictionary.empty()) {
+    if (dictionary.empty()) {
         if (error_out) {
             *error_out = "dictionary empty";
         }
         return false;
     }
     impl_->rec_loaded = impl_->rec_session.Load(onnx_path, "", error_out);
+    if (impl_->rec_loaded) impl_->dictionary = std::move(dictionary);
     return impl_->rec_loaded;
 }
 
@@ -99,6 +102,12 @@ bool OcrEngine::Ready() const {
 
 std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confidence_out,
                                      std::string* error_out) {
+    if (confidence_out) *confidence_out = 0;
+    if (error_out) error_out->clear();
+    if (!line_image.Valid()) {
+        if (error_out) *error_out = "invalid OCR line image";
+        return {};
+    }
     if (!impl_->rec_loaded) {
         if (error_out) {
             *error_out = "recognizer not loaded";
@@ -134,10 +143,10 @@ std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confide
         return {};
     }
     const AI::Onnx::TensorView& out = outs[0];
-    if (out.dims.size() < 2) {
-        if (error_out) {
-            *error_out = "recognizer output rank < 2";
-        }
+    if (!out.data || !(out.dims.size() == 2 || (out.dims.size() == 3 && out.dims[0] == 1)) ||
+        out.dims.back() < 2 || out.dims.back() > 100000 ||
+        out.dims[out.dims.size() - 2] <= 0 || out.dims[out.dims.size() - 2] > 65536) {
+        if (error_out) *error_out = "invalid OCR recognizer output";
         return {};
     }
     // Output [1, T, classes] (or [T, classes]).
@@ -148,8 +157,9 @@ std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confide
 
 OcrResult OcrEngine::Recognize(const RgbaImage& image, std::string* error_out) {
     OcrResult result;
-    if (!Ready()) {
-        result.error = "ocr models not loaded";
+    if (error_out) error_out->clear();
+    if (!image.Valid() || !Ready()) {
+        result.error = image.Valid() ? "ocr models not loaded" : "invalid OCR image";
         if (error_out) {
             *error_out = result.error;
         }
@@ -187,12 +197,21 @@ OcrResult OcrEngine::Recognize(const RgbaImage& image, std::string* error_out) {
     input.dims = {1, 3, det_h, det_w};
     input.data = tensor.data();
     std::vector<AI::Onnx::TensorView> outs;
-    if (!impl_->det_session.Run({input}, &outs, error_out) || outs.empty()) {
-        result.error = error_out ? *error_out : "detection failed";
+    if (!impl_->det_session.Run({input}, &outs, &result.error) || outs.empty()) {
+        if (result.error.empty()) result.error = "OCR detection failed";
+        if (error_out) *error_out = result.error;
         return result;
     }
     // Probability map [1, 1, H, W] -> binary segmentation.
     const AI::Onnx::TensorView& prob = outs[0];
+    if (!prob.data || prob.dims.size() < 2 || prob.dims.size() > 4 ||
+        !std::all_of(prob.dims.begin(), prob.dims.end() - 2, [](int64_t d) { return d == 1; }) ||
+        prob.dims.back() <= 0 || prob.dims.back() > 4096 ||
+        prob.dims[prob.dims.size() - 2] <= 0 || prob.dims[prob.dims.size() - 2] > 4096) {
+        result.error = "invalid OCR probability map";
+        if (error_out) *error_out = result.error;
+        return result;
+    }
     const int map_h = static_cast<int>(prob.dims[prob.dims.size() - 2]);
     const int map_w = static_cast<int>(prob.dims[prob.dims.size() - 1]);
     GrayImage binary(map_w, map_h);
@@ -240,7 +259,11 @@ OcrResult OcrEngine::Recognize(const RgbaImage& image, std::string* error_out) {
             continue;
         }
         OcrLine line;
-        line.text = RecognizeLine(line_img, &line.confidence, nullptr);
+        line.text = RecognizeLine(line_img, &line.confidence, &result.error);
+        if (!result.error.empty()) {
+            if (error_out) *error_out = result.error;
+            break;
+        }
         if (line.text.empty()) {
             continue;
         }

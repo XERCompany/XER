@@ -118,6 +118,10 @@ CameraCapture::~CameraCapture() {
 
 bool CameraCapture::Open(int device_index, int preferred_width, int preferred_height, std::string* error_out) {
     Close();
+    if (device_index < 0 || preferred_width <= 0 || preferred_height <= 0) {
+        if (error_out) *error_out = "invalid camera request";
+        return false;
+    }
     if (!impl_->init.ok) {
         if (error_out) {
             *error_out = "media foundation unavailable";
@@ -125,11 +129,18 @@ bool CameraCapture::Open(int device_index, int preferred_width, int preferred_he
         return false;
     }
     ComPtr<IMFAttributes> attrs;
-    MFCreateAttributes(&attrs, 1);
+    if (FAILED(MFCreateAttributes(&attrs, 1))) {
+        if (error_out) *error_out = "cannot create camera attributes";
+        return false;
+    }
     attrs->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE, MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID);
     IMFActivate** raw = nullptr;
     UINT32 count = 0;
     if (FAILED(MFEnumDeviceSources(attrs, &raw, &count)) || device_index >= static_cast<int>(count)) {
+        if (raw) {
+            for (UINT32 i = 0; i < count; ++i) raw[i]->Release();
+            CoTaskMemFree(raw);
+        }
         if (error_out) {
             *error_out = "device not found";
         }
@@ -194,6 +205,8 @@ void CameraCapture::Close() {
     }
     impl_->source.Reset();
     impl_->open = false;
+    impl_->width = impl_->height = 0;
+    impl_->name.clear();
 }
 
 bool CameraCapture::IsOpen() const {
@@ -256,7 +269,7 @@ bool CameraCapture::GrabFrame(RgbaImage& out, std::string* error_out) {
     return true;
 }
 
-#else  // non-Windows: camera unavailable, stubs report gracefully
+#elif !XER_PLATFORM_LINUX || !__has_include(<linux/videodev2.h>)
 
 std::vector<CameraDeviceInfo> EnumerateCameras() { return {}; }
 
@@ -267,7 +280,7 @@ CameraCapture::CameraCapture() : impl_(std::make_unique<Impl>()) {}
 CameraCapture::~CameraCapture() = default;
 bool CameraCapture::Open(int, int, int, std::string* error_out) {
     if (error_out) {
-        *error_out = "camera capture is windows-only in this build";
+        *error_out = "camera capture unavailable in this build";
     }
     return false;
 }

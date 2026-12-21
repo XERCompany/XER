@@ -73,6 +73,11 @@ RgbaImage FromImageBuffer(const image::ImageBuffer& source);
 GrayImage CopyLumaPlane(std::span<const uint8_t> data, int width, int height,
                         int row_stride = 0, int pixel_stride = 1);
 
+// Packed YUV 4:2:2 with BT.601 limited-range samples. Width must be even.
+enum class Yuv422Order { Yuyv, Uyvy };
+RgbaImage FromYuv422(std::span<const uint8_t> data, int width, int height,
+                     int row_stride = 0, Yuv422Order order = Yuv422Order::Yuyv);
+
 // Rec.601 luma conversion; alpha is ignored.
 GrayImage RgbaToGray(const RgbaImage& rgba);
 

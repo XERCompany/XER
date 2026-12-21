@@ -1,6 +1,7 @@
 #include "config.h"
 
-#include "content/mve/mve_image.h"
+#include "content/mve/mve_analysis.h"
+#include "content/mve/cuda/mve_cuda.h"
 #include "content/mve/mve_qr.h"
 #include "content/mve/mve_qr_encode.h"
 #include "content/mve/mve_qr_art.h"
@@ -10,7 +11,9 @@
 #include "image/io/image_saver.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <cctype>
 #include <vector>
@@ -20,71 +23,13 @@
 namespace XER::Jni {
 namespace {
 
-bool ImageToMveRgba(const image::ImageBuffer& source, XER::MVE::RgbaImage* output, std::string* error) {
-    if (!source.IsValid() || output == nullptr) {
-        if (error != nullptr) *error = "invalid decoded image";
-        return false;
-    }
-    const int width = source.Width();
-    const int height = source.Height();
-    XER::MVE::RgbaImage rgba(width, height);
-    const size_t pixels = static_cast<size_t>(width) * height;
-    const uint8_t* data = source.Data();
-    const size_t size = source.DataSize();
-
-    switch (source.Format()) {
-        case image::PixelFormat::RGBA8:
-            if (size < pixels * 4) break;
-            std::memcpy(rgba.pixels.data(), data, pixels * 4);
-            *output = std::move(rgba);
-            return true;
-        case image::PixelFormat::BGRA8:
-            if (size < pixels * 4) break;
-            for (size_t i = 0; i < pixels; ++i) {
-                rgba.pixels[i * 4 + 0] = data[i * 4 + 2];
-                rgba.pixels[i * 4 + 1] = data[i * 4 + 1];
-                rgba.pixels[i * 4 + 2] = data[i * 4 + 0];
-                rgba.pixels[i * 4 + 3] = data[i * 4 + 3];
-            }
-            *output = std::move(rgba);
-            return true;
-        case image::PixelFormat::RGB8:
-            if (size < pixels * 3) break;
-            for (size_t i = 0; i < pixels; ++i) {
-                rgba.pixels[i * 4 + 0] = data[i * 3 + 0];
-                rgba.pixels[i * 4 + 1] = data[i * 3 + 1];
-                rgba.pixels[i * 4 + 2] = data[i * 3 + 2];
-                rgba.pixels[i * 4 + 3] = 255;
-            }
-            *output = std::move(rgba);
-            return true;
-        case image::PixelFormat::BGR8:
-            if (size < pixels * 3) break;
-            for (size_t i = 0; i < pixels; ++i) {
-                rgba.pixels[i * 4 + 0] = data[i * 3 + 2];
-                rgba.pixels[i * 4 + 1] = data[i * 3 + 1];
-                rgba.pixels[i * 4 + 2] = data[i * 3 + 0];
-                rgba.pixels[i * 4 + 3] = 255;
-            }
-            *output = std::move(rgba);
-            return true;
-        case image::PixelFormat::Gray8:
-            if (size < pixels) break;
-            for (size_t i = 0; i < pixels; ++i) {
-                rgba.pixels[i * 4 + 0] = data[i];
-                rgba.pixels[i * 4 + 1] = data[i];
-                rgba.pixels[i * 4 + 2] = data[i];
-                rgba.pixels[i * 4 + 3] = 255;
-            }
-            *output = std::move(rgba);
-            return true;
-        default:
-            break;
-    }
-    if (error != nullptr) {
-        *error = "unsupported image pixel format for MVE: " + image::PixelFormatName(source.Format());
-    }
-    return false;
+// Validate JSON numbers before conversion to signed dimensions or JNI sizes.
+int IntAt(const Json& in, const std::string& key, int fallback = 0) {
+    if (!in.Has(key)) return fallback;
+    const double value = NumberAt(in, key, -1);
+    if (!std::isfinite(value) || value < 0 || value > std::numeric_limits<int>::max() ||
+        value != std::floor(value)) return -1;
+    return static_cast<int>(value);
 }
 
 struct RgbaColor {
@@ -147,7 +92,12 @@ bool LoadMveImage(const std::string& path, XER::MVE::RgbaImage* output, std::str
         if (error != nullptr) *error = "image decode failed: " + path;
         return false;
     }
-    return ImageToMveRgba(*decoded, output, error);
+    *output = MVE::FromImageBuffer(*decoded);
+    if (!output->Valid()) {
+        if (error) *error = "unsupported MVE image buffer: " + image::PixelFormatName(decoded->Format());
+        return false;
+    }
+    return true;
 }
 
 std::string Lower(std::string value) {
@@ -161,6 +111,8 @@ Json QrResultJson(const XER::MVE::QrResult& result) {
     Json out = Json::MakeObject();
     out["valid"] = result.valid;
     out["text"] = result.text;
+    out["mirrored"] = result.mirrored;
+    out["inverted"] = result.inverted;
     out["ecLevel"] = result.ec_level;
     out["version"] = result.version;
     out["error"] = result.error;
@@ -177,23 +129,73 @@ Json QrResultJson(const XER::MVE::QrResult& result) {
 
 Json DecodeQrGray(const XER::MVE::GrayImage& gray) {
     if (!gray.Valid()) return Failure("invalid grayscale frame");
-    XER::MVE::QrResult result = XER::MVE::DecodeQr(gray);
-    if (!result.valid) {
-        XER::MVE::GrayImage inverted(gray.width, gray.height);
-        for (size_t i = 0; i < gray.pixels.size() && i < inverted.pixels.size(); ++i) {
-            inverted.pixels[i] = static_cast<uint8_t>(255 - gray.pixels[i]);
-        }
-        const XER::MVE::QrResult inverted_result = XER::MVE::DecodeQr(inverted);
-        if (inverted_result.valid) result = inverted_result;
-    }
-    return Success(QrResultJson(result));
+    return Success(QrResultJson(MVE::DecodeQr(gray)));
 }
 
-Json DecodeQrImageBuffer(const image::ImageBuffer& image) {
-    std::string error;
-    XER::MVE::RgbaImage rgba;
-    if (!ImageToMveRgba(image, &rgba, &error)) return Failure(error);
-    return DecodeQrGray(XER::MVE::RgbaToGray(rgba));
+Json DocumentJson(const MVE::DocumentQuad& doc) {
+    Json out = Json::MakeObject();
+    out["valid"] = doc.valid;
+    out["confidence"] = doc.confidence;
+    Json corners = Json::MakeArray();
+    if (doc.valid) {
+        for (const auto& p : doc.corners) corners.Push(Json::Array{p.x, p.y});
+    }
+    out["corners"] = std::move(corners);
+    return out;
+}
+
+Json AnalyzeFrame(const MVE::GrayImage& gray, const Json& in) {
+    if (!gray.Valid()) return Failure("invalid grayscale frame");
+    MVE::AnalysisOptions options;
+    const int limit = IntAt(in, "qrLimit", 8);
+    if (limit < 0 || limit > 16) return Failure("qrLimit must be an integer from 0 to 16");
+    options.qr_limit = static_cast<size_t>(limit);
+    options.barcode = BoolAt(in, "barcode", true);
+    options.document = BoolAt(in, "document", true);
+    const auto analysis = MVE::AnalyzeGray(gray, options);
+    const auto& q = analysis.quality;
+    const auto& b = analysis.barcode;
+    Json out = Json::MakeObject();
+    out["width"] = gray.width;
+    out["height"] = gray.height;
+    out["quality"] = Json::Object{
+        {"meanLuma", q.mean_luma}, {"contrast", q.contrast},
+        {"laplacianVariance", q.laplacian_variance}, {"blurry", q.blurry},
+        {"tooDark", q.too_dark}, {"tooBright", q.too_bright},
+        {"lowContrast", q.low_contrast}, {"usable", q.Usable()}};
+    out["document"] = DocumentJson(analysis.document);
+    out["barcode"] = Json::Object{
+        {"valid", b.valid}, {"symbology", b.symbology}, {"text", b.text}, {"error", b.error},
+        {"centerX", b.center_x}, {"centerY", b.center_y},
+        {"halfWidth", b.half_width}, {"vertical", b.vertical}};
+    Json codes = Json::MakeArray();
+    for (const auto& code : analysis.qr_codes) codes.Push(QrResultJson(code));
+    out["qrCodes"] = std::move(codes);
+    return Success(std::move(out));
+}
+
+Json ScanDocument(const MVE::RgbaImage& rgba, const Json& in) {
+    const auto mode_name = Lower(StringAt(in, "mode", "color"));
+    MVE::DocumentMode mode;
+    if (mode_name == "color") mode = MVE::DocumentMode::Color;
+    else if (mode_name == "gray") mode = MVE::DocumentMode::Grayscale;
+    else if (mode_name == "binary") mode = MVE::DocumentMode::Binary;
+    else return Failure("mode must be color, gray or binary");
+    const auto doc = MVE::DetectDocumentQuad(MVE::RgbaToGray(rgba));
+    auto result = DocumentJson(doc);
+    const auto path = StringAt(in, "outputPath");
+    if (!doc.valid || path.empty()) return Success(std::move(result));
+    auto page = MVE::PrepareDocument(rgba, doc, mode);
+    if (!page.Valid()) return Failure("cannot rectify document");
+    image::ImageSaver saver;
+    if (!saver.Save(MveRgbaToImageBuffer(page), path, std::clamp(IntAt(in, "quality", 95), 0, 100))) {
+        return Failure("image encode failed: " + path);
+    }
+    result["outputPath"] = path;
+    result["width"] = page.width;
+    result["height"] = page.height;
+    result["mode"] = mode_name;
+    return Success(std::move(result));
 }
 
 }  // namespace
@@ -205,6 +207,15 @@ Json InvokeMve(const std::string& op, const Json& in) {
         result["qrEncode"] = true;
         result["qrDecode"] = true;
         result["photoImages"] = true;
+        result["analyzePhoto"] = true;
+        result["analyzeGray"] = true;
+        result["scanDocument"] = true;
+        result["documentModes"] = Json::Array{"color", "gray", "binary"};
+        result["barcodes"] = Json::Array{"EAN-13", "UPC-A", "EAN-8", "Code 128"};
+        result["maxQrCodes"] = 16;
+        result["frameQuality"] = true;
+        result["stridedLuma"] = true;
+        result["cuda"] = MVE::Cuda::Available();
         result["qrArt"] = true;
         result["qrStyles"] = "square,dots,rounded,liquid,rings";
         result["qrLogo"] = true;
@@ -231,9 +242,9 @@ Json InvokeMve(const std::string& op, const Json& in) {
             else if (ec_text == "H") options.ec_level = 3;
             else options.ec_level = 1;
         } else {
-            options.ec_level = std::clamp(static_cast<int>(NumberAt(in, "ecLevel", 1.0)), 0, 3);
+            options.ec_level = std::clamp(IntAt(in, "ecLevel", 1), 0, 3);
         }
-        options.version = std::clamp(static_cast<int>(NumberAt(in, "version", 0.0)), 0, 40);
+        options.version = std::clamp(IntAt(in, "version", 0), 0, 40);
 
         std::vector<uint8_t> modules;
         int dimension = 0;
@@ -241,8 +252,8 @@ Json InvokeMve(const std::string& op, const Json& in) {
         if (!XER::MVE::EncodeQr(text, options, &modules, &dimension, &error)) {
             return Failure(error.empty() ? "QR encode failed" : error);
         }
-        const int scale = std::clamp(static_cast<int>(NumberAt(in, "scale", 8.0)), 1, 32);
-        const int quiet = std::clamp(static_cast<int>(NumberAt(in, "quiet", 4.0)), 0, 16);
+        const int scale = std::clamp(IntAt(in, "scale", 8), 1, 32);
+        const int quiet = std::clamp(IntAt(in, "quiet", 4), 0, 16);
         RgbaColor foreground = ParseRgbaColor(StringAt(in, "foreground"), RgbaColor{0, 0, 0, 255});
         RgbaColor background = ParseRgbaColor(StringAt(in, "background"), RgbaColor{255, 255, 255, 255});
         if (BoolAt(in, "invert", false)) std::swap(foreground, background);
@@ -305,7 +316,7 @@ Json InvokeMve(const std::string& op, const Json& in) {
                 output = GrayToImageBuffer(rendered, foreground, background);
             }
             image::ImageSaver saver;
-            if (!saver.Save(output, output_path, static_cast<int>(NumberAt(in, "quality", 95)))) {
+            if (!saver.Save(output, output_path, IntAt(in, "quality", 95))) {
                 return Failure("image encode failed: " + output_path);
             }
         } else {
@@ -338,40 +349,37 @@ Json InvokeMve(const std::string& op, const Json& in) {
         return Success(result);
     }
 
-    if (op == "qrDecode" || op == "scanPhoto") {
+    if (op == "qrDecode" || op == "scanPhoto" || op == "analyzePhoto" || op == "scanDocument") {
         const std::string path = StringAt(in, "inputPath", StringAt(in, "path"));
         if (path.empty()) return Failure(op + " requires inputPath or path");
-        image::ImageLoader loader;
-        std::shared_ptr<image::ImageBuffer> decoded = loader.Load(path);
-        if (!decoded || !decoded->IsValid()) return Failure("image decode failed: " + path);
-        return DecodeQrImageBuffer(*decoded);
+        MVE::RgbaImage rgba;
+        std::string error;
+        if (!LoadMveImage(path, &rgba, &error)) return Failure(error);
+        if (op == "scanDocument") return ScanDocument(rgba, in);
+        const auto gray = MVE::RgbaToGray(rgba);
+        return op == "analyzePhoto" ? AnalyzeFrame(gray, in) : DecodeQrGray(gray);
     }
 
-    if (op == "scanGray") {
-        std::vector<uint8_t> gray;
+    if (op == "scanGray" || op == "analyzeGray") {
+        std::vector<uint8_t> bytes;
         std::string error;
-        if (!DecodeBase64Bytes(in, "pixelsBase64", &gray, &error)) return Failure(error);
-        const int width = static_cast<int>(NumberAt(in, "width"));
-        const int height = static_cast<int>(NumberAt(in, "height"));
-        if (width <= 0 || height <= 0 || gray.size() < static_cast<size_t>(width) * height) {
-            return Failure("scanGray dimensions do not match pixelsBase64");
-        }
-        XER::MVE::GrayImage image(width, height);
-        image.pixels = std::move(gray);
-        return DecodeQrGray(image);
+        if (!DecodeBase64Bytes(in, "pixelsBase64", &bytes, &error)) return Failure(error);
+        auto gray = MVE::CopyLumaPlane(bytes, IntAt(in, "width"), IntAt(in, "height"),
+                                       IntAt(in, "rowStride"), IntAt(in, "pixelStride", 1));
+        if (!gray.Valid()) return Failure(op + " dimensions or strides do not match pixelsBase64");
+        return op == "analyzeGray" ? AnalyzeFrame(gray, in) : DecodeQrGray(gray);
     }
 
     if (op == "qrDecodeGrid") {
-        const int dimension = static_cast<int>(NumberAt(in, "dimension"));
-        if (dimension < 21 || !in.Has("modules") || !in["modules"].IsArray()) {
-            return Failure("qrDecodeGrid requires dimension and modules");
+        const int dimension = IntAt(in, "dimension");
+        if (dimension < 21 || dimension > 177 || dimension % 4 != 1 ||
+            !in.Has("modules") || !in["modules"].IsArray() ||
+            in["modules"].AsArray().size() != static_cast<size_t>(dimension * dimension)) {
+            return Failure("qrDecodeGrid requires a square QR matrix for version 1 to 40");
         }
         std::vector<uint8_t> modules;
         for (const Json& value : in["modules"].AsArray()) {
             modules.push_back(static_cast<uint8_t>(value.AsNumber(0.0) != 0.0 ? 1 : 0));
-        }
-        if (modules.size() < static_cast<size_t>(dimension) * dimension) {
-            return Failure("qrDecodeGrid module count is too small");
         }
         return Success(QrResultJson(XER::MVE::DecodeQrGrid(modules, dimension)));
     }
@@ -388,13 +396,26 @@ Java_com_xer_nativesdk_XerVision_nativeScanGray(JNIEnv* env, jclass, jbyteArray 
         return XER::Jni::ToJString(env, XER::Jni::Failure("invalid grayscale frame").Dump());
     }
     const jsize length = env->GetArrayLength(pixels);
-    const size_t required = static_cast<size_t>(width) * static_cast<size_t>(height);
-    if (length < static_cast<jsize>(required)) {
+    const size_t required = XER::MVE::ImageArea(width, height);
+    if (!required || required > static_cast<size_t>(length)) {
         return XER::Jni::ToJString(env, XER::Jni::Failure("gray frame is smaller than width*height").Dump());
     }
     XER::MVE::GrayImage image(width, height);
     env->GetByteArrayRegion(pixels, 0, static_cast<jsize>(required),
                             reinterpret_cast<jbyte*>(image.pixels.data()));
-    return XER::Jni::ToJString(env, XER::Jni::Success(
-        XER::Jni::QrResultJson(XER::MVE::DecodeQr(image))).Dump());
+    if (env->ExceptionCheck()) return nullptr;
+    return XER::Jni::ToJString(env, XER::Jni::DecodeQrGray(image).Dump());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_nativesdk_XerVision_nativeAnalyzeGray(JNIEnv* env, jclass, jbyteArray pixels,
+                                                   jint width, jint height, jint row_stride, jint pixel_stride) {
+    if (!pixels) return XER::Jni::ToJString(env, XER::Jni::Failure("missing Y plane").Dump());
+    const auto length = static_cast<size_t>(env->GetArrayLength(pixels));
+    jbyte* bytes = env->GetByteArrayElements(pixels, nullptr);
+    if (!bytes) return nullptr;
+    const auto gray = XER::MVE::CopyLumaPlane(
+        {reinterpret_cast<const uint8_t*>(bytes), length}, width, height, row_stride, pixel_stride);
+    env->ReleaseByteArrayElements(pixels, bytes, JNI_ABORT);
+    return XER::Jni::ToJString(env, XER::Jni::AnalyzeFrame(gray, XER::Jni::EmptyJsonObject()).Dump());
 }

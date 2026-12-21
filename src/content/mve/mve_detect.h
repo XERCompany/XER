@@ -1,20 +1,21 @@
 #pragma once
 
-// Object detection for MVE via ONNX models (YOLOv8-family layout).
+// Object detection for MVE via ONNX models.
 //
 // The heavy lifting (the network itself) is the one place MVE uses external
 // AI runtimes — through the engine's Onnx session abstraction. Everything
 // around it is hand-written: letterbox preprocessing, output transpose,
 // cx/cy/w/h decode, confidence filtering, class-aware NMS.
 //
-// Model contract: input [1,3,S,S] float32 RGB normalized to [0,1], output
-// [1, 4+num_classes, anchors] (YOLOv8 layout, no separate objectness).
+// Model input [1,3,S,S] float32 RGB normalized to [0,1].
 
 #include "mve_image.h"
 
 #include <memory>
 #include <string>
 #include <vector>
+
+namespace XER::AI::Onnx { struct TensorView; }
 
 namespace XER::MVE {
 
@@ -26,13 +27,24 @@ struct Detection {
     float x1 = 0.0f;
     float y1 = 0.0f;
     std::string label;  // COCO name when known
+    size_t source_index = 0;  // associates NMS output with per-box data
+};
+
+// Explicit selection avoids ambiguous single-class vs. end-to-end tensors.
+enum class DetectionLayout {
+    ChannelsFirst,  // [1, 4+C, N] cx, cy, w, h, classes (YOLOv8)
+    Rows,           // [1, N, 4+C] transposed YOLOv8
+    Objectness,     // [1, N, 5+C] cx, cy, w, h, objectness, classes (YOLOv5)
+    Xyxy,           // [1, N, 6] x0, y0, x1, y1, score, class (end-to-end)
 };
 
 struct DetectorOptions {
     float confidence_threshold = 0.35f;
     float nms_iou_threshold = 0.45f;
-    int input_size = 640;     // model square edge; probed when 0
+    int input_size = 0;       // model square edge; probed when 0
     int max_detections = 100;
+    DetectionLayout layout = DetectionLayout::ChannelsFirst;
+    std::vector<std::string> labels;  // empty uses COCO
 };
 
 class ObjectDetector {
@@ -73,5 +85,11 @@ struct LetterboxInfo {
     int size = 0;
 };
 LetterboxInfo LetterboxRgb(const RgbaImage& image, int size);
+
+// Decode the borrowed output of an XER ONNX session. Coordinates in the
+// tensor are in model-input pixels. Results use the original image space.
+std::vector<Detection> DecodeDetections(const AI::Onnx::TensorView& output, const LetterboxInfo& box,
+                                        int width, int height, const DetectorOptions& options = {},
+                                        std::string* error_out = nullptr);
 
 }  // namespace XER::MVE
