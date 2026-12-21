@@ -17,6 +17,11 @@ cp -f libopenmpt/libopenmpt.h libopenmpt/libopenmpt.hpp \
       libopenmpt/libopenmpt_stream_callbacks_fd.h libopenmpt/libopenmpt_stream_callbacks_file.h \
       '@XER_PREFIX_FW@/include/libopenmpt/' 2>/dev/null || \
 cp -f libopenmpt/*.h '@XER_PREFIX_FW@/include/libopenmpt/'
+# ffmpeg's msvc flag filter rewrites -lopenmpt to openmpt.lib — alias the
+# unix-spelled archive so the probe link resolves.
+if [ -f '@XER_PREFIX_FW@/lib/libopenmpt.a' ] && [ ! -f '@XER_PREFIX_FW@/lib/openmpt.lib' ]; then
+    cp -f '@XER_PREFIX_FW@/lib/libopenmpt.a' '@XER_PREFIX_FW@/lib/openmpt.lib'
+fi
 # the makefile-generated pc is unreliable across posix layers — rewrite it
 # deterministically (content matches the upstream template for this build).
 cat > '@XER_PREFIX_FW@/lib/pkgconfig/libopenmpt.pc' <<'PCEOF'

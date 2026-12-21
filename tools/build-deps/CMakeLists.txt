@@ -2006,6 +2006,19 @@ ep_automake(ffmpeg
          --enable-gpl --enable-version3 --enable-nonfree
 )
 ExternalProject_Add_StepDependencies(theora configure libogg)
+# archive-name aliases (libvpx.a->vpx.lib, ...) must exist before ffmpeg's
+# configure probes run — creating them at superbuild-configure time is a
+# cold-build no-op, and pinning them to the ffmpeg PATCH step races the
+# library eps (StepDependencies orders configure only). A dedicated step
+# with the same dependency closure runs strictly after every library ep.
+ExternalProject_Add_Step(ffmpeg linkaliases
+    COMMAND "${CMAKE_COMMAND}" "-DPREFIX_DIR=${XER_PREFIX}" "-DLLVM_AR=${XER_TOOLCHAINS}/llvm-project/bin/llvm-ar" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/PrefixLinkAliases.cmake"
+    DEPENDEES patch
+    DEPENDERS configure
+    WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+ExternalProject_Add_StepDependencies(ffmpeg linkaliases
+    vpx openmpt zix lv2spec serd sord sratom lilv opencore-amr davs2 xvidcore flite celt zimg soxr libass aribb24 zlib libjpeg-turbo xevd)
+
 ExternalProject_Add_StepDependencies(ffmpeg configure
     zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
     fribidi liblc3 rubberband libdvdread libdvdnav
