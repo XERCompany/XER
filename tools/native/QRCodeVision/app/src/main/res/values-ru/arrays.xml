@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="qr_ec_levels">
+        <item>L · низкая</item>
+        <item>M · средняя</item>
+        <item>Q · высокая</item>
+        <item>H · максимальная</item>
+    </string-array>
+    <string-array name="qr_art_styles">
+        <item>Квадраты</item>
+        <item>Точки</item>
+        <item>Скругление</item>
+        <item>Плавные линии</item>
+        <item>Кольца</item>
+    </string-array>
+</resources>

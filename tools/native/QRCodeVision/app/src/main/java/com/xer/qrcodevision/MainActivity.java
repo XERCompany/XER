@@ -1,43 +1,24 @@
 package com.xer.qrcodevision;
 
-import android.Manifest;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
-import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.graphics.BitmapFactory;
+import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
-import android.util.Log;
-import android.util.Size;
 import android.view.View;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.Spinner;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.camera.core.CameraSelector;
-import androidx.camera.core.ImageAnalysis;
-import androidx.camera.core.ImageProxy;
-import androidx.camera.core.Preview;
-import androidx.camera.lifecycle.ProcessCameraProvider;
-import androidx.camera.view.PreviewView;
-import androidx.core.content.ContextCompat;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
 import com.google.android.material.button.MaterialButton;
-import com.google.common.util.concurrent.ListenableFuture;
 import com.xer.nativesdk.XerVision;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.File;
@@ -45,23 +26,18 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.ByteBuffer;
 import java.util.Locale;
-import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class MainActivity extends AppCompatActivity {
-    private PreviewView previewView;
-    private QrOverlayView overlayView;
+    private ScanController scanner;
     private BottomNavigationView bottomTabs;
     private View pageScan;
     private View pageCreate;
     private View pageStyle;
 
     private TextView statusText;
-    private TextView resultText;
     private TextView generatedPathText;
     private TextView logoPathText;
     private TextView backdropPathText;
@@ -84,27 +60,16 @@ public final class MainActivity extends AppCompatActivity {
     private CheckBox useGradient;
     private CheckBox circularFinders;
     private ImageView generatedImage;
-    private MaterialButton copyButton;
-    private MaterialButton openButton;
     private MaterialButton saveButton;
 
-    private ExecutorService cameraExecutor;
     private ExecutorService ioExecutor;
-    private final AtomicBoolean scanInFlight = new AtomicBoolean(false);
-    private long lastScanAt;
-    private int scanMisses;
-    private volatile boolean photoResultPinned;
-    private String lastResultText = "";
     private String lastGeneratedPath;
     private String logoPath = "";
     private String backdropPath = "";
     private int foregroundColor = 0xFF000000;
     private int backgroundColor = 0xFFFFFFFF;
     private int gradientColor = 0xFF7C3AED;
-    private byte[] scanBuffer;
 
-    private ActivityResultLauncher<String> cameraPermissionLauncher;
-    private ActivityResultLauncher<String> photoPickerLauncher;
     private ActivityResultLauncher<String> logoPickerLauncher;
     private ActivityResultLauncher<String> backdropPickerLauncher;
     private ActivityResultLauncher<String> saveQrLauncher;
@@ -114,14 +79,12 @@ public final class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        previewView = findViewById(R.id.previewView);
-        overlayView = findViewById(R.id.qrOverlay);
+        scanner = new ScanController(this);
         bottomTabs = findViewById(R.id.bottomTabs);
         pageScan = findViewById(R.id.pageScan);
         pageCreate = findViewById(R.id.pageCreate);
         pageStyle = findViewById(R.id.pageStyle);
         statusText = findViewById(R.id.statusText);
-        resultText = findViewById(R.id.resultText);
         generatedPathText = findViewById(R.id.generatedPathText);
         logoPathText = findViewById(R.id.logoPathText);
         backdropPathText = findViewById(R.id.backdropPathText);
@@ -144,38 +107,18 @@ public final class MainActivity extends AppCompatActivity {
         useGradient = findViewById(R.id.useGradient);
         circularFinders = findViewById(R.id.circularFinders);
         generatedImage = findViewById(R.id.generatedImage);
-        copyButton = findViewById(R.id.copyButton);
-        openButton = findViewById(R.id.openButton);
         saveButton = findViewById(R.id.saveQrButton);
         ecSpinner.setSelection(1);
         styleSpinner.setSelection(1);
         updateColorUi();
 
-        cameraExecutor = Executors.newSingleThreadExecutor();
         ioExecutor = Executors.newSingleThreadExecutor();
         registerLaunchers();
         wireButtons();
         wireTabs();
-
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-                == PackageManager.PERMISSION_GRANTED) {
-            startCamera();
-        } else {
-            setStatus("Camera permission required");
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA);
-        }
     }
 
     private void registerLaunchers() {
-        cameraPermissionLauncher = registerForActivityResult(
-                new ActivityResultContracts.RequestPermission(), granted -> {
-                    if (granted) startCamera();
-                    else setStatus("Camera permission denied — photo scanning still works");
-                });
-        photoPickerLauncher = registerForActivityResult(
-                new ActivityResultContracts.GetContent(), uri -> {
-                    if (uri != null) scanPhoto(uri);
-                });
         logoPickerLauncher = registerForActivityResult(
                 new ActivityResultContracts.GetContent(), uri -> {
                     if (uri != null) importStyleImage(uri, true);
@@ -191,25 +134,23 @@ public final class MainActivity extends AppCompatActivity {
     }
 
     private void wireButtons() {
-        findViewById(R.id.pickPhotoButton).setOnClickListener(v -> photoPickerLauncher.launch("image/*"));
-        previewView.setOnClickListener(v -> resumeLiveScan());
         findViewById(R.id.generateButton).setOnClickListener(v -> generateQr());
         findViewById(R.id.applyStyleButton).setOnClickListener(v -> {
-            generateQr();
             bottomTabs.setSelectedItemId(R.id.tab_create);
+            generateQr();
         });
         findViewById(R.id.foregroundColorButton).setOnClickListener(v ->
-                ColorPickerDialog.show(this, "Foreground color", foregroundColor, color -> {
+                ColorPickerDialog.show(this, getString(R.string.foreground), foregroundColor, color -> {
                     foregroundColor = color;
                     updateColorUi();
                 }));
         findViewById(R.id.backgroundColorButton).setOnClickListener(v ->
-                ColorPickerDialog.show(this, "Background color", backgroundColor, color -> {
+                ColorPickerDialog.show(this, getString(R.string.background), backgroundColor, color -> {
                     backgroundColor = color;
                     updateColorUi();
                 }));
         findViewById(R.id.gradientColorButton).setOnClickListener(v ->
-                ColorPickerDialog.show(this, "Gradient end color", gradientColor, color -> {
+                ColorPickerDialog.show(this, getString(R.string.gradient), gradientColor, color -> {
                     gradientColor = color;
                     updateColorUi();
                 }));
@@ -217,14 +158,12 @@ public final class MainActivity extends AppCompatActivity {
         findViewById(R.id.backdropPickButton).setOnClickListener(v -> backdropPickerLauncher.launch("image/*"));
         findViewById(R.id.logoClearButton).setOnClickListener(v -> {
             logoPath = "";
-            logoPathText.setText("No logo selected");
+            logoPathText.setText(getString(R.string.no_logo));
         });
         findViewById(R.id.backdropClearButton).setOnClickListener(v -> {
             backdropPath = "";
-            backdropPathText.setText("No backdrop selected");
+            backdropPathText.setText(getString(R.string.no_backdrop));
         });
-        copyButton.setOnClickListener(v -> copyResult());
-        openButton.setOnClickListener(v -> openResult());
         saveButton.setOnClickListener(v -> {
             if (lastGeneratedPath != null) saveQrLauncher.launch("xer_qrcode.png");
         });
@@ -236,210 +175,33 @@ public final class MainActivity extends AppCompatActivity {
             pageScan.setVisibility(id == R.id.tab_scan ? View.VISIBLE : View.GONE);
             pageCreate.setVisibility(id == R.id.tab_create ? View.VISIBLE : View.GONE);
             pageStyle.setVisibility(id == R.id.tab_style ? View.VISIBLE : View.GONE);
-            if (id == R.id.tab_scan) resumeLiveScan();
+            scanner.setVisible(id == R.id.tab_scan);
+            if (id != R.id.tab_scan) {
+                ((TextView) findViewById(R.id.sourceBadge)).setText("MVE");
+                setStatus(getString(id == R.id.tab_create ? R.string.create_tab : R.string.style_tab));
+            }
             return true;
         });
         bottomTabs.setSelectedItemId(R.id.tab_scan);
     }
 
-    private void startCamera() {
-        final ListenableFuture<ProcessCameraProvider> providerFuture = ProcessCameraProvider.getInstance(this);
-        providerFuture.addListener(() -> {
-            try {
-                final ProcessCameraProvider provider = providerFuture.get();
-                final Preview preview = new Preview.Builder().build();
-                preview.setSurfaceProvider(previewView.getSurfaceProvider());
-
-                final ImageAnalysis analysis = new ImageAnalysis.Builder()
-                        .setTargetResolution(new Size(1280, 720))
-                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                        .build();
-                analysis.setAnalyzer(cameraExecutor, this::analyzeFrame);
-
-                provider.unbindAll();
-                provider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis);
-                setStatus("Scanning — point camera at a QR code");
-            } catch (ExecutionException | InterruptedException | IllegalArgumentException error) {
-                setStatus("Camera start failed: " + error.getMessage());
-            }
-        }, ContextCompat.getMainExecutor(this));
-    }
-
-    private void analyzeFrame(@NonNull ImageProxy image) {
-        final long now = System.currentTimeMillis();
-        if (scanInFlight.get() || now - lastScanAt < 120) {
-            image.close();
-            return;
-        }
-        lastScanAt = now;
-        scanInFlight.set(true);
-        try {
-            final int width = image.getWidth();
-            final int height = image.getHeight();
-            final int rotation = image.getImageInfo().getRotationDegrees();
-            final byte[] gray = copyYPlane(image);
-            final JSONObject result = XerVision.scanGray(gray, width, height);
-            if (BuildConfig.DEBUG && !result.optBoolean("valid", false)) {
-                Log.d("XERQRVision", "scan miss " + width + "x" + height + " rotation=" + rotation
-                        + " error=" + result.optString("error", ""));
-            }
-            runOnUiThread(() -> handleCameraResult(result, width, height, rotation));
-        } catch (Exception error) {
-            final String message = error.getMessage();
-            runOnUiThread(() -> setStatus("Vision error: " + message));
-        } finally {
-            image.close();
-            scanInFlight.set(false);
-        }
-    }
-
-    private byte[] copyYPlane(ImageProxy image) {
-        final int width = image.getWidth();
-        final int height = image.getHeight();
-        final ImageProxy.PlaneProxy plane = image.getPlanes()[0];
-        final ByteBuffer buffer = plane.getBuffer();
-        final int rowStride = plane.getRowStride();
-        final int pixelStride = plane.getPixelStride();
-        if (scanBuffer == null || scanBuffer.length != width * height) {
-            scanBuffer = new byte[width * height];
-        }
-        final byte[] out = scanBuffer;
-        if (pixelStride == 1) {
-            for (int row = 0; row < height; ++row) {
-                buffer.position(row * rowStride);
-                buffer.get(out, row * width, width);
-            }
-        } else {
-            for (int row = 0; row < height; ++row) {
-                int inputOffset = row * rowStride;
-                for (int col = 0; col < width; ++col) {
-                    out[row * width + col] = buffer.get(inputOffset);
-                    inputOffset += pixelStride;
-                }
-            }
-        }
-        return out;
-    }
-
-    private void handleCameraResult(JSONObject result, int width, int height, int rotation) {
-        if (photoResultPinned) {
-            return;
-        }
-        if (!result.optBoolean("valid", false)) {
-            if (++scanMisses >= 8) overlayView.clearQr();
-            return;
-        }
-        scanMisses = 0;
-        final String text = result.optString("text", "");
-        final JSONArray corners = result.optJSONArray("corners");
-        if (corners != null && corners.length() >= 4) {
-            if (BuildConfig.DEBUG) {
-                Log.d("XERQRVision", "scan hit corners=" + corners
-                        + " frame=" + width + "x" + height + " rotation=" + rotation);
-            }
-            final float[] viewPoints = mapCornersToView(corners, width, height, rotation);
-            if (viewPoints != null) overlayView.setQr(viewPoints);
-        }
-        showResult(text, "QR detected");
-    }
-
-    private float[] mapCornersToView(JSONArray corners, int width, int height, int rotation) {
-        final float[] out = new float[8];
-        final boolean swap = rotation == 90 || rotation == 270;
-        final int frameWidth = swap ? height : width;
-        final int frameHeight = swap ? width : height;
-        for (int i = 0; i < 4; ++i) {
-            final JSONArray point = corners.optJSONArray(i);
-            if (point == null) return null;
-            final float x = (float) point.optDouble(0, 0.0);
-            final float y = (float) point.optDouble(1, 0.0);
-            final float uprightX;
-            final float uprightY;
-            switch (rotation) {
-                case 90:
-                    uprightX = height - 1 - y;
-                    uprightY = x;
-                    break;
-                case 180:
-                    uprightX = width - 1 - x;
-                    uprightY = height - 1 - y;
-                    break;
-                case 270:
-                    uprightX = y;
-                    uprightY = width - 1 - x;
-                    break;
-                default:
-                    uprightX = x;
-                    uprightY = y;
-                    break;
-            }
-            out[i * 2] = uprightX;
-            out[i * 2 + 1] = uprightY;
-        }
-
-        final int viewWidth = previewView.getWidth();
-        final int viewHeight = previewView.getHeight();
-        if (viewWidth <= 0 || viewHeight <= 0 || frameWidth <= 0 || frameHeight <= 0) return null;
-        final float scale = Math.max(viewWidth / (float) frameWidth, viewHeight / (float) frameHeight);
-        final float dx = (viewWidth - frameWidth * scale) * 0.5f;
-        final float dy = (viewHeight - frameHeight * scale) * 0.5f;
-        for (int i = 0; i < 4; ++i) {
-            out[i * 2] = out[i * 2] * scale + dx;
-            out[i * 2 + 1] = out[i * 2 + 1] * scale + dy;
-        }
-        return out;
-    }
-
-    private void resumeLiveScan() {
-        if (!photoResultPinned) return;
-        photoResultPinned = false;
-        overlayView.clearQr();
-        setStatus("Scanning — point camera at a QR code");
-    }
-
-    private void scanPhoto(Uri uri) {
-        photoResultPinned = true;
-        overlayView.clearQr();
-        setStatus("Decoding photo through src/image…");
-        ioExecutor.execute(() -> {
-            try {
-                final File copied = copyUriToCache(uri, "xer_scan_photo");
-                final JSONObject result = XerVision.decodeQr(copied.getAbsolutePath());
-                runOnUiThread(() -> {
-                    if (result.optBoolean("valid", false)) {
-                        showResult(result.optString("text", ""), "Photo QR decoded — tap preview for live scan");
-                    } else {
-                        photoResultPinned = false;
-                        setStatus("No QR code found in photo");
-                    }
-                });
-            } catch (Exception error) {
-                runOnUiThread(() -> {
-                    photoResultPinned = false;
-                    setStatus("Photo decode failed: " + error.getMessage());
-                });
-            }
-        });
-    }
-
     private void importStyleImage(Uri uri, boolean logo) {
-        final String label = logo ? "logo" : "backdrop";
-        setStatus("Importing " + label + "…");
+        setStatus(getString(R.string.importing));
         ioExecutor.execute(() -> {
             try {
                 final File copied = copyUriToCache(uri, logo ? "xer_qr_logo" : "xer_qr_backdrop");
                 runOnUiThread(() -> {
                     if (logo) {
                         logoPath = copied.getAbsolutePath();
-                        logoPathText.setText(copied.getName() + " · ready");
+                        logoPathText.setText(copied.getName());
                     } else {
                         backdropPath = copied.getAbsolutePath();
-                        backdropPathText.setText(copied.getName() + " · ready");
+                        backdropPathText.setText(copied.getName());
                     }
-                    setStatus("QR " + label + " imported through src/image");
+                    setStatus(getString(R.string.imported));
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> setStatus("Image import failed: " + error.getMessage()));
+                runOnUiThread(() -> setStatus(getString(R.string.read_failed)));
             }
         });
     }
@@ -454,10 +216,7 @@ public final class MainActivity extends AppCompatActivity {
         final File output = new File(getCacheDir(), baseName + extension);
         try (InputStream input = getContentResolver().openInputStream(uri);
              OutputStream out = new FileOutputStream(output)) {
-            if (input == null) throw new IOException("cannot open selected image");
-            final byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) out.write(buffer, 0, read);
+            ScanSession.copy(input, out, 48 * 1024 * 1024);
         }
         return output;
     }
@@ -465,7 +224,7 @@ public final class MainActivity extends AppCompatActivity {
     private void generateQr() {
         final String text = qrInput.getText().toString().trim();
         if (text.isEmpty()) {
-            setStatus("Enter text to create a QR code");
+            setStatus(getString(R.string.enter_text));
             return;
         }
         final String[] ecLevels = {"L", "M", "Q", "H"};
@@ -490,22 +249,22 @@ public final class MainActivity extends AppCompatActivity {
         options.backdropLighten = readDouble(backdropLightenInput, 0.6, 0.0, 1.0);
         options.quality = readInt(qualityInput, 95, 1, 100);
 
-        setStatus("Creating QR code…");
+        setStatus(getString(R.string.creating));
         ioExecutor.execute(() -> {
             try {
                 final JSONObject result = XerVision.encodeQr(options);
+                final Bitmap preview = ScanSession.decode(new File(options.outputPath), 1024);
                 runOnUiThread(() -> {
                     lastGeneratedPath = options.outputPath;
-                    generatedImage.setImageBitmap(BitmapFactory.decodeFile(options.outputPath));
-                    generatedPathText.setText(String.format(Locale.US,
-                            "%s · %s · version %d · %d×%d px",
-                            options.ecLevel, options.style, result.optInt("version"),
+                    generatedImage.setImageBitmap(preview);
+                    generatedPathText.setText(getString(R.string.metadata, options.ecLevel,
+                            options.style, result.optInt("version"),
                             result.optInt("width"), result.optInt("height")));
                     saveButton.setEnabled(true);
-                    setStatus("QR created through XER MVE + src/image");
+                    setStatus(getString(R.string.created));
                 });
             } catch (Exception error) {
-                runOnUiThread(() -> setStatus("QR create failed: " + error.getMessage()));
+                runOnUiThread(() -> setStatus(getString(R.string.create_failed)));
             }
         });
     }
@@ -542,7 +301,7 @@ public final class MainActivity extends AppCompatActivity {
 
     private double readDouble(EditText input, double fallback, double min, double max) {
         try {
-            final double value = Double.parseDouble(input.getText().toString().trim());
+            final double value = Double.parseDouble(input.getText().toString().trim().replace(',', '.'));
             return Math.max(min, Math.min(max, value));
         } catch (NumberFormatException error) {
             input.setText(String.valueOf(fallback));
@@ -555,52 +314,34 @@ public final class MainActivity extends AppCompatActivity {
         ioExecutor.execute(() -> {
             try (InputStream input = new java.io.FileInputStream(lastGeneratedPath);
                  OutputStream output = getContentResolver().openOutputStream(uri)) {
-                if (output == null) throw new IOException("cannot open destination");
-                final byte[] buffer = new byte[64 * 1024];
-                int read;
-                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
-                runOnUiThread(() -> setStatus("QR PNG saved"));
+                ScanSession.copy(input, output, Long.MAX_VALUE);
+                runOnUiThread(() -> setStatus(getString(R.string.qr_saved)));
             } catch (Exception error) {
-                runOnUiThread(() -> setStatus("Save failed: " + error.getMessage()));
+                runOnUiThread(() -> setStatus(getString(R.string.save_failed)));
             }
         });
     }
 
-    private void showResult(String text, String status) {
-        if (text == null || text.isEmpty()) return;
-        if (!text.equals(lastResultText)) {
-            lastResultText = text;
-            resultText.setText(text);
-        }
-        copyButton.setEnabled(true);
-        openButton.setEnabled(text.startsWith("http://") || text.startsWith("https://"));
-        setStatus(status);
-    }
-
-    private void copyResult() {
-        if (lastResultText.isEmpty()) return;
-        final ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-        clipboard.setPrimaryClip(ClipData.newPlainText("QR result", lastResultText));
-        Toast.makeText(this, "QR text copied", Toast.LENGTH_SHORT).show();
-    }
-
-    private void openResult() {
-        if (lastResultText.isEmpty()) return;
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(lastResultText)));
-        } catch (Exception error) {
-            setStatus("Cannot open result: " + error.getMessage());
-        }
-    }
-
     private void setStatus(String text) {
-        statusText.setText(text);
+        if (!isDestroyed() && pageScan.getVisibility() != View.VISIBLE) statusText.setText(text);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        scanner.setResumed(true);
+    }
+
+    @Override
+    protected void onPause() {
+        scanner.setResumed(false);
+        super.onPause();
     }
 
     @Override
     protected void onDestroy() {
+        scanner.close();
         super.onDestroy();
-        if (cameraExecutor != null) cameraExecutor.shutdown();
         if (ioExecutor != null) ioExecutor.shutdown();
     }
 }

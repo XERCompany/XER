@@ -30,7 +30,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Payload"
+                    android:text="@string/payload"
                     android:textColor="@color/xer_text"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -42,7 +42,7 @@
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_input"
                     android:gravity="top"
-                    android:hint="Text, URL, Wi-Fi payload, contact data…"
+                    android:hint="@string/payload_hint"
                     android:importantForAutofill="no"
                     android:inputType="textMultiLine|textUri"
                     android:padding="14dp"
@@ -72,7 +72,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Encoding"
+                    android:text="@string/encoding"
                     android:textColor="@color/xer_text"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -81,7 +81,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Error correction"
+                    android:text="@string/correction"
                     android:textColor="@color/xer_text_muted"
                     android:textSize="12sp" />
 
@@ -100,9 +100,9 @@
                     android:layout_marginTop="10dp"
                     android:orientation="horizontal">
 
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Version 0 auto" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Scale px/module" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
-                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="Quiet modules" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="@string/version" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="@string/scale" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
+                    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginStart="8dp" android:layout_weight="1" android:text="@string/quiet" android:textColor="@color/xer_text_muted" android:textSize="11sp" />
                 </LinearLayout>
 
                 <LinearLayout
@@ -121,14 +121,14 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
-                    android:text="Invert QR colors"
+                    android:text="@string/invert"
                     android:textColor="@color/xer_text" />
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="2dp"
-                    android:text="Visual shape, gradients, logo and artwork live in the Style tab."
+                    android:text="@string/style_hint"
                     android:textColor="@color/xer_text_muted"
                     android:textSize="12sp" />
             </LinearLayout>
@@ -153,7 +153,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Output"
+                    android:text="@string/output"
                     android:textColor="@color/xer_text"
                     android:textSize="17sp"
                     android:textStyle="bold" />
@@ -169,7 +169,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1.3"
-                        android:text="Generate"
+                        android:text="@string/generate"
                         app:cornerRadius="14dp" />
 
                     <com.google.android.material.button.MaterialButton
@@ -180,7 +180,7 @@
                         android:layout_marginStart="10dp"
                         android:layout_weight="1"
                         android:enabled="false"
-                        android:text="Save PNG"
+                        android:text="@string/save_png"
                         app:cornerRadius="14dp" />
                 </LinearLayout>
 
@@ -197,7 +197,7 @@
                         android:layout_height="210dp"
                         android:layout_gravity="center"
                         android:adjustViewBounds="true"
-                        android:contentDescription="Generated QR code" />
+                        android:contentDescription="@string/generated" />
                 </FrameLayout>
 
                 <TextView
@@ -206,7 +206,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:gravity="center"
-                    android:text="Generated QR metadata will appear here"
+                    android:text="@string/generated_hint"
                     android:textColor="@color/xer_text_muted"
                     android:textSize="12sp" />
             </LinearLayout>

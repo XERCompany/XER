@@ -9,12 +9,32 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:paddingHorizontal="18dp"
-        android:paddingBottom="18dp">
+        android:paddingHorizontal="16dp"
+        android:paddingBottom="16dp">
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/scanModes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/codesMode"
+                style="@style/ScanSegment"
+                android:text="@string/codes" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/documentMode"
+                style="@style/ScanSegment"
+                android:text="@string/document" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <com.google.android.material.card.MaterialCardView
+            android:id="@+id/viewfinder"
             android:layout_width="match_parent"
-            android:layout_height="410dp"
+            android:layout_height="320dp"
             app:cardBackgroundColor="@color/xer_surface"
             app:cardCornerRadius="24dp"
             app:cardElevation="0dp"
@@ -28,89 +48,187 @@
                 <androidx.camera.view.PreviewView
                     android:id="@+id/previewView"
                     android:layout_width="match_parent"
-                    android:layout_height="match_parent" />
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/refocus" />
+
+                <ImageView
+                    android:id="@+id/photoView"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/photo_preview"
+                    android:scaleType="fitCenter"
+                    android:visibility="gone" />
 
                 <com.xer.qrcodevision.QrOverlayView
                     android:id="@+id/qrOverlay"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/torchButton"
+                    style="@style/Widget.Material3.Button.IconButton.Filled.Tonal"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="top|end"
+                    android:layout_margin="12dp"
+                    android:checkable="true"
+                    android:contentDescription="@string/torch"
+                    android:saveEnabled="false"
+                    android:visibility="gone"
+                    app:icon="@drawable/ic_torch" />
+
+                <TextView
+                    android:id="@+id/guide"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="bottom|center_horizontal"
+                    android:layout_margin="14dp"
+                    android:background="@drawable/bg_hint"
+                    android:gravity="center"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="8dp"
+                    android:textColor="@color/xer_text"
+                    android:textSize="13sp" />
+
+                <ProgressBar
+                    android:id="@+id/scanProgress"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
             </FrameLayout>
         </com.google.android.material.card.MaterialCardView>
 
-        <com.google.android.material.card.MaterialCardView
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            app:cardBackgroundColor="@color/xer_surface"
-            app:cardCornerRadius="20dp"
-            app:cardElevation="0dp"
-            app:strokeColor="@color/xer_outline"
-            app:strokeWidth="1dp">
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
 
-            <LinearLayout
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/pickPhotoButton"
+                style="@style/ScanSegment"
+                android:text="@string/gallery"
+                app:cornerRadius="16dp" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/cameraAction"
+                style="@style/ScanButton"
+                android:layout_marginStart="8dp"
+                android:text="@string/capture" />
+        </LinearLayout>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/autoCapture"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:text="@string/auto_capture"
+            android:textColor="@color/xer_text"
+            android:visibility="gone" />
+
+        <com.google.android.material.button.MaterialButtonToggleGroup
+            android:id="@+id/pageModes"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:visibility="gone"
+            app:selectionRequired="true"
+            app:singleSelection="true">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/colorPage"
+                style="@style/ScanSegment"
+                android:text="@string/color_page" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/grayPage"
+                style="@style/ScanSegment"
+                android:text="@string/gray_page" />
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/binaryPage"
+                style="@style/ScanSegment"
+                android:text="@string/binary_page" />
+        </com.google.android.material.button.MaterialButtonToggleGroup>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/savePage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="@string/save_page"
+            android:visibility="gone"
+            app:cornerRadius="16dp" />
+
+        <LinearLayout
+            android:id="@+id/resultPanel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_input"
+            android:orientation="vertical"
+            android:padding="14dp">
+
+            <TextView
+                android:id="@+id/codeInfo"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:padding="18dp">
+                android:text="@string/formats"
+                android:textColor="@color/xer_secondary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
-                <TextView
+            <HorizontalScrollView
+                android:id="@+id/codeList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:visibility="gone">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/codeChips"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Detected payload"
-                    android:textColor="@color/xer_text"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
+                    app:selectionRequired="true"
+                    app:singleLine="true"
+                    app:singleSelection="true" />
+            </HorizontalScrollView>
 
-                <TextView
-                    android:id="@+id/resultText"
-                    android:layout_width="match_parent"
-                    android:layout_height="72dp"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_input"
-                    android:ellipsize="end"
-                    android:gravity="center_vertical"
-                    android:maxLines="3"
-                    android:paddingHorizontal="14dp"
-                    android:text="Point the camera at a QR code or scan a photo"
-                    android:textColor="@color/xer_text"
-                    android:textSize="14sp" />
+            <TextView
+                android:id="@+id/resultText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:saveEnabled="false"
+                android:text="@string/scan_tip"
+                android:textColor="@color/xer_text"
+                android:textIsSelectable="true"
+                android:textSize="16sp" />
 
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
+            <LinearLayout
+                android:id="@+id/codeActions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal"
+                android:visibility="gone">
 
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/copyButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:enabled="false"
-                        android:text="Copy"
-                        app:cornerRadius="14dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/openButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1"
-                        android:enabled="false"
-                        android:text="Open"
-                        app:cornerRadius="14dp" />
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/pickPhotoButton"
-                        style="@style/Widget.Material3.Button.OutlinedButton"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="8dp"
-                        android:layout_weight="1.15"
-                        android:text="Scan photo"
-                        app:cornerRadius="14dp" />
-                </LinearLayout>
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/copyButton"
+                    style="@style/ScanButton"
+                    android:text="@string/copy" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/shareButton"
+                    style="@style/ScanSegment"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/share"
+                    app:cornerRadius="16dp" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/openButton"
+                    style="@style/ScanSegment"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/open"
+                    app:cornerRadius="16dp" />
             </LinearLayout>
-        </com.google.android.material.card.MaterialCardView>
+        </LinearLayout>
     </LinearLayout>
 </androidx.core.widget.NestedScrollView>

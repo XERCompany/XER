@@ -144,7 +144,7 @@ Json DocumentJson(const MVE::DocumentQuad& doc) {
     return out;
 }
 
-Json AnalyzeFrame(const MVE::GrayImage& gray, const Json& in) {
+Json AnalyzeFrame(const MVE::GrayImage& gray, const Json& in, MVE::DocumentCapture* capture = nullptr) {
     if (!gray.Valid()) return Failure("invalid grayscale frame");
     MVE::AnalysisOptions options;
     const int limit = IntAt(in, "qrLimit", 8);
@@ -164,6 +164,11 @@ Json AnalyzeFrame(const MVE::GrayImage& gray, const Json& in) {
         {"tooDark", q.too_dark}, {"tooBright", q.too_bright},
         {"lowContrast", q.low_contrast}, {"usable", q.Usable()}};
     out["document"] = DocumentJson(analysis.document);
+    if (capture) {
+        const auto state = capture->Update(analysis, gray.width, gray.height);
+        out["stableFrames"] = state.stable_frames;
+        out["shouldCapture"] = state.should_capture;
+    }
     out["barcode"] = Json::Object{
         {"valid", b.valid}, {"symbology", b.symbology}, {"text", b.text}, {"error", b.error},
         {"centerX", b.center_x}, {"centerY", b.center_y},
@@ -418,4 +423,31 @@ Java_com_xer_nativesdk_XerVision_nativeAnalyzeGray(JNIEnv* env, jclass, jbyteArr
         {reinterpret_cast<const uint8_t*>(bytes), length}, width, height, row_stride, pixel_stride);
     env->ReleaseByteArrayElements(pixels, bytes, JNI_ABORT);
     return XER::Jni::ToJString(env, XER::Jni::AnalyzeFrame(gray, XER::Jni::EmptyJsonObject()).Dump());
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_xer_nativesdk_XerVision_nativeAnalyzeCamera(JNIEnv* env, jclass, jobject luma,
+                                                     jint width, jint height, jint row_stride,
+                                                     jint pixel_stride, jlong stream_id, jboolean document) {
+    // The analyzer thread owns one small stability tracker. Never retain a Java buffer,
+    // a native handle or the previous camera frame across calls.
+    static thread_local jlong active_stream = 0;
+    static thread_local XER::MVE::DocumentCapture capture;
+    if (stream_id != active_stream) {
+        capture.Reset();
+        active_stream = stream_id;
+    }
+    const auto* data = luma ? static_cast<const uint8_t*>(env->GetDirectBufferAddress(luma)) : nullptr;
+    const jlong length = data ? env->GetDirectBufferCapacity(luma) : -1;
+    if (length <= 0 || static_cast<uint64_t>(length) > std::numeric_limits<size_t>::max()) {
+        capture.Reset();
+        return XER::Jni::ToJString(env, XER::Jni::Failure("invalid direct Y plane").Dump());
+    }
+    const auto gray = XER::MVE::CopyLumaPlane(
+        {data, static_cast<size_t>(length)}, width, height, row_stride, pixel_stride);
+    if (!gray.Valid()) capture.Reset();
+    const XER::Jni::Json options = XER::Jni::Json::Object{
+        {"qrLimit", document ? 0 : 8}, {"barcode", !document}, {"document", document != JNI_FALSE}};
+    const auto result = XER::Jni::AnalyzeFrame(gray, options, document ? &capture : nullptr);
+    return XER::Jni::ToJString(env, result.Dump());
 }

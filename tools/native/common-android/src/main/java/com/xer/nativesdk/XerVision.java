@@ -3,6 +3,9 @@ package com.xer.nativesdk;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicLong;
+
 /** Java facade for XER MegaVisionEye photo, camera, document and barcode analysis. */
 public final class XerVision {
     static {
@@ -39,6 +42,33 @@ public final class XerVision {
 
     private static native String nativeAnalyzeGray(byte[] pixels, int width, int height,
                                                     int rowStride, int pixelStride);
+
+    private static native String nativeAnalyzeCamera(ByteBuffer luma, int width, int height,
+                                                      int rowStride, int pixelStride,
+                                                      long streamId, boolean document);
+
+    /**
+     * One continuous camera run on a single analyzer thread. Create a new stream on resume,
+     * rotation or mode change. Switching streams on the same thread resets capture stability.
+     * Document mode reports stableFrames and a one-shot shouldCapture from MVE DocumentCapture.
+     */
+    public static final class CameraStream {
+        private static final AtomicLong NEXT_ID = new AtomicLong();
+        private final long id = NEXT_ID.incrementAndGet();
+        private final boolean document;
+
+        public CameraStream(boolean document) {
+            this.document = document;
+        }
+
+        /** Read a direct Y plane from its current position to its limit, without retaining it. */
+        public JSONObject analyze(ByteBuffer luma, int width, int height, int rowStride, int pixelStride)
+                throws XerNativeException {
+            if (luma == null || !luma.isDirect()) throw new XerNativeException("direct Y plane required");
+            return parseScan(nativeAnalyzeCamera(luma.slice(), width, height, rowStride, pixelStride,
+                    id, document));
+        }
+    }
 
     public static JSONObject analyzePhoto(String path) throws XerNativeException {
         return resultObject(XerNative.invokeResult("mve", "analyzePhoto", XerNative.payload("path", path)));

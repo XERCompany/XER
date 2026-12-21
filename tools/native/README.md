@@ -11,6 +11,22 @@
 | `tools/native/AudioProbe/` | `xer-audio-probe-<tag>.apk` | метаданные, уровни, спектр и BPM на базе `src/audio` DSP |
 | `tools/native/FxLab/` | `xer-fxlab-<tag>.apk` | офлайн-рендер цепочки эффектов в файл |
 | `tools/native/XERPlayer/` | `xer-player-<tag>.apk` | музыкальный плеер с тёмной темой: плейлист, seek, repeat/shuffle, громкость, авто-переход на следующий трек |
+| `tools/native/QRCodeVision/` | `xer-qrcode-vision-<version>+<versionCode>.apk` | QR, штрихкоды, сканирование документов и оформление QR через XER MVE |
+
+## QRCodeVision
+
+На вкладке «Сканер» доступны камера и импорт фото. Без разрешения на камеру можно работать с фотографиями. Распознавание выполняется локально. Камера выключается при переходе на другую вкладку, при работе со снимком и в фоне.
+
+- В режиме «Коды» можно выбрать один из найденных QR-кодов (до восьми за кадр) или штрихкод EAN-13, EAN-8, UPC-A либо Code 128. Номер на рамке соответствует номеру в списке. Для просмотра неподвижного снимка нажмите «Снять». Ссылки HTTP и HTTPS открываются только по нажатию.
+- В режиме «Документ» покажите все четыре угла листа. Нажмите «Снять» или включите автосъёмку. XER MVE проверяет качество кадра и устойчивость границ на четырёх последовательных кадрах. Выберите цветной, серый или чёрно-белый вариант и сохраните PNG через системное окно выбора файла.
+- Импорт принимает изображения до 48 МиБ. Приложение учитывает ориентацию EXIF и ограничивает длинную сторону снимка 2048 пикселями до анализа. Повторная обработка страницы всегда использует исходный подготовленный снимок.
+- На вкладках «Создать» и «Стиль» доступны генерация QR и настройка цветов, логотипа и фона.
+
+`XerVision.CameraStream` передаёт в `src/jni/xer_mve_api.cc` видимую часть прямого буфера яркости CameraX с шагами строки и пикселя. Для каждой сессии используется один поток анализа. После смены режима или возобновления камеры создаётся новый поток данных с отдельным счётчиком устойчивости. Для фото используются `XerVision.analyzePhoto` и `XerVision.scanDocument`.
+
+Из каталога `tools/native/QRCodeVision` запустите `gradle :app:testDebugUnitTest` для проверки интерфейса и обработки ответов MVE. После сборки нативных зависимостей запустите `gradle :app:connectedDebugAndroidTest` на устройстве или эмуляторе для проверки JNI на синтетических кадрах.
+
+## Структура приложений
 
 Каждое приложение является самостоятельным Gradle-проектом:
 
@@ -27,7 +43,7 @@
     src/main/java/.../MainActivity.kt
 ```
 
-Общий Kotlin/JNI API лежит в `tools/native/common-android/` и подключается в `sourceSets` каждого приложения. Kotlin-UI вызывает только `com.xer.native.sdk.XerAudioNative`; реализация этих JNI-методов находится в `src/jni/xer_jni_api.cc`.
+Общий Java/Kotlin/JNI API лежит в `tools/native/common-android/` и подключается в `sourceSets` каждого приложения. Для аудио Kotlin-UI вызывает `com.xer.native.sdk.XerAudioNative`; реализация этих JNI-методов находится в `src/jni/xer_jni_api.cc`.
 
 ## src/jni SDK
 
@@ -136,27 +152,14 @@ xer-windows-sdk-<tag>.zip
 
 ## Релиз по тегу
 
-Workflow `.github/workflows/native-release.yml` запускается:
+Workflow `.github/workflows/native-release.yml` запускается при отправке тега `native-v*` или вручную через `workflow_dispatch` с параметром `release_tag`. Версия в `XER_VERSION.txt` должна соответствовать тегу.
 
-- при push тега `native-v*`;
-- вручную через `workflow_dispatch` с explicit `release_tag`.
+`windows-sdk` публикует ZIP с Windows SDK. Задания `android-deps` собирают временные архивы зависимостей для arm64-v8a, armeabi-v7a и x86_64. После них `android-apks` собирает семь Android-приложений и публикует APK и `xer-android-version.json` в GitHub Releases. Для QRCodeVision также публикуются копии arm64-сборки под именами `xer_qrcode_vision.apk` и `xer_qrcode_vision_arm64.apk`. Версионные файлы выходят в релизе соответствующего тега, обновляемые копии — в `latest`.
 
-Jobs:
-
-- `windows-sdk` — создает `xer-windows-sdk-<tag>.zip`;
-- `android-apks` — matrix по четырем приложениям, каждый APK загружается отдельным release asset:
-  - `xer-audiofx-player-<tag>.apk`,
-  - `xer-audio-converter-<tag>.apk`,
-  - `xer-audio-probe-<tag>.apk`,
-  - `xer-fxlab-<tag>.apk`.
-
-Публикация выполняется только в GitHub Releases через `gh release create ... || gh release upload ... --clobber`; `actions/upload-artifact` не используется. Параллельные jobs могут гоняться за первым созданием release, поэтому после fallback upload есть короткий retry-loop.
-
-Пример:
+После отправки коммита с новой версией в `main` создайте соответствующий тег на этом коммите.
 
 ```bash
-git tag native-v0.1.0
-git push origin native-v0.1.0
+version="$(tr -d '[:space:]' < XER_VERSION.txt)"
+git tag "native-v$version" HEAD
+git push origin "refs/tags/native-v$version"
 ```
-
-После завершения workflow в release `native-v0.1.0` должны появиться один Windows SDK zip и четыре отдельных APK.

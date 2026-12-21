@@ -36,8 +36,8 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
                 android:ellipsize="end"
-                android:maxLines="1"
-                android:text="MVE camera recognition · src/image pipeline"
+                android:maxLines="2"
+                android:text="@string/starting"
                 android:textColor="@color/xer_text_muted"
                 android:textSize="12sp" />
         </LinearLayout>
@@ -48,7 +48,8 @@
             android:background="@drawable/bg_status_pill"
             android:gravity="center"
             android:paddingHorizontal="12dp"
-            android:text="LIVE"
+            android:id="@+id/sourceBadge"
+            android:text="MVE"
             android:textColor="@color/xer_accent"
             android:textSize="11sp"
             android:textStyle="bold" />

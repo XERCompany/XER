@@ -40,9 +40,9 @@ public final class ColorPickerDialog {
         hex.setPadding(0, dp(context, 8), 0, dp(context, 4));
         root.addView(hex);
 
-        final SeekBar hue = slider(context, root, "Hue", 360, Math.round(hsv[0]));
-        final SeekBar saturation = slider(context, root, "Saturation", 100, Math.round(hsv[1] * 100));
-        final SeekBar value = slider(context, root, "Brightness", 100, Math.round(hsv[2] * 100));
+        final SeekBar hue = slider(context, root, context.getString(R.string.hue), 360, Math.round(hsv[0]));
+        final SeekBar saturation = slider(context, root, context.getString(R.string.saturation), 100, Math.round(hsv[1] * 100));
+        final SeekBar value = slider(context, root, context.getString(R.string.brightness), 100, Math.round(hsv[2] * 100));
 
         final int[] selected = {initialColor};
         final Runnable refresh = () -> {
@@ -74,8 +74,8 @@ public final class ColorPickerDialog {
         new AlertDialog.Builder(context)
                 .setTitle(title)
                 .setView(root)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Select", (dialog, which) -> listener.onColor(selected[0]))
+                .setNegativeButton(context.getString(R.string.cancel), null)
+                .setPositiveButton(context.getString(R.string.select), (dialog, which) -> listener.onColor(selected[0]))
                 .show();
     }
 

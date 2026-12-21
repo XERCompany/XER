@@ -7,95 +7,72 @@ import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
 
-import androidx.annotation.Nullable;
-
-/** Draws the QR crop window: everything outside the detected code is dimmed. */
+/** Numbered QR outlines, barcode scan axes and the live document boundary. */
 public final class QrOverlayView extends View {
-    private final Paint dimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path overlayPath = new Path();
-    private final Path cropPath = new Path();
-    private float[] points;
-    private long updatedAt;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path path = new Path();
+    private final float dp = getResources().getDisplayMetrics().density;
+    private ScanFrame frame;
+    private boolean document;
+    private boolean photo;
+    private int selected;
 
-    public QrOverlayView(Context context) {
-        super(context);
-        init();
-    }
-
-    public QrOverlayView(Context context, @Nullable AttributeSet attrs) {
+    public QrOverlayView(Context context, AttributeSet attrs) {
         super(context, attrs);
-        init();
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setTextAlign(Paint.Align.CENTER);
+        paint.setTextSize(13 * dp);
+        paint.setFakeBoldText(true);
     }
 
-    public QrOverlayView(Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
-        super(context, attrs, defStyleAttr);
-        init();
-    }
-
-    private void init() {
-        dimPaint.setColor(0xB3000000);
-        dimPaint.setStyle(Paint.Style.FILL);
-        fillPaint.setColor(0x22A78BFA);
-        fillPaint.setStyle(Paint.Style.FILL);
-        strokePaint.setColor(0xFFA78BFA);
-        strokePaint.setStyle(Paint.Style.STROKE);
-        strokePaint.setStrokeWidth(5.0f);
-        strokePaint.setStrokeJoin(Paint.Join.ROUND);
-        setLayerType(View.LAYER_TYPE_SOFTWARE, null);
-    }
-
-    public void setQr(float[] viewPoints) {
-        if (viewPoints != null && viewPoints.length >= 8) {
-            float cx = 0.0f;
-            float cy = 0.0f;
-            for (int i = 0; i < 4; ++i) {
-                cx += viewPoints[i * 2] * 0.25f;
-                cy += viewPoints[i * 2 + 1] * 0.25f;
-            }
-            points = new float[8];
-            for (int i = 0; i < 4; ++i) {
-                points[i * 2] = cx + (viewPoints[i * 2] - cx) * 1.16f;
-                points[i * 2 + 1] = cy + (viewPoints[i * 2 + 1] - cy) * 1.16f;
-            }
-        } else {
-            points = null;
-        }
-        updatedAt = System.currentTimeMillis();
+    void show(ScanFrame frame, boolean document, boolean photo, int selected) {
+        this.frame = frame;
+        this.document = document;
+        this.photo = photo;
+        this.selected = selected;
         invalidate();
     }
 
-    public void clearQr() {
-        points = null;
+    void clear() {
+        frame = null;
         invalidate();
     }
 
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        final float[] active = points;
-        if (active == null || active.length < 8) return;
-        if (System.currentTimeMillis() - updatedAt > 1200) {
-            points = null;
-            invalidate();
-            return;
+        if (frame == null) return;
+        if (document) {
+            drawShape(canvas, frame.page, -1, frame.stableFrames > 0);
+        } else {
+            for (int i = 0; i < frame.codes.size(); ++i) {
+                drawShape(canvas, frame.codes.get(i).points, i, selected == i);
+            }
         }
+    }
 
-        cropPath.reset();
-        cropPath.moveTo(active[0], active[1]);
-        cropPath.lineTo(active[2], active[3]);
-        cropPath.lineTo(active[4], active[5]);
-        cropPath.lineTo(active[6], active[7]);
-        cropPath.close();
-
-        overlayPath.reset();
-        overlayPath.addRect(0, 0, getWidth(), getHeight(), Path.Direction.CW);
-        overlayPath.addPath(cropPath);
-        overlayPath.setFillType(Path.FillType.EVEN_ODD);
-
-        canvas.drawPath(overlayPath, dimPaint);
-        canvas.drawPath(cropPath, fillPaint);
-        canvas.drawPath(cropPath, strokePaint);
+    private void drawShape(Canvas canvas, float[] raw, int index, boolean active) {
+        float[] points = frame.project(raw, getWidth(), getHeight(), photo);
+        if (points == null) return;
+        path.rewind();
+        path.moveTo(points[0], points[1]);
+        for (int i = 2; i < points.length; i += 2) path.lineTo(points[i], points[i + 1]);
+        if (points.length == 8) path.close();
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth((active ? 5 : 4) * dp);
+        paint.setColor(0x99000000);
+        canvas.drawPath(path, paint);
+        paint.setStrokeWidth((active ? 3 : 2) * dp);
+        paint.setColor(getContext().getColor(active ? R.color.xer_success : R.color.xer_secondary));
+        canvas.drawPath(path, paint);
+        if (index < 0 || frame.codes.size() == 1) return;
+        float r = 12 * dp;
+        float x = Math.max(r, Math.min(getWidth() - r, points[0]));
+        float y = Math.max(r, Math.min(getHeight() - r, points[1]));
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawCircle(x, y, r, paint);
+        paint.setColor(0xff09090b);
+        canvas.drawText(String.valueOf(index + 1), x, y - (paint.ascent() + paint.descent()) / 2, paint);
     }
 }
