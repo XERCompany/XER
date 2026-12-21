@@ -277,6 +277,13 @@ jobs:
             "$stage/lib/pkgconfig", "$stage/licenses" | Out-Null
           Copy-Item "$P/bin/ffmpeg.exe", "$P/bin/ffplay.exe", `
             "$P/bin/ffprobe.exe" "$stage/bin/"
+          # runtime dll dependencies — without these the exes fail at
+          # startup with 0xc0000142 on a clean Windows install
+          foreach ($dll in 'tensorflow.dll','vulkan-1.dll') {
+            if (Test-Path "$P/bin/$dll") {
+              Copy-Item "$P/bin/$dll" "$stage/bin/"
+            }
+          }
           Copy-Item "$P/lib/libav*.a", "$P/lib/libsw*.a" "$stage/lib/"
           Copy-Item "$P/lib/pkgconfig/libav*.pc", `
             "$P/lib/pkgconfig/libsw*.pc" "$stage/lib/pkgconfig/" `
@@ -310,6 +317,14 @@ jobs:
           Get-ChildItem "$buildRoot/bin" -File -Include *.exe,*.dll -Recurse `
             -ErrorAction SilentlyContinue | ForEach-Object {
             Copy-Item $_.FullName "$stage/bin"
+          }
+          # runtime dll dependencies (not in buildRoot/bin since they are
+          # not produced by the XER build itself) — without these the exes
+          # fail at startup with 0xc0000142 on a clean Windows install
+          foreach ($dll in 'tensorflow.dll','vulkan-1.dll') {
+            if (-not (Test-Path "$stage/bin/$dll") -and (Test-Path "third_party/prefix/bin/$dll")) {
+              Copy-Item "third_party/prefix/bin/$dll" "$stage/bin/"
+            }
           }
 
           # lib/ — the XER static libraries
