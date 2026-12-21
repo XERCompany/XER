@@ -67,10 +67,12 @@ jobs:
             if [ "$attempt" -eq 5 ]; then exit 1; fi
             sleep 2
           done
-          gh release create latest \
-            --title "XER latest" \
-            --notes "Rolling XER native build ${GITHUB_SHA}" \
-            --target "$GITHUB_SHA" || true
+          if ! gh release view latest >/dev/null 2>&1; then
+            gh release create latest \
+              --title "XER latest" \
+              --notes "Rolling XER native build ${GITHUB_SHA}" \
+              --target "$GITHUB_SHA" || true
+          fi
           for attempt in 1 2 3 4 5; do
             if gh release upload latest "$latest_asset" --clobber; then
               gh release edit latest --target "$GITHUB_SHA" || true
@@ -247,16 +249,22 @@ jobs:
         run: |
           set -euo pipefail
           notes="XER native Android APKs and Windows SDK ${TAG} (${GITHUB_SHA})"
-          gh release create "$TAG" \
-            --title "XER native $TAG" \
-            --notes "$notes" \
-            --target "$GITHUB_SHA" || true
-          for attempt in 1 2 3 4 5; do
+          # parallel APK jobs race on release creation — the gh CLI creates
+          # the git tag and the release non-atomically, so losers of the race
+          # can strand the tag without a release. Retry the whole
+          # view-or-create + upload sequence with jittered backoff instead.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            if ! gh release view "$TAG" >/dev/null 2>&1; then
+              gh release create "$TAG" \
+                --title "XER native $TAG" \
+                --notes "$notes" \
+                --target "$GITHUB_SHA" || true
+            fi
             if gh release upload "$TAG" out/native-release/*.apk out/native-release/xer-android-version.json --clobber; then
               break
             fi
-            if [ "$attempt" -eq 5 ]; then exit 1; fi
-            sleep 2
+            if [ "$attempt" -eq 8 ]; then exit 1; fi
+            sleep $((attempt * 3 + RANDOM % 7))
           done
 
           # Rolling aliases use the Version+latest naming scheme while exact
