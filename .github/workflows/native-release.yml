@@ -14,6 +14,10 @@ on:
         description: 'Release tag to publish (for manual runs)'
         required: true
         default: 'native-v0.0.0-dev'
+      windows_only:
+        description: 'Publish only the Windows SDK without rebuilding Android APKs'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -77,6 +81,7 @@ jobs:
           done
 
   android-deps:
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
     name: android-deps-${{ matrix.abi }}
     runs-on: ubuntu-22.04
     strategy:

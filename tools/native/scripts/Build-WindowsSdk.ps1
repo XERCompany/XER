@@ -9,9 +9,9 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..\..")
 Set-Location $repoRoot
 
-$Version = (Get-Content (Join-Path $repoRoot "VERSION") -First 1).Trim()
+$Version = (Get-Content (Join-Path $repoRoot "XER_VERSION.txt") -First 1).Trim()
 $parts = $Version.Split(".")
-if ($parts.Count -ne 3) { throw "VERSION must use MAJOR.MINOR.PATCH: $Version" }
+if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { throw "Invalid XER_VERSION.txt value: $Version" }
 $VersionCode = [int]$parts[0] * 10000 + [int]$parts[1] * 100 + [int]$parts[2]
 
 # Toolchain provisioning (llvm-project/clang-cl, xwin sysroot, ninja,
@@ -27,7 +27,9 @@ cmake --build third_party/.build-deps
 if ($LASTEXITCODE -ne 0) { throw "deps superbuild failed" }
 
 cmake --preset windows-deps
+if ($LASTEXITCODE -ne 0) { throw "Windows SDK configure failed" }
 cmake --build --preset windows-deps --target XER_AudioCore audioconvert audioapplyeffect audioprobe
+if ($LASTEXITCODE -ne 0) { throw "Windows SDK build failed" }
 
 $stage = Join-Path $repoRoot "out\native-release\windows-sdk"
 $zip = Join-Path $repoRoot "out\native-release\xer-windows-sdk-$Version+$VersionCode.zip"
