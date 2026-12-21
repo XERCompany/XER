@@ -279,9 +279,11 @@ jobs:
             "$P/bin/ffprobe.exe" "$stage/bin/"
           # runtime dll dependencies — without these the exes fail at
           # startup with 0xc0000142 on a clean Windows install
-          foreach ($dll in 'tensorflow.dll','vulkan-1.dll') {
+          foreach ($dll in 'tensorflow.dll','vulkan-1.dll','msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','vcruntime140_threads.dll','concrt140.dll') {
             if (Test-Path "$P/bin/$dll") {
               Copy-Item "$P/bin/$dll" "$stage/bin/"
+            } elseif (Test-Path "$env:SystemRoot/System32/$dll") {
+              Copy-Item "$env:SystemRoot/System32/$dll" "$stage/bin/"
             }
           }
           Copy-Item "$P/lib/libav*.a", "$P/lib/libsw*.a" "$stage/lib/"
@@ -321,9 +323,12 @@ jobs:
           # runtime dll dependencies (not in buildRoot/bin since they are
           # not produced by the XER build itself) — without these the exes
           # fail at startup with 0xc0000142 on a clean Windows install
-          foreach ($dll in 'tensorflow.dll','vulkan-1.dll') {
-            if (-not (Test-Path "$stage/bin/$dll") -and (Test-Path "third_party/prefix/bin/$dll")) {
+          foreach ($dll in 'tensorflow.dll','vulkan-1.dll','msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','vcruntime140_threads.dll','concrt140.dll') {
+            if (Test-Path "$stage/bin/$dll") { continue }
+            if (Test-Path "third_party/prefix/bin/$dll") {
               Copy-Item "third_party/prefix/bin/$dll" "$stage/bin/"
+            } elseif (Test-Path "$env:SystemRoot/System32/$dll") {
+              Copy-Item "$env:SystemRoot/System32/$dll" "$stage/bin/"
             }
           }
 
