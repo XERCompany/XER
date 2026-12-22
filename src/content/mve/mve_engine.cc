@@ -6,22 +6,36 @@
 namespace XER::MVE {
 
 VisionEngine::VisionEngine() = default;
+VisionEngine::VisionEngine(InferenceOptions options) : inference_(options) {}
 VisionEngine::~VisionEngine() = default;
 
+ModelProviders VisionEngine::Providers() const {
+    ModelProviders result;
+    result.objects = object_detector_.Providers();
+    result.faces = face_detector_.Providers();
+    result.mesh = face_mesh_.Providers();
+    result.age = age_estimator_.Providers();
+    if (ocr_) {
+        result.text_detector = ocr_->DetectorProviders();
+        result.text_recognizer = ocr_->RecognizerProviders();
+    }
+    return result;
+}
+
 bool VisionEngine::LoadObjectDetector(const std::string& onnx_path, std::string* error_out) {
-    return object_detector_.Load(onnx_path, error_out);
+    return object_detector_.Load(onnx_path, error_out, inference_);
 }
 
 bool VisionEngine::LoadFaceDetector(const std::string& onnx_path, std::string* error_out) {
-    return face_detector_.Load(onnx_path, error_out);
+    return face_detector_.Load(onnx_path, error_out, inference_);
 }
 
 bool VisionEngine::LoadFaceMesh(const std::string& onnx_path, std::string* error_out) {
-    return face_mesh_.Load(onnx_path, error_out);
+    return face_mesh_.Load(onnx_path, error_out, inference_);
 }
 
 bool VisionEngine::LoadAgeEstimator(const std::string& onnx_path, std::string* error_out) {
-    return age_estimator_.Load(onnx_path, error_out);
+    return age_estimator_.Load(onnx_path, error_out, inference_);
 }
 
 QrResult VisionEngine::ScanQr(const RgbaImage& image) {
@@ -123,8 +137,8 @@ FaceComparison VisionEngine::VerifyFace(const RgbaImage& image, const std::strin
 bool VisionEngine::LoadOcr(const std::string& detector, const std::string& recognizer,
                            const std::string& dictionary, std::string* error_out) {
     auto engine = std::make_unique<OcrEngine>();
-    if (!engine->LoadDetector(detector, error_out) ||
-        !engine->LoadRecognizer(recognizer, dictionary, error_out)) return false;
+    if (!engine->LoadDetector(detector, error_out, inference_) ||
+        !engine->LoadRecognizer(recognizer, dictionary, error_out, inference_)) return false;
     ocr_ = std::move(engine);
     return true;
 }

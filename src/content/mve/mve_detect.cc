@@ -100,9 +100,14 @@ struct ObjectDetector::Impl {
 ObjectDetector::ObjectDetector() : impl_(std::make_unique<Impl>()) {}
 ObjectDetector::~ObjectDetector() = default;
 
-bool ObjectDetector::Load(const std::string& model_path, std::string* error_out) {
+const ProviderReport& ObjectDetector::Providers() const {
+    return impl_->session.Providers();
+}
+
+bool ObjectDetector::Load(const std::string& model_path, std::string* error_out,
+                          const InferenceOptions& options) {
     impl_->backend.clear();
-    if (!impl_->session.Load(model_path, "", error_out)) {
+    if (!impl_->session.LoadWithOptions(model_path, options, error_out)) {
         impl_->loaded = false;
         return false;
     }

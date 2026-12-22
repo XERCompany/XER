@@ -51,12 +51,14 @@ static bool TraceContour(const GrayImage& binary, int start_x, int start_y,
     out.points.clear();
     int cx = start_x;
     int cy = start_y;
-    int start_dir = 0;
-    int guard = w * h * 4;
+    size_t guard = static_cast<size_t>(w) * h * 4;
     const int sx = start_x;
     const int sy = start_y;
     bool first = true;
-    int prev_dir = 0;
+    // FindContours starts at a foreground pixel with a background neighbor
+    // to the west. Enter from the west so the first sweep follows the
+    // outside edge instead of stepping diagonally into a filled component.
+    int prev_dir = 4;
 
     while (guard-- > 0) {
         out.points.push_back({static_cast<float>(cx), static_cast<float>(cy)});
@@ -84,7 +86,6 @@ static bool TraceContour(const GrayImage& binary, int start_x, int start_y,
             break;
         }
         first = false;
-        (void)start_dir;
     }
     return out.points.size() >= 3;
 }

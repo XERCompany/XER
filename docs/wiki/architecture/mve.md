@@ -108,9 +108,70 @@ XER::MVE::RgbaImage NextPage(XER::MVE::VisionEngine& engine, XER::MVE::RgbaImage
 `LoadFaceDetector` принимает SCRFD с шагами 8, 16 и 32, одним или двумя
 якорями и шестью либо девятью выходами. При наличии выходов ключевых точек
 сохраняются пять ориентиров. `LoadOcr(detector, recognizer, dictionary, &error)`
-подключает DB-детектор, распознавание строк высотой 48 с переменной шириной
-и CTC со словарём UTF-8 по одному символу на строку. Замена комплекта моделей
+подключает DB-детектор и CTC со словарём UTF-8 по одному символу на строку.
+Поддерживаются словари с BOM и CRLF, а также дополнительный класс пробела.
+При фиксированных размерах входа MVE использует размеры из модели и дополняет
+короткие строки справа нулями. Для динамической формы высота строки по умолчанию
+равна 48 пикселям, ширина ограничена 320 пикселями. Замена комплекта моделей
 происходит только при успешной загрузке всех трёх файлов.
+
+## Ускорение моделей и обработки кадров
+
+Через `tools/build-deps/onnxruntime` можно отдельно установить официальный
+пакет ONNX Runtime для Windows x64 или Linux x64 в `third_party/prefix`.
+Выберите один вариант для сборки. `cuda` использует пакет GPU для NVIDIA,
+`directml` — пакет DirectML для Windows, `cpu` — пакет для процессора.
+Для CUDA EP нужны совместимые CUDA 12 и cuDNN 9, для DirectML — DirectX 12.
+Пакеты поставляются отдельно. Для смены варианта заново сконфигурируйте
+приложение в новом каталоге сборки. Модели в пакет не входят.
+
+```sh
+cmake -S tools/build-deps/onnxruntime -B out/ort -DXER_ORT_VARIANT=directml
+cmake --build out/ort --target onnxruntime
+cmake -S tests/mve -B out/mve-ort -DXER_MVE_TEST_ORT=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build out/mve-ort --config Release
+ctest --test-dir out/mve-ort -C Release --output-on-failure
+```
+
+```cpp
+#include "content/mve/mve_engine.h"
+
+void LoadModel(const std::string& path) {
+    using namespace XER::MVE;
+    InferenceOptions options;
+    options.provider = InferenceProvider::Auto;
+    options.device_id = 0;
+    options.allow_cpu_fallback = true;
+    VisionEngine engine(options);
+    std::string error;
+    if (!engine.LoadObjectDetector(path, &error)) return;
+    const auto report = engine.Providers().objects;
+    // report.selected — основной провайдер. report.failures — причины отказов.
+}
+```
+
+В режиме `Auto` движок по очереди пробует CUDA, DirectML и CPU.
+Явный выбор `Cuda` или `DirectML` исключает второй GPU-провайдер.
+`allow_cpu_fallback = false` запрещает как отдельную повторную загрузку на CPU,
+так и назначение узлов графа CPU-провайдеру в ускоренной сессии.
+Настройки действуют на все модели одного экземпляра движка. У каждого детектора,
+сетей OCR, сетки лица и оценки возраста собственный отчёт. При разрешённом
+резервном режиме часть операций может выполняться на CPU. После успешной
+загрузки ошибки выполнения графа передаются приложению без повторного запуска.
+
+Для проверки на машине с GPU передайте тестовой сборке
+`-DXER_MVE_REQUIRE_PROVIDER=CUDA` или `-DXER_MVE_REQUIRE_PROVIDER=DirectML`
+вместе с `-DXER_MVE_TEST_ORT=ON`. Контрольный граф ReLU должен выполниться
+без резервного CPU. Тесты создают графы во временной папке с помощью Python 3.
+Установка Python-пакетов и загрузка весов не требуются.
+
+Для собственных CUDA-ядер масштабирования, коррекции перспективы и восстановления
+изображений используйте `-DENABLE_CUDA=ON` и CUDA Toolkit с NVCC.
+Эти операции не зависят от выбранного провайдера ONNX. При отсутствии компилятора
+или устройства сохраняется путь обработки на CPU.
+Документация Microsoft описывает требования
+[CUDA](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html)
+и [DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html).
 
 ## Android и JNI
 
@@ -127,8 +188,9 @@ XER::MVE::RgbaImage NextPage(XER::MVE::VisionEngine& engine, XER::MVE::RgbaImage
 
 Для обоих методов анализа в JSON можно задать `qrLimit` от 0 до 16,
 `barcode` и `document`. Java-метод `analyzeGray` передаёт массив байтов
-напрямую. В JNI выполняется анализ одного кадра без нейросетей и без
-хранения состояния между вызовами. Методы C++ с моделями требуют полной
+напрямую. Для камеры `XerVision.CameraStream` принимает прямой
+буфер яркости и в режиме документа хранит состояние автосъёмки на потоке анализа.
+Мобильный JNI обрабатывает кадры без настольных GPU-провайдеров. Методы C++ с моделями требуют полной
 сборки. Если лист не найден, `scanDocument` возвращает `valid=false`
 и не записывает файл. Без `outputPath` возвращается только геометрия.
 
@@ -159,6 +221,6 @@ ctest --test-dir out/build/mve --output-on-failure
 
 - [ZXing, поиск нескольких QR](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/multi/qrcode/detector/MultiFinderPatternFinder.java), [EAN-8](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/oned/EAN8Reader.java), [Code 128](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/oned/Code128Reader.java)
 - [Википедия, Code 128](https://en.wikipedia.org/wiki/Code_128), [EAN-8](https://en.wikipedia.org/wiki/EAN-8), [QR](https://en.wikipedia.org/wiki/QR_code) и [метод Оцу](https://en.wikipedia.org/wiki/Otsu%27s_method)
-- [scikit-image, порог Сауволы](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/filters/thresholding.py), [OpenCV, бинаризация](https://github.com/opencv/opencv/blob/5.x/modules/imgproc/src/thresh.cpp)
+- [scikit-image, порог Сауволы](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/filters/thresholding.py)
 - [YOLOv5](https://github.com/ultralytics/yolov5/blob/master/utils/general.py), [Ultralytics, форматы результатов](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/utils/nms.py), [InsightFace, декодирование ориентиров](https://github.com/deepinsight/insightface/blob/master/python-package/insightface/model_zoo/retinaface.py)
 - [Документация ядра Linux по потоковой передаче V4L2](https://docs.kernel.org/userspace-api/media/v4l/mmap.html)

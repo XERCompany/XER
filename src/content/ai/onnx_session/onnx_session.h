@@ -1,16 +1,6 @@
-// YA.AIFindObject — shared dual-backend ONNX session (extracted from
-// find_object.cc so the lab's matting / smart-select ops can reuse the
-// exact same runtime story).
-//
-// Backend contract (identical to find_object.h):
-//   * ONNX Runtime (XER_AI_ONNX_ONNXRUNTIME at build time, mapped from
-//     XER_AI_FO_ONNXRUNTIME while this TU ships inside the
-//     AIFindObject module) — ORT C API, CPU EP. The onnxruntime.dll
-//     import is delay-loaded and LoadLibrary-probed before first use;
-//     a missing/unloadable DLL reports loadable:false instead of
-//     reaching the delay-load binder.
-//   Session::Load uses onnxruntime; OpenCV support was removed project-
-//   wide (opencv is no longer a project dependency).
+// Shared ONNX Runtime sessions. Existing Load callers keep their runtime
+// configuration. LoadWithOptions selects a provider for just one model.
+// Windows delay-loaded libraries are probed before using the ORT C API.
 //
 // Unlike the detection-only session this one is model-shape agnostic:
 // every declared input name is captured at Load, Run() feeds named
@@ -78,6 +68,22 @@ std::string ActiveBackendId();
 // fixed square input (BiRefNet/EfficientSAM 1024, detectors 384/640).
 int ProbeInputSquare(const std::string& utf8_path);
 
+enum class Provider { Auto, Cuda, DirectML, Cpu };
+
+struct ProviderOptions {
+    Provider provider = Provider::Auto;  // CUDA, then DirectML
+    int device_id = 0;
+    // Allow unsupported nodes on CPU and retry session creation on CPU.
+    bool allow_cpu_fallback = true;
+};
+
+struct ProviderReport {
+    // Empty until a session is created. This is the configured primary EP,
+    // not a claim that every graph node was assigned to the GPU.
+    std::string selected;
+    std::vector<std::string> failures;
+};
+
 class Session {
 public:
     Session();
@@ -94,6 +100,11 @@ public:
     bool Load(const std::string& utf8_model_path,
               const std::string& backend = "",
               std::string* error_out = nullptr);
+    // Never changes process-wide environment variables. Each retry creates
+    // fresh ORT options so a failed provider cannot affect another attempt.
+    bool LoadWithOptions(const std::string& utf8_model_path, const ProviderOptions& options,
+                         std::string* error_out = nullptr);
+    const ProviderReport& Providers() const;
     bool IsLoaded() const;
     const std::string& BackendId() const;  // "" until Load succeeds
 
@@ -114,6 +125,8 @@ public:
              std::string* error_out = nullptr);
 
 private:
+    bool LoadImpl(const std::string& path, const std::string& backend,
+                  const ProviderOptions* options, std::string* error_out);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

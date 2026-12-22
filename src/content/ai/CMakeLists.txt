@@ -106,6 +106,10 @@ elseif(TARGET ONNX::onnx)
 endif()
 
 find_package(onnxruntime QUIET)
+if(WIN32 AND XER_ORT_RUNTIME_DLLS)
+    # tools/build-deps/onnxruntime includes dynamically loaded provider DLLs.
+    file(COPY ${XER_ORT_RUNTIME_DLLS} DESTINATION "${CMAKE_BINARY_DIR}/bin")
+endif()
 # Target names differ by provider: MSYS2 clang64 and the vcpkg port both
 # export onnxruntime::onnxruntime; older packages used a bare
 # "onnxruntime" or ONNX::onnxruntime name. XER_AI_HAS_ONNX means "the
@@ -518,8 +522,7 @@ endif()
 # binder.
 #
 # Backend: onnxruntime::onnxruntime -> XER_AI_FO_ONNXRUNTIME (ORT C API,
-# CPU EP). OpenCV support was removed project-wide — opencv is no
-# longer a project dependency.
+# with CUDA, DirectML or CPU selected by the session).
 # ---------------------------------------------------------------------------
 set(_fo_libs "")
 set(_fo_defs "")

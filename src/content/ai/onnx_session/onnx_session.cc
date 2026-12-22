@@ -25,7 +25,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <map>
+#include <limits>
 #include <sstream>
 #include <thread>
 
@@ -41,6 +41,10 @@
 
 #if defined(XER_AI_ONNX_ONNXRUNTIME)
 #include <onnxruntime_c_api.h>
+#if defined(_WIN32) && ORT_API_VERSION >= 12 && __has_include(<dml_provider_factory.h>) && __has_include(<DirectML.h>)
+#include <dml_provider_factory.h>
+#define XER_ORT_DIRECTML 1
+#endif
 #endif
 
 
@@ -95,31 +99,11 @@ std::string ProbeDlls(const std::string& names) {
 }
 #endif
 
-// loadable flag for one backend — cached: the probe outcome does not
-// change mid-session (a DLL that appeared later is picked up anyway
-// since LoadLibrary re-runs per call is cheap enough to leave live).
-bool BackendLoadable(const char* dlls) {
+std::filesystem::path ModelPath(const std::string& utf8) {
 #if defined(_WIN32)
-    static std::map<std::string, bool> cache;
-    const std::string key(dlls != nullptr ? dlls : "");
-    if (const auto it = cache.find(key); it != cache.end()) {
-        return it->second;
-    }
-    if (key.empty()) return (cache[key] = true);   // nothing to probe
-    const bool ok = ProbeDlls(key).empty();
-    return (cache[key] = ok);
+    return Utf8ToWide(utf8);
 #else
-    (void)dlls;
-    return true;   // ELF imports resolve at load — linked == loadable
-#endif
-}
-
-std::string FirstProbeFailure(const char* dlls) {
-#if defined(_WIN32)
-    return ProbeDlls(dlls != nullptr ? dlls : "");
-#else
-    (void)dlls;
-    return {};
+    return utf8;
 #endif
 }
 
@@ -255,7 +239,7 @@ struct SessionImpl {
 // declared name at position i when its `name` is empty. Returns the
 // resolved names (same order as `inputs`) or false with an error when
 // a name cannot be resolved.
-bool ResolveInputNames(const SessionImpl& s,
+[[maybe_unused]] bool ResolveInputNames(const SessionImpl& s,
                        const std::vector<Input>& inputs,
                        std::vector<std::string>* resolved,
                        std::string* error_out) {
@@ -343,6 +327,13 @@ struct OrtSessionImpl final : SessionImpl {
                         *error_out = "input '" + resolved[i] +
                                      "' has a negative dim";
                     }
+                    release_inputs();
+                    return false;
+                }
+                const size_t bytes = in.data_i64 ? sizeof(std::int64_t) : sizeof(float);
+                if (count && static_cast<std::uint64_t>(d) >
+                                 std::numeric_limits<size_t>::max() / bytes / count) {
+                    if (error_out) *error_out = "input tensor too large: " + resolved[i];
                     release_inputs();
                     return false;
                 }
@@ -442,8 +433,67 @@ struct OrtSessionImpl final : SessionImpl {
     }
 };
 
+// The generic name-based ORT API does not support all providers. Use the
+// vendor APIs from the linked runtime so CPU-only builds need no GPU SDK.
+bool ConfigureProvider(OrtSessionImpl& s, const ProviderOptions& options, std::string* error) {
+    if (options.provider == Provider::Cpu) return true;
+#if ORT_API_VERSION >= 12
+    const auto* api = s.api;
+    const auto failed = [&](OrtStatus* status, const char* name) {
+        return !s.Check(status, name, error).empty();
+    };
+    char** providers = nullptr;
+    int count = 0;
+    if (failed(api->GetAvailableProviders(&providers, &count), "GetAvailableProviders")) return false;
+    const char* name = options.provider == Provider::Cuda ? "CUDAExecutionProvider" : "DmlExecutionProvider";
+    bool found = false;
+    for (int i = 0; i < count; ++i) found |= std::strcmp(name, providers[i]) == 0;
+    if (failed(api->ReleaseAvailableProviders(providers, count), "ReleaseAvailableProviders")) return false;
+    if (!found) {
+        *error = "provider absent from ONNX Runtime";
+        return false;
+    }
+    if (!options.allow_cpu_fallback) {
+#if ORT_API_VERSION >= 16
+        if (failed(api->AddSessionConfigEntry(s.opts, "session.disable_cpu_ep_fallback", "1"),
+                   "disable_cpu_ep_fallback")) return false;
+#else
+        *error = "strict GPU mode requires ONNX Runtime 1.16 or later";
+        return false;
+#endif
+    }
+    if (options.provider == Provider::Cuda) {
+        OrtCUDAProviderOptionsV2* cuda = nullptr;
+        if (failed(api->CreateCUDAProviderOptions(&cuda), "CreateCUDAProviderOptions")) return false;
+        const std::unique_ptr<OrtCUDAProviderOptionsV2, decltype(api->ReleaseCUDAProviderOptions)>
+            owned(cuda, api->ReleaseCUDAProviderOptions);
+        const auto device = std::to_string(options.device_id);
+        const char* keys[] = {"device_id"};
+        const char* values[] = {device.c_str()};
+        return !failed(api->UpdateCUDAProviderOptions(cuda, keys, values, 1), "CUDA device") &&
+               !failed(api->SessionOptionsAppendExecutionProvider_CUDA_V2(s.opts, cuda), "CUDA registration");
+    }
+#if defined(XER_ORT_DIRECTML)
+    const void* table = nullptr;
+    if (failed(api->GetExecutionProviderApi("DML", ORT_API_VERSION, &table), "GetExecutionProviderApi(DML)") ||
+        !table) return false;
+    const auto* dml = static_cast<const OrtDmlApi*>(table);
+    return !failed(api->DisableMemPattern(s.opts), "DisableMemPattern") &&
+           !failed(api->SetSessionExecutionMode(s.opts, ORT_SEQUENTIAL), "ORT_SEQUENTIAL") &&
+           !failed(dml->SessionOptionsAppendExecutionProvider_DML(s.opts, options.device_id), "DML registration");
+#else
+    *error = "DirectML requires Windows and the ONNX Runtime DirectML SDK";
+    return false;
+#endif
+#else
+    (void)s;
+    *error = "accelerated inference requires ONNX Runtime 1.12 or later";
+    return false;
+#endif
+}
+
 std::unique_ptr<SessionImpl> MakeOrtSession(
-    const std::string& model_path, std::string* error_out) {
+    const std::string& model_path, const ProviderOptions* options, std::string* error_out) {
     auto s = std::make_unique<OrtSessionImpl>();
     const OrtApiBase* base = OrtGetApiBase();
     if (base == nullptr) {
@@ -476,14 +526,10 @@ std::unique_ptr<SessionImpl> MakeOrtSession(
     (void)s->Check(api->SetSessionGraphOptimizationLevel(
                        s->opts, ORT_ENABLE_ALL),
                    "SetSessionGraphOptimizationLevel", nullptr);
-    // Execution-provider selection (NVIDIA CUDA/TensorRT, Intel OpenVINO).
-    // Priority order comes from XER_ONNX_EP (comma-separated) or defaults to
-    // hardware accelerators before CPU. Append failures are non-fatal: the
-    // runtime falls back to the CPU provider regardless, so probing every
-    // requested EP costs nothing when the hardware or the provider plugin
-    // is absent.
+    if (options && !ConfigureProvider(*s, *options, error_out)) return nullptr;
+    // Preserve the environment-controlled policy for callers of the older Load API.
 #if defined(ORT_API_VERSION) && ORT_API_VERSION >= 16
-    if (api->SessionOptionsAppendExecutionProvider != nullptr) {
+    if (!options && api->SessionOptionsAppendExecutionProvider != nullptr) {
         std::vector<std::string> eps;
         if (const char* env = std::getenv("XER_ONNX_EP")) {
             std::string cur;
@@ -593,6 +639,33 @@ std::unique_ptr<SessionImpl> MakeOrtSession(
     }
     return s;
 }
+
+std::unique_ptr<SessionImpl> SelectOrtSession(const std::string& path, const ProviderOptions& options,
+                                              ProviderReport& report, std::string* error) {
+    for (auto provider : {Provider::Cuda, Provider::DirectML, Provider::Cpu}) {
+        if (provider == Provider::Cpu) {
+            if (options.provider != Provider::Cpu && !options.allow_cpu_fallback) continue;
+        } else if (options.provider != Provider::Auto && options.provider != provider) {
+            continue;
+        }
+        const char* name = provider == Provider::Cuda ? "CUDA" :
+                           provider == Provider::DirectML ? "DirectML" : "CPU";
+        ProviderOptions attempt = options;
+        attempt.provider = provider;
+        std::string reason;
+        if (auto session = MakeOrtSession(path, &attempt, &reason)) {
+            report.selected = name;
+            return session;
+        }
+        report.failures.emplace_back(std::string(name) + ": " +
+                                     (reason.empty() ? "session creation failed" : reason));
+    }
+    for (const auto& message : report.failures) {
+        if (!error->empty()) *error += " | ";
+        *error += message;
+    }
+    return nullptr;
+}
 #endif  // XER_AI_ONNX_ONNXRUNTIME
 
 
@@ -606,14 +679,17 @@ std::vector<BackendInfo> Backends() {
         b.id = "onnxruntime";
 #if defined(XER_AI_ONNX_ONNXRUNTIME)
         b.linked = true;
-        b.loadable = BackendLoadable(XER_AI_ONNX_ORT_DLLS);
+#if defined(_WIN32)
+        // The configured DLL list is constant. C++ static initialization is
+        // thread-safe, including concurrent first loads from multiple engines.
+        static const std::string miss = ProbeDlls(XER_AI_ONNX_ORT_DLLS);
+#else
+        static const std::string miss;
+#endif
+        b.loadable = miss.empty();
         if (b.loadable) {
-            b.detail = "ORT C API; onnxruntime.dll delay-loaded + "
-                       "LoadLibrary-probed; CPU EP (MSYS2 ORT has no "
-                       "DirectML provider)";
+            b.detail = "ORT C API, execution provider selected at model load";
         } else {
-            const std::string miss =
-                FirstProbeFailure(XER_AI_ONNX_ORT_DLLS);
             b.detail = "runtime probe failed" +
                        (miss.empty() ? std::string()
                                      : ": cannot load " + miss +
@@ -656,7 +732,7 @@ int ProbeInputSquare(const std::string& utf8_path) {
     // Only the header matters, but the graph is a single length-
     // delimited field so the whole file is read. Called once per
     // Session consumer load.
-    std::ifstream in{std::filesystem::path(utf8_path),
+    std::ifstream in{ModelPath(utf8_path),
                      std::ios::binary};
     if (!in) return 0;
     std::vector<std::uint8_t> buf(
@@ -699,6 +775,7 @@ int ProbeInputSquare(const std::string& utf8_path) {
 struct Session::Impl {
     std::unique_ptr<SessionImpl> session;
     std::string backend_id;
+    ProviderReport providers;
     bool ready = false;
 };
 
@@ -710,14 +787,31 @@ Session& Session::operator=(Session&&) noexcept = default;
 bool Session::Load(const std::string& utf8_model_path,
                    const std::string& backend,
                    std::string* error_out) {
+    return LoadImpl(utf8_model_path, backend, nullptr, error_out);
+}
+
+bool Session::LoadWithOptions(const std::string& path, const ProviderOptions& options, std::string* error_out) {
+    return LoadImpl(path, "", &options, error_out);
+}
+
+const ProviderReport& Session::Providers() const { return impl_->providers; }
+
+bool Session::LoadImpl(const std::string& utf8_model_path, const std::string& backend,
+                       const ProviderOptions* options, std::string* error_out) {
+    if (error_out) error_out->clear();
+    impl_->providers = {};
     impl_->session.reset();
     impl_->ready = false;
     impl_->backend_id.clear();
 
+    if (options && options->device_id < 0) {
+        if (error_out) *error_out = "device_id must be non-negative";
+        return false;
+    }
     std::error_code ec;
     if (utf8_model_path.empty() ||
         !std::filesystem::is_regular_file(
-            std::filesystem::path(utf8_model_path), ec)) {
+            ModelPath(utf8_model_path), ec)) {
         if (error_out) {
             *error_out = "model file not found: " +
                          (utf8_model_path.empty()
@@ -731,10 +825,12 @@ bool Session::Load(const std::string& utf8_model_path,
         -> std::unique_ptr<SessionImpl> {
 #if defined(XER_AI_ONNX_ONNXRUNTIME)
         if (std::strcmp(id, "onnxruntime") == 0) {
-            return MakeOrtSession(utf8_model_path, try_err);
+            if (options) return SelectOrtSession(utf8_model_path, *options, impl_->providers, try_err);
+            return MakeOrtSession(utf8_model_path, nullptr, try_err);
         }
 #endif
         (void)id;
+        (void)try_err;
         return nullptr;
     };
     const auto can_use = [](const BackendInfo& b) {

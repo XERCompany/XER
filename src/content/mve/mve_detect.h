@@ -10,12 +10,11 @@
 // Model input [1,3,S,S] float32 RGB normalized to [0,1].
 
 #include "mve_image.h"
+#include "mve_inference.h"
 
 #include <memory>
 #include <string>
 #include <vector>
-
-namespace XER::AI::Onnx { struct TensorView; }
 
 namespace XER::MVE {
 
@@ -55,7 +54,9 @@ public:
     ObjectDetector& operator=(const ObjectDetector&) = delete;
 
     // Load an ONNX model through the first available AI backend.
-    bool Load(const std::string& model_path, std::string* error_out = nullptr);
+    bool Load(const std::string& model_path, std::string* error_out = nullptr,
+              const InferenceOptions& options = {});
+    const ProviderReport& Providers() const;
     bool IsLoaded() const;
     std::string BackendId() const;
 

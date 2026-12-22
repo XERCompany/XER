@@ -64,9 +64,14 @@ struct FaceDetector::Impl {
 FaceDetector::FaceDetector() : impl_(std::make_unique<Impl>()) {}
 FaceDetector::~FaceDetector() = default;
 
-bool FaceDetector::Load(const std::string& model_path, std::string* error_out) {
+const ProviderReport& FaceDetector::Providers() const {
+    return impl_->session.Providers();
+}
+
+bool FaceDetector::Load(const std::string& model_path, std::string* error_out,
+                        const InferenceOptions& options) {
     impl_->loaded = false;
-    if (!impl_->session.Load(model_path, "", error_out)) {
+    if (!impl_->session.LoadWithOptions(model_path, options, error_out)) {
         return false;
     }
     impl_->loaded = true;
@@ -194,9 +199,14 @@ struct FaceMesh::Impl {
 FaceMesh::FaceMesh() : impl_(std::make_unique<Impl>()) {}
 FaceMesh::~FaceMesh() = default;
 
-bool FaceMesh::Load(const std::string& model_path, std::string* error_out) {
+const ProviderReport& FaceMesh::Providers() const {
+    return impl_->session.Providers();
+}
+
+bool FaceMesh::Load(const std::string& model_path, std::string* error_out,
+                    const InferenceOptions& options) {
     impl_->loaded = false;
-    if (!impl_->session.Load(model_path, "", error_out)) {
+    if (!impl_->session.LoadWithOptions(model_path, options, error_out)) {
         return false;
     }
     impl_->loaded = true;
@@ -271,9 +281,14 @@ struct AgeEstimator::Impl {
 AgeEstimator::AgeEstimator() : impl_(std::make_unique<Impl>()) {}
 AgeEstimator::~AgeEstimator() = default;
 
-bool AgeEstimator::Load(const std::string& model_path, std::string* error_out) {
+const ProviderReport& AgeEstimator::Providers() const {
+    return impl_->session.Providers();
+}
+
+bool AgeEstimator::Load(const std::string& model_path, std::string* error_out,
+                        const InferenceOptions& options) {
     impl_->loaded = false;
-    if (!impl_->session.Load(model_path, "", error_out)) {
+    if (!impl_->session.LoadWithOptions(model_path, options, error_out)) {
         return false;
     }
     impl_->loaded = true;

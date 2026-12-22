@@ -1,0 +1,43 @@
+name: MVE inference
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/content/mve/**'
+      - 'src/content/ai/onnx_session/**'
+      - 'tools/build-deps/onnxruntime/**'
+      - 'tests/mve/**'
+      - '.github/workflows/mve.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inference:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            provider: directml
+          - os: ubuntu-24.04
+            provider: cuda
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install ONNX Runtime
+        run: |
+          cmake -S tools/build-deps/onnxruntime -B out/ort -DXER_ORT_VARIANT=${{ matrix.provider }}
+          cmake --build out/ort --config Release --target onnxruntime
+      - name: Compile MVE
+        run: |
+          cmake -S tests/mve -B out/mve -DXER_MVE_TEST_ORT=ON -DCMAKE_BUILD_TYPE=Release
+          cmake --build out/mve --config Release --parallel 3
+      # Hosted runners may lack GPUs. Print the selected EP and verify fallback.
+      - name: Run smoke and inference tests
+        run: ctest --test-dir out/mve -C Release --verbose

@@ -11,6 +11,7 @@
 // dictionary handling are hand-written.
 
 #include "mve_image.h"
+#include "mve_inference.h"
 
 #include <memory>
 #include <string>
@@ -38,11 +39,14 @@ public:
     OcrEngine& operator=(const OcrEngine&) = delete;
 
     // Detection model: input [1,3,H,W] normalized, output probability map.
-    bool LoadDetector(const std::string& onnx_path, std::string* error_out = nullptr);
+    bool LoadDetector(const std::string& onnx_path, std::string* error_out = nullptr,
+                      const InferenceOptions& options = {});
     // Recognition model: input [1,3,48,W] normalized (W variable), output
     // [1, T, num_chars+1] per-timestep class scores.
     bool LoadRecognizer(const std::string& onnx_path, const std::string& dict_path,
-                        std::string* error_out = nullptr);
+                        std::string* error_out = nullptr, const InferenceOptions& options = {});
+    const ProviderReport& DetectorProviders() const;
+    const ProviderReport& RecognizerProviders() const;
     bool Ready() const;
 
     OcrResult Recognize(const RgbaImage& image, std::string* error_out = nullptr);

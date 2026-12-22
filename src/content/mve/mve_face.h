@@ -10,6 +10,7 @@
 #include "mve_face_template.h"
 #include "mve_detect.h"
 #include "mve_image.h"
+#include "mve_inference.h"
 
 #include <memory>
 #include <string>
@@ -42,7 +43,9 @@ public:
     ~FaceDetector();
     FaceDetector(const FaceDetector&) = delete;
 
-    bool Load(const std::string& model_path, std::string* error_out = nullptr);
+    bool Load(const std::string& model_path, std::string* error_out = nullptr,
+              const InferenceOptions& options = {});
+    const ProviderReport& Providers() const;
     bool IsLoaded() const;
     std::vector<FaceBox> Detect(const RgbaImage& image, float confidence_threshold = 0.5f,
                                 std::string* error_out = nullptr);
@@ -66,7 +69,9 @@ public:
     ~FaceMesh();
     FaceMesh(const FaceMesh&) = delete;
 
-    bool Load(const std::string& model_path, std::string* error_out = nullptr);
+    bool Load(const std::string& model_path, std::string* error_out = nullptr,
+              const InferenceOptions& options = {});
+    const ProviderReport& Providers() const;
     bool IsLoaded() const;
     FaceMeshResult Extract(const RgbaImage& image, const FaceBox& face, std::string* error_out = nullptr);
 
@@ -83,7 +88,9 @@ public:
     ~AgeEstimator();
     AgeEstimator(const AgeEstimator&) = delete;
 
-    bool Load(const std::string& model_path, std::string* error_out = nullptr);
+    bool Load(const std::string& model_path, std::string* error_out = nullptr,
+              const InferenceOptions& options = {});
+    const ProviderReport& Providers() const;
     bool IsLoaded() const;
     // Returns -1 on failure.
     float EstimateAge(const RgbaImage& image, const FaceBox& face, std::string* error_out = nullptr);

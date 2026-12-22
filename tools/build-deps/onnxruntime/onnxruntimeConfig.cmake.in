@@ -1,0 +1,16 @@
+set(onnxruntime_VERSION "@version@")
+if(TARGET onnxruntime::onnxruntime)
+    return()
+endif()
+get_filename_component(_ort "${CMAKE_CURRENT_LIST_DIR}/../../../opt/onnxruntime-@variant@" ABSOLUTE)
+add_library(onnxruntime::onnxruntime SHARED IMPORTED GLOBAL)
+set_target_properties(onnxruntime::onnxruntime PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "${_ort}/include")
+if(WIN32)
+    set_target_properties(onnxruntime::onnxruntime PROPERTIES
+        IMPORTED_IMPLIB "${_ort}/lib/onnxruntime.lib"
+        IMPORTED_LOCATION "${_ort}/lib/onnxruntime.dll")
+    file(GLOB XER_ORT_RUNTIME_DLLS "${_ort}/lib/onnxruntime*.dll" "${_ort}/lib/DirectML.dll")
+else()
+    set_target_properties(onnxruntime::onnxruntime PROPERTIES IMPORTED_LOCATION "${_ort}/lib/libonnxruntime.so")
+endif()
+unset(_ort)

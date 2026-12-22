@@ -27,6 +27,10 @@ struct LiveOptions {
 class VisionEngine {
 public:
     VisionEngine();
+    explicit VisionEngine(InferenceOptions options);
+
+    // Inspect model-specific registration failures even after a successful fallback.
+    ModelProviders Providers() const;
     ~VisionEngine();
     VisionEngine(const VisionEngine&) = delete;
     VisionEngine& operator=(const VisionEngine&) = delete;
@@ -114,6 +118,7 @@ public:
 
 private:
     uint8_t frame_r = 0, frame_g = 230, frame_b = 180;
+    InferenceOptions inference_;
     ObjectDetector object_detector_;
     FaceDetector face_detector_;
     FaceMesh face_mesh_;

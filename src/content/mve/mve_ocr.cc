@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <fstream>
+#include <filesystem>
 #include <sstream>
 
 namespace XER::MVE {
@@ -59,16 +60,20 @@ struct OcrEngine::Impl {
 OcrEngine::OcrEngine() : impl_(std::make_unique<Impl>()) {}
 OcrEngine::~OcrEngine() = default;
 
-bool OcrEngine::LoadDetector(const std::string& onnx_path, std::string* error_out) {
-    impl_->det_loaded = impl_->det_session.Load(onnx_path, "", error_out);
+const ProviderReport& OcrEngine::DetectorProviders() const { return impl_->det_session.Providers(); }
+const ProviderReport& OcrEngine::RecognizerProviders() const { return impl_->rec_session.Providers(); }
+
+bool OcrEngine::LoadDetector(const std::string& onnx_path, std::string* error_out,
+                             const InferenceOptions& options) {
+    impl_->det_loaded = impl_->det_session.LoadWithOptions(onnx_path, options, error_out);
     return impl_->det_loaded;
 }
 
 bool OcrEngine::LoadRecognizer(const std::string& onnx_path, const std::string& dict_path,
-                               std::string* error_out) {
+                               std::string* error_out, const InferenceOptions& options) {
     // Dictionary: one character per line (PP-OCR format). UTF-8 multi-byte
     // characters stay intact since each line is appended as a unit.
-    std::ifstream file(dict_path);
+    std::ifstream file{std::filesystem::path(std::u8string(dict_path.begin(), dict_path.end()))};
     if (!file) {
         if (error_out) {
             *error_out = "dictionary not readable: " + dict_path;
@@ -78,6 +83,7 @@ bool OcrEngine::LoadRecognizer(const std::string& onnx_path, const std::string& 
     std::vector<std::string> dictionary;
     std::string line;
     while (std::getline(file, line)) {
+        if (dictionary.empty() && line.starts_with("\xef\xbb\xbf")) line.erase(0, 3);
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
@@ -91,7 +97,7 @@ bool OcrEngine::LoadRecognizer(const std::string& onnx_path, const std::string& 
         }
         return false;
     }
-    impl_->rec_loaded = impl_->rec_session.Load(onnx_path, "", error_out);
+    impl_->rec_loaded = impl_->rec_session.LoadWithOptions(onnx_path, options, error_out);
     if (impl_->rec_loaded) impl_->dictionary = std::move(dictionary);
     return impl_->rec_loaded;
 }
@@ -114,18 +120,26 @@ std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confide
         }
         return {};
     }
-    // PP-OCR recognition geometry: height fixed at 48, width scaled by aspect
-    // and clamped to [48, 320].
-    constexpr int kHeight = 48;
-    const float aspect = static_cast<float>(line_image.width) / std::max(1, line_image.height);
-    const int width = std::clamp(static_cast<int>(std::lround(aspect * kHeight)), kHeight, 320);
-    const RgbaImage resized = ResizeBilinear(line_image, width, kHeight);
+    // Preserve the aspect ratio when a recognizer has a fixed input width.
+    // Pad unused columns with zero in normalized space, as in PP-OCR.
+    const auto shape = impl_->rec_session.InputDims(0);
+    if (shape.size() != 4 || shape[0] > 1 || (shape[1] > 0 && shape[1] != 3) ||
+        shape[2] > 256 || shape[3] > 4096) {
+        if (error_out) *error_out = "expected OCR recognizer input [1,3,H,W] up to 256x4096";
+        return {};
+    }
+    const int height = shape[2] > 0 ? static_cast<int>(shape[2]) : 48;
+    const double aspect = static_cast<double>(line_image.width) / line_image.height;
+    const int scaled = static_cast<int>(std::clamp(std::round(aspect * height), 1.0, 4096.0));
+    const int width = shape[3] > 0 ? static_cast<int>(shape[3]) : std::clamp(scaled, height, 320);
+    const int used = shape[3] > 0 ? std::min(scaled, width) : width;
+    const RgbaImage resized = ResizeBilinear(line_image, used, height);
 
     // Normalize to [-1, 1] (PP-OCR convention: (x/255 - 0.5) / 0.5).
-    std::vector<float> tensor(static_cast<size_t>(3) * kHeight * width);
-    const size_t plane = static_cast<size_t>(kHeight) * width;
-    for (int y = 0; y < kHeight; ++y) {
-        for (int x = 0; x < width; ++x) {
+    std::vector<float> tensor(static_cast<size_t>(3) * height * width);
+    const size_t plane = static_cast<size_t>(height) * width;
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < used; ++x) {
             const uint8_t* px = resized.Pixel(x, y);
             const size_t idx = static_cast<size_t>(y) * width + x;
             tensor[idx] = (px[0] / 255.0f - 0.5f) / 0.5f;
@@ -136,7 +150,7 @@ std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confide
 
     AI::Onnx::Input input;
     input.name = impl_->rec_session.InputNames().empty() ? std::string() : impl_->rec_session.InputNames()[0];
-    input.dims = {1, 3, kHeight, width};
+    input.dims = {1, 3, height, width};
     input.data = tensor.data();
     std::vector<AI::Onnx::TensorView> outs;
     if (!impl_->rec_session.Run({input}, &outs, error_out) || outs.empty()) {
@@ -152,6 +166,13 @@ std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confide
     // Output [1, T, classes] (or [T, classes]).
     const int timesteps = static_cast<int>(out.dims[out.dims.size() - 2]);
     const int classes = static_cast<int>(out.dims[out.dims.size() - 1]);
+    // Some PP-OCR exports include a final space but omit it from the file.
+    if (classes == static_cast<int>(impl_->dictionary.size()) + 2 &&
+        impl_->dictionary.back() != " ") impl_->dictionary.emplace_back(" ");
+    if (classes != static_cast<int>(impl_->dictionary.size()) + 1) {
+        if (error_out) *error_out = "OCR class count does not match the dictionary";
+        return {};
+    }
     return CtcGreedyDecode(out.data, timesteps, classes, impl_->dictionary, confidence_out);
 }
 
@@ -175,8 +196,15 @@ OcrResult OcrEngine::Recognize(const RgbaImage& image, std::string* error_out) {
     }
     // Dimensions must be multiples of 32 for the DB backbone.
     auto round32 = [](float v) { return std::max(32, static_cast<int>(v) / 32 * 32); };
-    const int det_w = round32(image.width * scale);
-    const int det_h = round32(image.height * scale);
+    const auto shape = impl_->det_session.InputDims(0);
+    if (shape.size() != 4 || shape[0] > 1 || (shape[1] > 0 && shape[1] != 3) ||
+        shape[2] > 4096 || shape[3] > 4096) {
+        result.error = "expected OCR detector input [1,3,H,W] up to 4096x4096";
+        if (error_out) *error_out = result.error;
+        return result;
+    }
+    const int det_w = shape[3] > 0 ? static_cast<int>(shape[3]) : round32(image.width * scale);
+    const int det_h = shape[2] > 0 ? static_cast<int>(shape[2]) : round32(image.height * scale);
     const RgbaImage resized = ResizeBilinear(image, det_w, det_h);
     std::vector<float> tensor(static_cast<size_t>(3) * det_h * det_w);
     const size_t plane = static_cast<size_t>(det_h) * det_w;
