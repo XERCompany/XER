@@ -1,4 +1,5 @@
 #include "mve_engine.h"
+#include "mve_clip_tokenizer.h"
 
 #include <array>
 #include <cmath>
@@ -13,7 +14,95 @@ using namespace XER::MVE;
     return 1; \
 } } while (false)
 
+static int TestClip() {
+    std::string error;
+    detail::ClipTokenizer tokenizer;
+    CHECK(!tokenizer.Load("clip.json", "bad.txt", &error) && !error.empty());
+    CHECK(tokenizer.Load("clip.json", "merges.txt", &error));
+    CHECK(tokenizer.Encode("  DOG \tCat!12", 7, &error) ==
+          std::vector<int64_t>({516, 513, 515, 289, 305, 306, 517}));
+    CHECK(tokenizer.Encode("dog's", 5, &error) == std::vector<int64_t>({516, 513, 39, 371, 517}));
+    CHECK(tokenizer.Encode("\xd0\xaf", 4, &error) == std::vector<int64_t>({516, 209, 399, 517}));
+    CHECK(tokenizer.Encode("dog cat", 3, &error).empty() && !error.empty());
+    CHECK(tokenizer.Encode(std::string(513, 'a'), 77, &error).empty() && !error.empty());
+    CHECK(tokenizer.Encode("\xed\xa0\x80", 77, &error).empty() && !error.empty());
+    CHECK(tokenizer.Encode("\xf0\x90", 77, &error).empty() && !error.empty());
+
+    VisionEngine engine({InferenceProvider::Cpu});
+    ClipModelFiles files{"vision.onnx", "masked.onnx", "clip.json", "merges.txt"};
+    auto search = engine.OpenClipSearch(files, &error);
+    CHECK(search && error.empty());
+    CHECK(search->TextProvider().selected == "CPU" && search->VisionProvider().selected == "CPU");
+    CHECK(search->SearchText("dog", 1, &error).empty() && error.empty());
+    CHECK(search->EmbedText("cat dog", &error) == std::vector<float>({0.6f, 0.8f, 0}));
+    CHECK(search->EmbedText("unknown", &error).empty() && !error.empty());
+    CHECK(search->EmbedText("fox", &error).empty() && !error.empty());  // zero vector
+    CHECK(search->EmbedText(" \t ", &error).empty() && !error.empty());
+
+    RgbaImage red(2, 2), green(2, 2), wide(6, 2);
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 6; ++x) {
+            wide.Pixel(x, y)[x == 2 || x == 3 ? 0 : 1] = 255;
+            if (x < 2) {
+                red.Pixel(x, y)[0] = 255;
+                green.Pixel(x, y)[1] = 255;
+            }
+        }
+    }
+    CHECK(search->EmbedImage(wide, &error) == search->EmbedImage(red, &error));
+    CHECK(!search->IndexImage("", red, &error) && !error.empty());
+    CHECK(search->IndexImage("first", wide, &error));
+    CHECK(search->IndexImage("second", green, &error));
+    CHECK(!search->IndexImage("first", {}, &error) && !error.empty());
+    auto hits = search->SearchText("DOG", 10, &error);
+    CHECK(hits.size() == 2 && hits[0].name == "first" && hits[0].similarity > hits[1].similarity);
+    hits = search->SearchImage(green, 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "second" && hits[0].similarity > 0.999f);
+    CHECK(search->SearchText("dog", 0, &error).empty() && error.empty());
+    CHECK(search->SearchText("fox", 2, &error).empty() && !error.empty());
+
+    const std::vector<std::string> labels{"Dog", "Cat"};
+    CHECK(search->SetLabels(labels, &error));
+    CHECK(!search->SetLabels(std::vector<std::string>{"Cat", "Cat"}, &error) && !error.empty());
+    CHECK(!search->SetLabels(std::vector<std::string>{"Cat", "fox"}, &error) && !error.empty());
+    hits = search->ClassifyIndexed("first", 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "Dog" && error.empty());
+    CHECK(search->IndexImage("first", green, &error) && search->ImageCount() == 2);
+    hits = search->SearchIndexed("second", 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "first" && hits[0].similarity > 0.999f);
+    hits = search->SearchIndexed("first", std::numeric_limits<size_t>::max(), &error);
+    CHECK(hits.size() == 1 && hits[0].name == "second");
+    hits = search->ClassifyIndexed("first", 2, &error);
+    CHECK(hits.size() == 2 && hits[0].name == "Cat");
+    CHECK(search->RemoveImage("first") && !search->RemoveImage("first"));
+    CHECK(search->SearchIndexed("second", 1, &error).empty() && error.empty());
+    CHECK(search->SearchIndexed("first", 1, &error).empty() && !error.empty());
+    CHECK(search->ClassifyIndexed("first", 1, &error).empty() && !error.empty());
+    hits = search->ClassifyIndexed("second", 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "Cat");
+    search->ClearImages();
+    CHECK(search->ImageCount() == 0);
+    hits = search->Classify(red, 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "Dog");
+    CHECK(search->SetLabels({}, &error) && search->Classify(red, 1, &error).empty() && error.empty());
+
+    files.text = "unmasked.onnx";
+    search = engine.OpenClipSearch(files, &error);
+    CHECK(search && search->SetLabels(labels, &error));
+    hits = search->Classify(green, 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "Cat");
+    files.vision = "wrong_width.onnx";
+    search = engine.OpenClipSearch(files, &error);
+    CHECK(search && search->IndexImage("a", green, &error));
+    CHECK(search->SearchText("dog", 1, &error).empty() && !error.empty());
+    files.text = "decoder.onnx";
+    CHECK(!engine.OpenClipSearch(files, &error) && !error.empty());
+    return 0;
+}
+
+
 int main(int argc, char** argv) {
+    if (TestClip()) return 1;
     std::string error;
     XER::AI::Onnx::Session session;
     const std::array<float, 12> values = {-1, 2, 3, -4};

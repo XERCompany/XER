@@ -10,6 +10,7 @@
 #include "mve_analysis.h"
 #include "mve_camera.h"
 #include "mve_caption.h"
+#include "mve_clip.h"
 #include "mve_image_model.h"
 
 namespace XER::MVE {
@@ -51,6 +52,11 @@ public:
     // provider policy. The handle can outlive the engine.
     std::unique_ptr<ImageModel> OpenImageModel(const std::string& path,
         const ImageModelOptions& options = {}, std::string* error_out = nullptr) const;
+
+    // Search photos with natural language or rank user-supplied labels.
+    // The handle inherits the engine's provider policy and owns its gallery.
+    std::unique_ptr<ClipSearch> OpenClipSearch(const ClipModelFiles& files,
+                                               std::string* error_out = nullptr) const;
 
     // Both models and the dictionary are replaced together on success.
     bool LoadOcr(const std::string& detector, const std::string& recognizer,

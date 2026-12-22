@@ -15,6 +15,9 @@ struct ImageModelOptions {
     // Target size for dynamic input axes. Zero uses the source or tile size.
     // Fixed model dimensions always take precedence.
     int dynamic_width = 0, dynamic_height = 0;
+    // Embed() only. Preserve aspect ratio by sampling the centered
+    // rectangle that fits the input shape. Segmentation needs the full frame.
+    bool center_crop = false;
 };
 
 // One local, single-input ONNX model per task. Call only the method matching
@@ -49,7 +52,8 @@ private:
     // The captioner consumes a borrowed feature tensor while the encoder
     // remains idle. Keep the general-purpose public results owning.
     friend class ImageCaptioner;
-    bool Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error);
+    bool Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error,
+             bool center_crop = false);
     AI::Onnx::Session session_;
     ImageModelOptions options_;
     int width_ = 0, height_ = 0;

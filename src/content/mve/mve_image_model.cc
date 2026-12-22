@@ -19,6 +19,23 @@ bool PlaneShape(const AI::Onnx::TensorView& out) {
            dims[dims.size() - 2] > 0 && dims[dims.size() - 2] <= 8192;
 }
 
+// Map the central region directly to the requested shape. This bounds
+// temporary storage even for very wide panoramas or tall screenshots.
+RgbaImage ResizeCenterCrop(const RgbaImage& image, int w, int h) {
+    const float scale = std::min(static_cast<float>(image.width) / w, static_cast<float>(image.height) / h);
+    const float left = (image.width - scale * w) * 0.5f;
+    const float top = (image.height - scale * h) * 0.5f;
+    RgbaImage result(w, h);
+    for (int y = 0; y < h; ++y) {
+        const float sy = std::clamp(top + (y + 0.5f) * scale - 0.5f, 0.f, float(image.height - 1));
+        for (int x = 0; x < w; ++x) {
+            const float sx = std::clamp(left + (x + 0.5f) * scale - 0.5f, 0.f, float(image.width - 1));
+            SampleBilinearRgba(image, sx, sy, result.Pixel(x, y));
+        }
+    }
+    return result;
+}
+
 double Norm(std::span<const float> v) {
     double sq = 0;
     for (double value : v) sq += value * value;
@@ -52,7 +69,8 @@ bool ImageModel::Load(const std::string& path, const InferenceOptions& inference
     return true;
 }
 
-bool ImageModel::Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error) {
+bool ImageModel::Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error,
+                     bool center_crop) {
     if (error) error->clear();
     if (!session_.IsLoaded() || !image.Valid()) return Fail(error, "missing model or invalid image");
     const int w = width_ ? width_ : image.width;
@@ -60,7 +78,8 @@ bool ImageModel::Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::
     if (w > 4096 || h > 4096) return Fail(error, "model input exceeds 4096x4096");
     RgbaImage resized;
     if (w != image.width || h != image.height) {
-        resized = ResizeBilinear(image, w, h);
+        const bool crop = center_crop && int64_t(image.width) * h != int64_t(image.height) * w;
+        resized = crop ? ResizeCenterCrop(image, w, h) : ResizeBilinear(image, w, h);
         if (!resized.Valid()) return Fail(error, "could not resize input image");
     }
     const auto& pixels = resized.Valid() ? resized.pixels : image.pixels;
@@ -213,7 +232,7 @@ FloatImage ImageModel::Depth(const RgbaImage& image, std::string* error) {
 
 std::vector<float> ImageModel::Embed(const RgbaImage& image, std::string* error) {
     AI::Onnx::TensorView out;
-    if (!Run(image, out, error)) return {};
+    if (!Run(image, out, error, options_.center_crop)) return {};
     const auto& d = out.dims;
     if (!(d.size() == 1 || (d.size() == 2 && d[0] == 1)) || d.back() > 65536) {
         Fail(error, "expected image embedding [D] or [1,D]");
@@ -232,8 +251,13 @@ std::vector<float> ImageModel::Embed(const RgbaImage& image, std::string* error)
 std::vector<ImageMatch> SearchImages(std::span<const float> query,
                                      std::span<const std::vector<float>> gallery, size_t limit) {
     std::vector<ImageMatch> matches;
+    const auto better = [](const ImageMatch& a, const ImageMatch& b) {
+        return a.similarity == b.similarity ? a.index < b.index : a.similarity > b.similarity;
+    };
     const double q = Norm(query);
     if (!q || !limit) return {};
+    // Keep just the requested top K, with the worst retained match at the root.
+    matches.reserve(std::min(limit, gallery.size()));
     for (size_t i = 0; i < gallery.size(); ++i) {
         const auto& entry = gallery[i];
         if (entry.size() != query.size()) continue;
@@ -241,14 +265,16 @@ std::vector<ImageMatch> SearchImages(std::span<const float> query,
         if (!n) continue;
         double dot = 0;
         for (size_t j = 0; j < query.size(); ++j) dot += static_cast<double>(query[j]) * entry[j];
-        matches.push_back({i, static_cast<float>(std::clamp(dot / (q * n), -1.0, 1.0))});
+        const ImageMatch item{i, static_cast<float>(std::clamp(dot / (q * n), -1.0, 1.0))};
+        if (matches.size() == limit) {
+            if (!better(item, matches.front())) continue;
+            std::pop_heap(matches.begin(), matches.end(), better);
+            matches.pop_back();
+        }
+        matches.push_back(item);
+        std::push_heap(matches.begin(), matches.end(), better);
     }
-    limit = std::min(limit, matches.size());
-    std::partial_sort(matches.begin(), matches.begin() + limit, matches.end(),
-                      [](const ImageMatch& a, const ImageMatch& b) {
-                          return a.similarity == b.similarity ? a.index < b.index : a.similarity > b.similarity;
-                      });
-    matches.resize(limit);
+    std::sort_heap(matches.begin(), matches.end(), better);
     return matches;
 }
 

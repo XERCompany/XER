@@ -164,6 +164,11 @@ std::unique_ptr<ImageModel> VisionEngine::OpenImageModel(const std::string& path
     return model;
 }
 
+std::unique_ptr<ClipSearch> VisionEngine::OpenClipSearch(const ClipModelFiles& files,
+                                                          std::string* error_out) const {
+    return ClipSearch::Open(files, inference_, error_out);
+}
+
 bool VisionEngine::LoadOcr(const std::string& detector, const std::string& recognizer,
                            const std::string& dictionary, std::string* error_out) {
     auto engine = std::make_unique<OcrEngine>();

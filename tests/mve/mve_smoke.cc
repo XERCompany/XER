@@ -401,6 +401,20 @@ static void TestObjectTracker() {
     CHECK(objects[255].track_id && !objects[256].track_id);
 }
 
+static void TestImageSearch() {
+    const std::vector<float> query{1, 0};
+    const std::vector<std::vector<float>> gallery{
+        {-1, 0}, {0, 1}, {1, 1}, {0, 0}, {1}, {1, 0}, {2, 0}, {3, 0},
+        {std::numeric_limits<float>::quiet_NaN(), 0}};
+    auto top = SearchImages(query, gallery, 2);
+    CHECK(top.size() == 2 && top[0].index == 5 && top[1].index == 6);
+    top = SearchImages(query, gallery, 20);
+    CHECK(top.size() == 6 && top[2].index == 7 && top[3].index == 2 && top.back().similarity == -1);
+    CHECK(SearchImages(query, gallery, 0).empty());
+    std::string error;
+    CHECK(!VisionEngine().OpenClipSearch({}, &error) && !error.empty());
+}
+
 static void TestArt() {
     for (const auto style : {QrArtStyle::kSquare, QrArtStyle::kDots, QrArtStyle::kLiquid,
                              QrArtStyle::kRounded, QrArtStyle::kRingsOnly}) {
@@ -426,6 +440,7 @@ int main() {
     TestObjectTracker();
     TestDocumentText();
     TestMatting();
+    TestImageSearch();
     TestArt();
     TestImages();
     TestQuality();

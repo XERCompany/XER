@@ -32,7 +32,7 @@ if(TARGET XER_AIFindObject)
     target_link_libraries(XER_ContentMve PUBLIC XER_AIFindObject)
 endif()
 
-# Use XER's JSON reader for the local GPT-2 vocabulary. Standalone tests
+# Use XER's JSON reader for local GPT-2 and CLIP vocabularies. Standalone tests
 # build just this source without the rest of the node graph subsystem.
 if(TARGET XER_NodeGraph)
     target_link_libraries(XER_ContentMve PRIVATE XER_NodeGraph)

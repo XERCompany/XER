@@ -60,9 +60,61 @@ def caption_models():
     (directory / "short.json").write_text('{"<|endoftext|>":0,"a":1}', encoding="utf-8")
 
 
+def clip_models():
+    # Byte IDs are their original byte values. Final bytes add 256.
+    extra = iter(range(256, 324))
+    alphabet = [chr(i if 33 <= i <= 126 or 161 <= i <= 172 or 174 <= i <= 255 else next(extra))
+                for i in range(256)]
+    pieces = alphabet + [c + "</w>" for c in alphabet]
+    pieces += ["do", "dog</w>", "ca", "cat</w>", "<|startoftext|>", "<|endoftext|>"]
+    vocab = {piece: i for i, piece in enumerate(pieces)}
+    (directory / "clip.json").write_text(json.dumps(vocab), encoding="utf-8")
+    (directory / "merges.txt").write_bytes(b"#version: 0.2\r\nd o\r\ndo g</w>\r\nc a\r\nca t</w>\r\n")
+    (directory / "bad.txt").write_bytes(b"d o\nd o\n")
+
+    def save(name, body):
+        model = field(1, 7) + field(7, body) + field(8, field(2, 13))
+        (directory / (name + ".onnx")).write_bytes(model)
+
+    # Average RGB channels so a centered red patch maps to the dog label.
+    pool = field(1, b"pixel_values") + field(2, b"avg") + field(4, b"GlobalAveragePool")
+    flat = field(1, b"avg") + field(2, b"image_embeds") + field(4, b"Flatten")
+    body = field(1, pool) + field(1, flat) + field(2, b"vision")
+    body += field(11, tensor_info(b"pixel_values", [1, 3, 2, 2]))
+    save("vision", body + field(12, tensor_info(b"image_embeds", [1, 3])))
+    graph("wrong_width", [1, 3, 2, 2], [1, 2], [1, 0], b"image_embeds")
+
+    for masked in (True, False):
+        batch = b"batch" if masked else 1
+        dims = [batch, 8 if masked else b"length"]
+        table = [0.] * (3 * len(vocab))
+        table[3 * vocab["dog</w>"]] = 3.
+        table[3 * vocab["cat</w>"] + 1] = 4.
+        body = b""
+        if masked:
+            # BOS and EOS cancel only if the padding positions are masked.
+            table[-4], table[-1] = 1., -1.
+            mul = field(1, b"input_ids") + field(1, b"attention_mask") + field(2, b"ids") + field(4, b"Mul")
+            body += field(1, mul)
+        gather = field(1, b"table") + field(1, b"ids" if masked else b"input_ids")
+        gather += field(2, b"rows") + field(4, b"Gather")
+        reduce = field(1, b"rows") + field(1, b"axis") + field(2, b"text_embeds") + field(4, b"ReduceSum")
+        reduce += field(5, field(1, b"keepdims") + field(3, 0) + field(20, 2))
+        body += field(1, gather) + field(1, reduce) + field(2, b"text")
+        init = field(1, len(vocab)) + field(1, 3) + field(2, 1) + field(8, b"table")
+        body += field(5, init + field(9, struct.pack(f"<{len(table)}f", *table)))
+        body += field(5, field(1, 1) + field(2, 7) + field(8, b"axis") + field(9, struct.pack("<q", 1)))
+        if masked:
+            body += field(11, tensor_info(b"attention_mask", dims, 7))
+        body += field(11, tensor_info(b"input_ids", dims, 7))
+        body += field(12, tensor_info(b"text_embeds", [batch, 3]))
+        save("masked" if masked else "unmasked", body)
+
+
 with tempfile.TemporaryDirectory() as folder:
     directory = Path(folder)
     caption_models()
+    clip_models()
     graph("relu", [1, 3, 2, 2])
     graph("tile", [1, 3, 6, 6])
     graph("dynamic", [1, 3, b"height", b"width"])

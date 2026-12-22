@@ -7,7 +7,9 @@ The C++ API lives in [`XER::MVE`](../../../src/content/mve). Link
 Also link `XER_Image` if your application reads files with `image::ImageLoader`.
 
 Scanning, document processing and quality checks work without model weights.
-For [captions](#generate-a-local-image-caption) and [background removal](#remove-or-replace-a-background), see [ONNX models](#onnx-models) and
+For [captions](#generate-a-local-image-caption),
+[photo search](#search-photos-by-text-and-classify-images) and
+[background removal](#remove-or-replace-a-background), see [ONNX models](#onnx-models) and
 [hardware acceleration](#hardware-acceleration). For the mobile scanner,
 see [Android and JNI](#android-and-jni).
 
@@ -252,6 +254,8 @@ The model must take one float32 RGB input `[1,3,H,W]` up to 4096 pixels per
 side. Each channel is normalized as `(RGB / 255 - mean) / stddev`. Defaults
 are `mean = {0,0,0}` and `stddev = {1,1,1}`. Except for enhancement, MVE
 resizes each fixed axis independently, which can change the aspect ratio.
+For `Embed`, set `ImageModelOptions::center_crop` to preserve the aspect
+ratio and sample the center of the photo. Other methods use the full frame.
 Dynamic axes use the image or tile dimensions by default. For models with a
 preferred input resolution, set `ImageModelOptions::dynamic_width` and
 `dynamic_height` to values from 1 to 4096. A zero preserves the default on
@@ -288,6 +292,81 @@ Create the encoder with `engine.OpenImageModel(path, {}, &error)` and check
 the pointer before use. Build the gallery with the same encoder and
 normalization. Search returns indices in descending order of cosine similarity.
 It skips zero vectors, non-finite values and mismatched dimensions.
+
+### Search photos by text and classify images
+
+Use [`ClipSearch`](../../../src/content/mve/mve_clip.h) to find pictures by
+description, compare photos or rank your own labels without training a
+classifier. The application supplies four local files from one checkpoint.
+The example uses [Xenova CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32/tree/6b7c523703ae26e39be4b03774966f8571c7f523)
+and preserves its directory structure.
+
+```cpp
+#include "content/mve/mve_engine.h"
+
+std::unique_ptr<XER::MVE::ClipSearch> PrepareGallery(
+        XER::MVE::VisionEngine& engine, const std::string& directory,
+        const XER::MVE::RgbaImage& pet, const XER::MVE::RgbaImage& receipt,
+        std::string& error) {
+    XER::MVE::ClipModelFiles files{
+        directory + "/onnx/vision_model_quantized.onnx",
+        directory + "/onnx/text_model_quantized.onnx",
+        directory + "/vocab.json",
+        directory + "/merges.txt"};
+    auto search = engine.OpenClipSearch(files, &error);
+    if (!search || !search->IndexImage("photo-1", pet, &error) ||
+        !search->IndexImage("photo-2", receipt, &error)) return {};
+    const std::vector<std::string> labels{
+        "a photo of a dog", "a printed receipt", "a landscape"};
+    if (!search->SetLabels(labels, &error)) return {};
+    return search;
+}
+
+std::vector<XER::MVE::ClipMatch> FindReceipts(
+        XER::MVE::ClipSearch& search, std::string& error) {
+    return search.SearchText("a printed invoice with text and numbers", 5, &error);
+}
+```
+
+Check the returned pointer before querying. Each match contains a `name`
+and a cosine `similarity` from −1 to 1. Higher values rank first. A score
+is not a probability. Calibrate any acceptance threshold on your own photos.
+
+| Call | Result | Model runs per query |
+| --- | --- | --- |
+| `SearchText(prompt, k, &error)` | Up to k image IDs | Text encoder once |
+| `SearchImage(image, k, &error)` | Up to k image IDs, including exact matches | Vision encoder once |
+| `SearchIndexed(id, k, &error)` | Similar image IDs excluding the query ID | None |
+| `Classify(image, k, &error)` | Up to k label prompts | Vision encoder once |
+| `ClassifyIndexed(id, k, &error)` | Labels for a stored photo | None |
+
+The gallery keeps only IDs and vectors in memory. `IndexImage` replaces an
+existing ID after successful inference. `RemoveImage` and `ClearImages`
+free entries. Each search scans the vectors and retains only the top matches.
+For an application-owned index, `EmbedText` and `EmbedImage` return unit
+vectors. Keep indexes separate across checkpoints, even when dimensions match.
+Use one thread at a time per handle.
+
+`SetLabels` caches up to 1,024 unique prompts in batches of up to eight.
+A failed update preserves the previous labels. An empty list clears them.
+A zero limit or empty collection produces no matches. An unknown image ID
+or invalid prompt sets the error string.
+
+The vision encoder receives center-cropped RGB with CLIP normalization
+and returns `image_embeds`. Dynamic image axes default to 224 pixels.
+The text encoder accepts int64 `input_ids` and an optional int64
+`attention_mask` of shape `[batch, context]`. Use a dynamic batch or batch
+size one. Its `text_embeds` output must have shape `[batch, D]` with the
+same width as the image vectors, up to 8,192 elements. Check `VisionProvider()`
+and `TextProvider()` separately for CUDA, DirectML or CPU selection.
+
+Use short UTF-8 prompts. The tokenizer rejects prompts that exceed the
+context, including the start and end markers. Dynamic context defaults to
+77 positions. The limits are 4,096 bytes per prompt and 512 per word.
+The byte-level tokenizer handles English contractions and common Latin
+and Cyrillic capitals. It does not perform full Unicode normalization.
+Start with English for this checkpoint and evaluate other languages on
+representative examples.
 
 ### Remove or replace a background
 
@@ -337,7 +416,7 @@ redistribution.
 | [YOLOv9-C](https://huggingface.co/Xenova/yolov9-c) | `model_quantized.onnx`, `LoadObjectDetector`, 640×640, output `[N,6]` |
 | [Swin2SR](https://huggingface.co/Xenova/swin2SR-lightweight-x2-64) | `model.onnx`, `Enhance(image, &error, 64, 8)`, 2× enlargement |
 | [MODNet](https://huggingface.co/Xenova/modnet) | `model_quantized.onnx`, 512×256, mean and stddev 0.5 per channel, `Segment` for a thresholded mask. `Matte` was also tested at 512×416 |
-| [CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) | `vision_model_quantized.onnx`, 224×224, output `image_embeds`, mean (0.48145466, 0.4578275, 0.40821073), stddev (0.26862954, 0.26130258, 0.27577711) |
+| [CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) | `vision_model_quantized.onnx` and `text_model_quantized.onnx` with `OpenClipSearch`. Image input 224×224, output `image_embeds`, mean (0.48145466, 0.4578275, 0.40821073), stddev (0.26862954, 0.26130258, 0.27577711) |
 | [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | `model_quantized.onnx`, 518×518, mean (0.485, 0.456, 0.406), stddev (0.229, 0.224, 0.225) |
 
 ## Hardware acceleration
@@ -443,7 +522,10 @@ ctest --test-dir out/build/mve --output-on-failure
 ```
 
 The standalone smoke test compiles MVE and XER's ONNX session wrapper without
-ONNX Runtime. It checks tensor decoding against known inputs. The full build
+ONNX Runtime. It checks tensor decoding and the order of image search results.
+With `XER_MVE_TEST_ORT=ON`, Python generates small ONNX graphs and a local
+CLIP vocabulary to test both encoders, label caching and gallery updates
+without downloading model weights. The full build
 also provides `XER_Mve_Smoke` with `BUILD_TESTING=ON`. Testing real model
 inference, capture devices and GPU execution requires the corresponding
 models and hardware.

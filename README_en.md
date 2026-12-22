@@ -31,7 +31,7 @@ a full network stack, and FFmpeg integration.
 - [Audio: DSP, synth, plugins, codecs](#audio)
 - [Network: sockets, HTTP, QUIC, WebSocket, S3](#network)
 - [Video: FFmpeg decoder, sessions, audio player](#video)
-- [MVE — scanning, automatic document capture, image captions and background removal](docs/wiki/architecture/mve.md)
+- [MVE — scanning, automatic document capture, CLIP photo search, image classification, captions and background removal](docs/wiki/architecture/mve.md)
 - [SQL: ORM, query builder, SQLite](#sql)
 - [AsyncIO: threads, memory, hardware abstraction](#async_io)
 - [Cache, Helper, Wrappers](#misc)
