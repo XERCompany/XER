@@ -32,7 +32,7 @@ struct Input {
 };
 
 // One f32 output tensor, borrowed from the session (valid until the
-// next Run call on that session).
+// next Run call on that session). Zero-element outputs have null data.
 struct TensorView {
     std::string name;
     std::vector<std::int64_t> dims;

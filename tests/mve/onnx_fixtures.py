@@ -45,6 +45,8 @@ with tempfile.TemporaryDirectory() as folder:
     graph("depth", [1, 3, 4, 4], [1, 1, 1, 2], [0.25, 0.75])
     graph("double", [1, 3, 2, 2], [1, 3, 4, 4], [1] * 16 + [0] * 32)
     graph("objects", [1, 3, 32, 32], [1, 5, 1], [16, 16, 12, 12, 0.9])
+    graph("end_to_end", [1, 3, 32, 32], [1, 6], [8, 9, 24, 22, 0.9, 16])
+    graph("no_objects", [1, 3, 32, 32], [0, 6], [])
     graph("rec", [1, 3, 32, 128], [1, 4, 4], [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0])
     graph("det", [1, 3, 32, 64], [1, 1, 16, 32],
           [int(3 < x < 27 and 4 < y < 11) for y in range(16) for x in range(32)])

@@ -54,7 +54,7 @@ enum class DetectionLayout {
     ChannelsFirst,  // [1, 4+C, N] cx, cy, w, h, classes (YOLOv8)
     Rows,           // [1, N, 4+C] transposed YOLOv8
     Objectness,     // [1, N, 5+C] cx, cy, w, h, objectness, classes (YOLOv5)
-    Xyxy,           // [1, N, 6] x0, y0, x1, y1, score, class (end-to-end)
+    Xyxy,           // [1, N, 6] or [N, 6] x0, y0, x1, y1, score, class
 };
 
 struct DetectorOptions {

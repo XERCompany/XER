@@ -420,6 +420,12 @@ struct OrtSessionImpl final : SessionImpl {
             if (elem != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
                 continue;   // consumers only read f32 outputs
             }
+            // A detector with integrated NMS may legitimately return [0, 6].
+            // ORT need not allocate storage for a zero-element tensor.
+            if (std::find(view.dims.begin(), view.dims.end(), 0) != view.dims.end()) {
+                outs_out->push_back(std::move(view));
+                continue;
+            }
             void* out_ptr = nullptr;
             st = api->GetTensorMutableData(outputs[oi], &out_ptr);
             if (!Check(st, "GetTensorMutableData", error_out).empty() ||

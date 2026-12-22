@@ -279,6 +279,10 @@ static void TestDetectors() {
     CHECK(decode({"", {1, 1, 5}, xyxy}).empty() && !error.empty());
     CHECK(decode({"", {1, 1, 6}, nullptr}).empty() && !error.empty());
     CHECK(decode({"", {1, 0, 6}, nullptr}).empty() && error.empty());
+    CHECK(decode({"", {4, 6}, xyxy}).size() == 2);
+    CHECK(decode({"", {0, 6}, nullptr}).empty() && error.empty());
+    CHECK(decode({"", {-1, 6}, nullptr}).empty() && !error.empty());
+    CHECK(decode({"", {4, 5}, xyxy}).empty() && !error.empty());
     CHECK(LetterboxRgb({}, 640).tensor.empty());
     CHECK(LetterboxRgb(RgbaImage(2, 3), 0).tensor.empty());
 

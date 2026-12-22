@@ -85,6 +85,17 @@ int main(int argc, char** argv) {
     auto restarted = engine.ProcessFrame(image);
     CHECK(restarted.objects.size() == 1 && restarted.objects[0].track_hits == 1);
 
+    CHECK(engine.LoadObjectDetector("end_to_end.onnx", &error));
+    auto detections = engine.DetectObjects(image, &error);
+    CHECK(error.empty() && detections.size() == 1 && detections[0].label == "dog");
+    CHECK(std::abs(detections[0].x0 - 60) < 0.001f && std::abs(detections[0].y0 - 7.5f) < 0.001f);
+    CHECK(engine.LoadObjectDetector("no_objects.onnx", &error));
+    CHECK(engine.DetectObjects(image, &error).empty() && error.empty());
+    CHECK(session.LoadWithOptions("no_objects.onnx", {InferenceProvider::Cpu}, &error));
+    const std::array<float, 3 * 32 * 32> blank{};
+    CHECK(session.Run({{"", {1, 3, 32, 32}, blank.data()}}, &out, &error));
+    CHECK(out.size() == 1 && out[0].ElementCount() == 0 && !out[0].data);
+
     RgbaImage texture(9, 7);
     for (size_t i = 0; i < texture.pixels.size(); ++i) texture.pixels[i] = static_cast<uint8_t>(i);
     auto model = engine.OpenImageModel("tile.onnx", {}, &error);

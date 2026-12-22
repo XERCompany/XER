@@ -251,6 +251,10 @@ FaceMeshResult FaceMesh::Extract(const RgbaImage& image, const FaceBox& face, st
     for (int64_t d : mesh.dims) {
         total *= d;
     }
+    if (!mesh.data || total == 0) {
+        if (error_out) *error_out = "empty mesh output";
+        return result;
+    }
     if (total % 3 != 0) {
         if (error_out) {
             *error_out = "mesh output not divisible by 3";
@@ -332,6 +336,10 @@ float AgeEstimator::EstimateAge(const RgbaImage& image, const FaceBox& face, std
     int64_t total = 1;
     for (int64_t d : chosen->dims) {
         total *= d;
+    }
+    if (!chosen->data || total == 0) {
+        if (error_out) *error_out = "empty age output";
+        return -1.0f;
     }
     if (total == 1) {
         return chosen->data[0];  // scalar regression

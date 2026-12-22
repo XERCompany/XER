@@ -114,7 +114,12 @@ XER::MVE::RgbaImage NextPage(XER::MVE::VisionEngine& engine, XER::MVE::RgbaImage
 | ChannelsFirst | [1, 4+C, N] | Центр, размеры и оценки классов YOLOv8 |
 | Rows | [1, N, 4+C] | Те же данные по строкам |
 | Objectness | [1, N, 5+C] | YOLOv5 с отдельной вероятностью объекта |
-| Xyxy | [1, N, 6] | x0, y0, x1, y1, оценка, индекс класса |
+| Xyxy | [1, N, 6] или [N, 6] | x0, y0, x1, y1, оценка, индекс класса |
+
+Для экспорта YOLOv9 со встроенным NMS форма `[N,6]` распознаётся автоматически
+при стандартных настройках. При `N=0` результат пустой без ошибки. Для выхода
+`[1,N,6]` укажите `DetectionLayout::Xyxy` явно, чтобы отличить его от других
+форматов с шестью каналами.
 
 `LoadFaceDetector` принимает SCRFD с шагами 8, 16 и 32, одним или двумя
 якорями и шестью либо девятью выходами. При наличии выходов ключевых точек
@@ -197,6 +202,21 @@ std::vector<XER::MVE::ImageMatch> FindSimilar(
 указатель. Для галереи применяйте ту же модель и нормализацию. Поиск возвращает
 индексы и косинусное сходство по убыванию. Нулевые, нечисловые и несовместимые
 по размеру векторы пропускаются.
+
+### Примеры совместимых экспортов
+
+Для входов переменного размера соблюдайте требования конкретной сети.
+Следующие варианты проверялись на CPU с ONNX Runtime. Это проверка форм
+данных и выполнения, качество на целевом наборе изображений оценивайте отдельно.
+Перед распространением проверьте лицензии самих моделей.
+
+| Модель | Параметры для проверки |
+| --- | --- |
+| [YOLOv9-C](https://huggingface.co/Xenova/yolov9-c) | `model_quantized.onnx`, `LoadObjectDetector`, вход 640×640, выход `[N,6]` |
+| [Swin2SR](https://huggingface.co/Xenova/swin2SR-lightweight-x2-64) | `model.onnx`, `Enhance(image, &error, 64, 8)`, увеличение вдвое |
+| [MODNet](https://huggingface.co/Xenova/modnet) | `model_quantized.onnx`, 512×256, mean и stddev по 0,5, `Segment` для пороговой маски |
+| [CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) | `vision_model_quantized.onnx`, 224×224, выход `image_embeds`, mean (0.48145466, 0.4578275, 0.40821073), stddev (0.26862954, 0.26130258, 0.27577711) |
+| [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | `model_quantized.onnx`, 518×518, mean (0.485, 0.456, 0.406), stddev (0.229, 0.224, 0.225) |
 
 ## Ускорение моделей и обработки кадров
 

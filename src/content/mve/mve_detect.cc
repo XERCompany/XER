@@ -227,9 +227,9 @@ std::vector<Detection> ObjectDetector::Detect(const RgbaImage& image, const Dete
     if (!impl_->session.Run({input}, &outs, error_out)) {
         return empty;
     }
-    if (outs.empty() || outs[0].dims.size() != 3) {
+    if (outs.empty()) {
         if (error_out) {
-            *error_out = "unexpected output tensor shape";
+            *error_out = "missing detection output";
         }
         return empty;
     }
@@ -240,7 +240,12 @@ std::vector<Detection> DecodeDetections(const AI::Onnx::TensorView& out, const L
                                         int width, int height, const DetectorOptions& options,
                                         std::string* error_out) {
     if (error_out) error_out->clear();
-    if (out.dims.size() != 3 || out.dims[0] != 1 || out.dims[1] < 0 || out.dims[2] < 0 ||
+    // End-to-end exports such as YOLOv9 may omit the batch axis after
+    // non-maximum suppression. Only infer this for unbatched six-column data.
+    const bool unbatched = out.dims.size() == 2 && out.dims[0] >= 0 && out.dims[1] == 6 &&
+        (options.layout == DetectionLayout::ChannelsFirst || options.layout == DetectionLayout::Xyxy);
+    const bool batched = out.dims.size() == 3 && out.dims[0] == 1 && out.dims[1] >= 0 && out.dims[2] >= 0;
+    if ((!unbatched && !batched) ||
         width <= 0 || height <= 0 || !(box.scale > 0) || !std::isfinite(box.scale) ||
         !std::isfinite(box.pad_x) || !std::isfinite(box.pad_y) ||
         !(options.confidence_threshold >= 0 && options.confidence_threshold <= 1) ||
@@ -249,11 +254,11 @@ std::vector<Detection> DecodeDetections(const AI::Onnx::TensorView& out, const L
         if (error_out) *error_out = "invalid detection shape, geometry or thresholds";
         return {};
     }
-    const bool transposed = options.layout == DetectionLayout::ChannelsFirst;
-    const bool xyxy = options.layout == DetectionLayout::Xyxy;
+    const bool transposed = !unbatched && options.layout == DetectionLayout::ChannelsFirst;
+    const bool xyxy = unbatched || options.layout == DetectionLayout::Xyxy;
     const bool objectness = options.layout == DetectionLayout::Objectness;
-    const int64_t channels = out.dims[transposed ? 1 : 2];
-    const int64_t anchors = out.dims[transposed ? 2 : 1];
+    const int64_t channels = unbatched ? 6 : out.dims[transposed ? 1 : 2];
+    const int64_t anchors = unbatched ? out.dims[0] : out.dims[transposed ? 2 : 1];
     const int offset = objectness ? 5 : 4;
     if (channels <= offset || channels > 65536 || anchors > 1000000 ||
         (xyxy && channels != 6) || (anchors && !out.data) || channels * anchors > 100000000) {
