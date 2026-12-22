@@ -12,6 +12,9 @@ struct ImageModelOptions {
     std::array<float, 3> mean = {0, 0, 0};
     std::array<float, 3> stddev = {1, 1, 1};
     std::string output;  // empty selects the first floating-point output
+    // Target size for dynamic input axes. Zero uses the source or tile size.
+    // Fixed model dimensions always take precedence.
+    int dynamic_width = 0, dynamic_height = 0;
 };
 
 // One local, single-input ONNX model per task. Call only the method matching
@@ -31,6 +34,10 @@ public:
     // of the winning class (0..255). Both map back to input coordinates.
     GrayImage Segment(const RgbaImage& image, std::string* error = nullptr, float threshold = 0.5f);
 
+    // Single-channel [1,1,H,W] opacity in [0,1]. Returns an 8-bit matte
+    // at the original resolution with bilinear interpolation at boundaries.
+    GrayImage Matte(const RgbaImage& image, std::string* error = nullptr);
+
     // [H,W], [1,H,W] or [1,1,H,W]. Preserve the model's resolution and
     // raw scale. Relative depth values are not calibrated distances.
     FloatImage Depth(const RgbaImage& image, std::string* error = nullptr);
@@ -39,6 +46,9 @@ public:
     std::vector<float> Embed(const RgbaImage& image, std::string* error = nullptr);
 
 private:
+    // The captioner consumes a borrowed feature tensor while the encoder
+    // remains idle. Keep the general-purpose public results owning.
+    friend class ImageCaptioner;
     bool Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error);
     AI::Onnx::Session session_;
     ImageModelOptions options_;

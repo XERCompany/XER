@@ -9,6 +9,7 @@
 
 #include "mve_analysis.h"
 #include "mve_camera.h"
+#include "mve_caption.h"
 #include "mve_image_model.h"
 
 namespace XER::MVE {
@@ -54,6 +55,13 @@ public:
     // Both models and the dictionary are replaced together on success.
     bool LoadOcr(const std::string& detector, const std::string& recognizer,
                  const std::string& dictionary, std::string* error_out = nullptr);
+
+    // A failed replacement leaves the previous captioner intact.
+    bool LoadCaptioner(const std::string& encoder, const std::string& decoder,
+                       const std::string& vocabulary, std::string* error_out = nullptr);
+
+    // Captioning is opt-in and never runs inside the live camera loop.
+    CaptionResult DescribeImage(const RgbaImage& image, int max_tokens = 24);
 
     // ---- One-shot image analysis -------------------------------------------
     // Run only OCR. For a photographed document pass PrepareDocument's result.
@@ -137,6 +145,7 @@ private:
     CameraCapture camera_;
     DocumentCapture capture_;
     std::unique_ptr<OcrEngine> ocr_;
+    std::unique_ptr<ImageCaptioner> captioner_;
 };
 
 }  // namespace XER::MVE

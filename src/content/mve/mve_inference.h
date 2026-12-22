@@ -11,6 +11,7 @@ using ProviderReport = AI::Onnx::ProviderReport;
 
 struct ModelProviders {
     ProviderReport objects, faces, mesh, age, text_detector, text_recognizer;
+    ProviderReport caption_encoder, caption_decoder;
 };
 
 }  // namespace XER::MVE

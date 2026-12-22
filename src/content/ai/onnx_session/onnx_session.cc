@@ -223,13 +223,13 @@ std::vector<std::int64_t> PbValueInfoDims(const std::uint8_t* b,
 // ---- backend sessions ---------------------------------------------------
 
 // One loaded model on one backend. Run() takes named f32 input
-// tensors and fills `outs_out` with every f32 output tensor
+// tensors and fills `outs_out` with the requested f32 output tensors
 // (borrowed — valid until the next Run or destruction).
 struct SessionImpl {
     virtual ~SessionImpl() = default;
     virtual bool Run(const std::vector<Input>& inputs,
                      std::vector<TensorView>* outs_out,
-                     std::string* error_out) = 0;
+                     std::string* error_out, size_t first, size_t count_out) = 0;
     std::vector<std::string> input_names;
     std::vector<std::vector<std::int64_t>> input_dims;
     std::vector<std::string> output_names;
@@ -299,7 +299,7 @@ struct OrtSessionImpl final : SessionImpl {
 
     bool Run(const std::vector<Input>& inputs,
              std::vector<TensorView>* outs_out,
-             std::string* error_out) override {
+             std::string* error_out, size_t first, size_t count_out) override {
         if (inputs.empty()) {
             if (error_out) *error_out = "Run called with no inputs";
             return false;
@@ -371,11 +371,11 @@ struct OrtSessionImpl final : SessionImpl {
             }
         }
         for (OrtValue* v : outputs) api->ReleaseValue(v);
-        outputs.assign(output_name_ptrs.size(), nullptr);
+        outputs.assign(count_out, nullptr);
         OrtStatus* st = api->Run(
             session, nullptr, in_name_ptrs.data(), in_vals.data(),
-            in_vals.size(), output_name_ptrs.data(),
-            output_name_ptrs.size(), outputs.data());
+            in_vals.size(), output_name_ptrs.data() + first,
+            count_out, outputs.data());
         release_inputs();
         if (!Check(st, "Run", error_out).empty()) return false;
         if (outputs.empty() || outputs[0] == nullptr) {
@@ -397,9 +397,7 @@ struct OrtSessionImpl final : SessionImpl {
                 ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
             std::size_t ndim = 0;
             TensorView view;
-            view.name =
-                oi < output_names.size() ? output_names[oi]
-                                         : std::string();
+            view.name = output_names[first + oi];
             bool bad = false;
             bad = bad ||
                   !Check(api->GetTensorElementType(info, &elem),
@@ -918,7 +916,30 @@ bool Session::Run(const std::vector<Input>& inputs,
         if (error_out) *error_out = "session not loaded";
         return false;
     }
-    return impl_->session->Run(inputs, outs_out, error_out);
+    return impl_->session->Run(inputs, outs_out, error_out, 0, OutputCount());
+}
+
+bool Session::RunOutput(const std::vector<Input>& inputs, std::string_view name,
+                        TensorView* output, std::string* error_out) {
+    if (error_out) error_out->clear();
+    if (!output || !IsLoaded()) {
+        if (error_out) *error_out = output ? "session not loaded" : "missing output view";
+        return false;
+    }
+    const auto& names = OutputNames();
+    const auto it = std::find(names.begin(), names.end(), name);
+    *output = {};
+    if (it == names.end()) {
+        if (error_out) *error_out = "unknown model output";
+        return false;
+    }
+    std::vector<TensorView> values;
+    if (!impl_->session->Run(inputs, &values, error_out, static_cast<size_t>(it - names.begin()), 1)) {
+        if (error_out && error_out->empty()) *error_out = "expected a float32 output";
+        return false;
+    }
+    *output = std::move(values.front());
+    return true;
 }
 
 }  // namespace XER::AI::Onnx

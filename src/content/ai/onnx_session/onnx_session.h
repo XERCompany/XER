@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace XER::AI::Onnx {
@@ -123,6 +124,11 @@ public:
     bool Run(const std::vector<Input>& inputs,
              std::vector<TensorView>* outs_out,
              std::string* error_out = nullptr);
+
+    // Request just one named float32 output, for example decoder logits
+    // without its cache tensors. The view has the same lifetime as in Run.
+    bool RunOutput(const std::vector<Input>& inputs, std::string_view name,
+                   TensorView* output, std::string* error_out = nullptr);
 
 private:
     bool LoadImpl(const std::string& path, const std::string& backend,

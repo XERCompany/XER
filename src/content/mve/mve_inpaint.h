@@ -24,7 +24,11 @@ RgbaImage InpaintDiffusion(const RgbaImage& src, const GrayImage& mask, int iter
 // patch_radius half-size of match windows (typically 4-6).
 RgbaImage InpaintExemplar(const RgbaImage& src, const GrayImage& mask, int patch_radius = 5);
 
-// Alpha-blend layer over base at (x, y).
+// Multiply straight RGBA alpha by a source-sized matte. Zero hides a pixel
+// and 255 retains its original opacity. The source color channels are kept.
+RgbaImage ApplyAlphaMatte(const RgbaImage& src, const GrayImage& matte);
+
+// Composite a straight-alpha RGBA layer over a straight-alpha base at (x, y).
 void AlphaBlendOver(RgbaImage& base, const RgbaImage& layer, int x, int y);
 
 }  // namespace XER::MVE

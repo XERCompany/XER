@@ -123,12 +123,17 @@ int main(int argc, char** argv) {
 
     model = engine.OpenImageModel("seg.onnx", {}, &error);
     CHECK(model);
+    CHECK(!model->Matte(image, &error).Valid() && !error.empty());
     auto classes = model->Segment(image, &error);
     CHECK(classes.Valid() && classes.width == 240 && classes.height == 120);
     CHECK(classes.At(119, 0) == 0 && classes.At(120, 119) == 1);
     CHECK(!model->Depth(image, &error).Valid() && !error.empty());
     model = engine.OpenImageModel("depth.onnx", {}, &error);
     CHECK(model);
+    const auto matte = model->Matte(image, &error);
+    CHECK(matte.Valid() && error.empty() && matte.width == 240 && matte.height == 120);
+    CHECK(matte.At(0, 0) == 64 && matte.At(239, 119) == 191);
+    CHECK(matte.At(120, 1) >= 126 && matte.At(120, 1) <= 129);
     auto depth = model->Depth(texture, &error);
     CHECK(depth.Valid() && depth.width == 2 && depth.height == 1 && depth.At(1, 0) == 0.75f);
     auto mask = model->Segment(image, &error);
@@ -145,5 +150,51 @@ int main(int argc, char** argv) {
     CHECK(matches.size() == 2 && matches[0].index == 3 && matches[1].index == 2);
     CHECK(std::abs(matches[0].similarity - 1.f) < 1e-6f && matches[1].similarity == 0.8f);
     CHECK(SearchImages(query, gallery).size() == 3 && SearchImages({}, gallery).empty());
+
+    // The dynamic input uses the configured tile dimensions in place of
+    // the tile_size argument. A 3-pixel margin is too large for a 6x8 tile.
+    ImageModelOptions dynamic;
+    dynamic.dynamic_width = 6;
+    dynamic.dynamic_height = 8;
+    model = engine.OpenImageModel("dynamic.onnx", dynamic, &error);
+    CHECK(model && !model->Enhance(texture, &error, 32, 3).Valid() && !error.empty());
+    CHECK(model->Enhance(texture, &error, 32, 1).pixels == texture.pixels);
+    dynamic.dynamic_height = 4097;
+    CHECK(!engine.OpenImageModel("dynamic.onnx", dynamic, &error) && !error.empty());
+
+    // Request a non-first output, then all outputs on the same session.
+    CHECK(session.LoadWithOptions("decoder.onnx", {InferenceProvider::Cpu}, &error));
+    const int64_t token = 0;
+    const float features[6]{};
+    const std::vector<XER::AI::Onnx::Input> prefix = {
+        {"input_ids", {1, 1}, nullptr, &token}, {"encoder_hidden_states", {1, 2, 3}, features}};
+    XER::AI::Onnx::TensorView logits;
+    CHECK(session.RunOutput(prefix, "logits", &logits, &error));
+    CHECK(logits.name == "logits" && logits.ElementCount() == 5 && logits.data[1] == 1);
+    CHECK(!session.RunOutput(prefix, "missing", &logits, &error));
+    CHECK(!error.empty() && !logits.data);
+    CHECK(session.RunOutput(prefix, "cache", &logits, &error) && error.empty());
+    CHECK(logits.name == "cache" && logits.ElementCount() == 6);
+    CHECK(session.Run(prefix, &out, &error));
+    CHECK(out.size() == 2 && out[0].name == "cache" && out[1].name == "logits");
+
+    CHECK(!engine.DescribeImage(image).error.empty());
+    CHECK(engine.LoadCaptioner("encoder.onnx", "decoder.onnx", "vocab.json", &error));
+    CHECK(engine.Providers().caption_encoder.selected == "CPU");
+    CHECK(engine.Providers().caption_decoder.selected == "CPU");
+    auto caption = engine.DescribeImage(image);
+    CHECK(caption.error.empty() && caption.text == "a dog \xd0\xaf");
+    CHECK(!caption.truncated && caption.token_count == 4);
+    auto fragment = engine.DescribeImage(image, 3);
+    CHECK(fragment.truncated && fragment.token_count == 3 && fragment.text == "a dog ");
+    CHECK(!engine.DescribeImage({}, 8).error.empty());
+    CHECK(!engine.DescribeImage(image, 0).error.empty());
+    CHECK(!engine.DescribeImage(image, 65).error.empty());
+    CHECK(!engine.LoadCaptioner("encoder.onnx", "decoder.onnx", "duplicate.json", &error));
+    CHECK(!engine.LoadCaptioner("encoder.onnx", "relu.onnx", "vocab.json", &error));
+    CHECK(!engine.LoadCaptioner("relu.onnx", "decoder.onnx", "vocab.json", &error));
+    CHECK(engine.DescribeImage(image).text == caption.text);
+    CHECK(engine.LoadCaptioner("encoder.onnx", "decoder.onnx", "short.json", &error));
+    CHECK(!engine.DescribeImage(image).error.empty());
     return 0;
 }

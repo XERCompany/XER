@@ -32,6 +32,14 @@ if(TARGET XER_AIFindObject)
     target_link_libraries(XER_ContentMve PUBLIC XER_AIFindObject)
 endif()
 
+# Use XER's JSON reader for the local GPT-2 vocabulary. Standalone tests
+# build just this source without the rest of the node graph subsystem.
+if(TARGET XER_NodeGraph)
+    target_link_libraries(XER_ContentMve PRIVATE XER_NodeGraph)
+else()
+    target_sources(XER_ContentMve PRIVATE ../../node_graph/node_graph_json.cc)
+endif()
+
 # Scan-to-PDF export bridges into the content layer's PdfWriter.
 if(TARGET XER_ContentPdf)
     target_link_libraries(XER_ContentMve PUBLIC XER_ContentPdf)

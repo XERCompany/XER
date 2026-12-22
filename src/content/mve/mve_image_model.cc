@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace XER::MVE {
 namespace {
@@ -32,6 +33,9 @@ bool ImageModel::Load(const std::string& path, const InferenceOptions& inference
         if (!std::isfinite(options.mean[c]) || !std::isfinite(options.stddev[c]) || options.stddev[c] <= 0)
             return Fail(error, "invalid RGB normalization");
     }
+    if (options.dynamic_width < 0 || options.dynamic_width > 4096 ||
+        options.dynamic_height < 0 || options.dynamic_height > 4096)
+        return Fail(error, "dynamic image dimensions must be between 0 and 4096");
     AI::Onnx::Session candidate;
     if (!candidate.LoadWithOptions(path, inference, error)) return false;
     const auto dims = candidate.InputDims(0);
@@ -41,8 +45,8 @@ bool ImageModel::Load(const std::string& path, const InferenceOptions& inference
     const auto& names = candidate.OutputNames();
     if (!options.output.empty() && std::find(names.begin(), names.end(), options.output) == names.end())
         return Fail(error, "unknown image model output");
-    width_ = dims[3] > 0 ? static_cast<int>(dims[3]) : 0;
-    height_ = dims[2] > 0 ? static_cast<int>(dims[2]) : 0;
+    width_ = dims[3] > 0 ? static_cast<int>(dims[3]) : options.dynamic_width;
+    height_ = dims[2] > 0 ? static_cast<int>(dims[2]) : options.dynamic_height;
     options_ = options;
     session_ = std::move(candidate);
     return true;
@@ -67,21 +71,23 @@ bool ImageModel::Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::
             data[c * plane + i] = (pixels[4 * i + c] / 255.f - options_.mean[c]) / options_.stddev[c];
         }
     }
-    std::vector<AI::Onnx::TensorView> outputs;
-    if (!session_.Run({{"", {1, 3, h, w}, data.data()}}, &outputs, error)) {
-        if (error && error->empty()) *error = "image model returned no floating-point outputs";
+    const std::vector<AI::Onnx::Input> inputs{{"", {1, 3, h, w}, data.data()}};
+    if (options_.output.empty()) {
+        std::vector<AI::Onnx::TensorView> outputs;
+        if (!session_.Run(inputs, &outputs, error) || outputs.empty()) {
+            if (error && error->empty()) *error = "image model returned no floating-point outputs";
+            return false;
+        }
+        output = std::move(outputs.front());
+    } else if (!session_.RunOutput(inputs, options_.output, &output, error)) {
         return false;
     }
-    for (const auto& tensor : outputs) {
-        if (!options_.output.empty() && tensor.name != options_.output) continue;
-        if (!tensor.data || !tensor.ElementCount() || tensor.ElementCount() > 128u * 1024 * 1024)
-            return Fail(error, "invalid image output size");
-        if (!std::all_of(tensor.data, tensor.data + tensor.ElementCount(), [](float v) { return std::isfinite(v); }))
-            return Fail(error, "non-finite image model output");
-        output = tensor;
-        return true;
-    }
-    return Fail(error, "missing floating-point output");
+    const size_t count = output.ElementCount();
+    if (!output.data || !count || count > 128u * 1024 * 1024)
+        return Fail(error, "invalid image output size");
+    if (!std::all_of(output.data, output.data + count, [](float v) { return std::isfinite(v); }))
+        return Fail(error, "non-finite image model output");
+    return true;
 }
 
 RgbaImage ImageModel::Enhance(const RgbaImage& image, std::string* error, int tile_size, int margin) {
@@ -174,6 +180,22 @@ GrayImage ImageModel::Segment(const RgbaImage& image, std::string* error, float 
         }
     }
     return labels;
+}
+
+GrayImage ImageModel::Matte(const RgbaImage& image, std::string* error) {
+    AI::Onnx::TensorView out;
+    if (!Run(image, out, error)) return {};
+    const auto& d = out.dims;
+    if (!PlaneShape(out) || d.size() != 4 || d[0] != 1 || d[1] != 1) {
+        Fail(error, "expected an opacity map [1,1,H,W]");
+        return {};
+    }
+    GrayImage matte(static_cast<int>(d[3]), static_cast<int>(d[2]));
+    for (size_t i = 0; i < matte.pixels.size(); ++i) {
+        matte.pixels[i] = static_cast<uint8_t>(std::clamp(out.data[i], 0.f, 1.f) * 255 + 0.5f);
+    }
+    if (image.width == matte.width && image.height == matte.height) return matte;
+    return ResizeBilinear(matte, image.width, image.height);
 }
 
 FloatImage ImageModel::Depth(const RgbaImage& image, std::string* error) {

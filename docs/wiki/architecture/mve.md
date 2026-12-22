@@ -7,7 +7,7 @@ The C++ API lives in [`XER::MVE`](../../../src/content/mve). Link
 Also link `XER_Image` if your application reads files with `image::ImageLoader`.
 
 Scanning, document processing and quality checks work without model weights.
-For neural inference, see [ONNX models](#onnx-models) and
+For [captions](#generate-a-local-image-caption) and [background removal](#remove-or-replace-a-background), see [ONNX models](#onnx-models) and
 [hardware acceleration](#hardware-acceleration). For the mobile scanner,
 see [Android and JNI](#android-and-jni).
 
@@ -187,6 +187,59 @@ use `analysis.ocr.Layout()`.
   contains `key` and `value`. Verify these against the source boxes,
   especially on pages with multiple columns.
 
+### Generate a local image caption
+
+`VisionEngine::DescribeImage` generates a short description on demand.
+It uses a ViT image encoder and a GPT-2 text decoder. Loading the models
+does not add inference to `AnalyzePhoto`, `ProcessFrame` or `PumpCamera`.
+Keep the engine loaded for a sequence of photos and request captions
+only for the frames you need.
+
+The [tested ViT–GPT-2 export](https://huggingface.co/Xenova/vit-gpt2-image-captioning/tree/077550ae0729f9af280c9d885ea9b0380fc8e815)
+uses three local files. Keep the encoder, decoder and vocabulary from
+the same checkpoint.
+
+| File | Contract |
+| --- | --- |
+| `onnx/encoder_model_quantized.onnx` | One RGB input, normalized to [−1, 1]. MVE uses 224×224 for dynamic dimensions. The `last_hidden_state` output has shape `[1,patches,hidden]` |
+| `onnx/decoder_model_quantized.onnx` | A decoder with exactly two inputs, int64 `input_ids` of shape `[1,T]` and float32 `encoder_hidden_states`. The `logits` output is `[1,T,V]` or `[1,1,V]` |
+| `vocab.json` | GPT-2 byte-level tokens mapped to consecutive integer IDs starting at zero. `<|endoftext|>` starts and stops decoding |
+
+Use the separate decoder without past-key inputs. The merged and
+`decoder_with_past` variants have different input contracts. The decoder
+receives the generated prefix on each step. XER requests only `logits`
+with `Session::RunOutput` and chooses the highest-scoring token in the last
+position. The vocabulary must match the final dimension `V`.
+
+```cpp
+#include "content/mve/mve_engine.h"
+
+// Call once per engine. The directory must contain vocab.json and onnx/.
+bool LoadCaptions(XER::MVE::VisionEngine& engine, const std::string& directory,
+                  std::string& error) {
+    return engine.LoadCaptioner(directory + "/onnx/encoder_model_quantized.onnx",
+                                directory + "/onnx/decoder_model_quantized.onnx",
+                                directory + "/vocab.json", &error);
+}
+
+XER::MVE::CaptionResult CaptionPhoto(XER::MVE::VisionEngine& engine,
+                                     const XER::MVE::RgbaImage& photo) {
+    return engine.DescribeImage(photo, 24);
+}
+```
+
+Check `error` first. `text` is UTF-8, `token_count` excludes the start and
+end markers and `truncated` indicates that decoding reached the token limit
+before the end marker. The default is 24 tokens and the allowed range is
+1–64. MVE drops an incomplete UTF-8 suffix at the limit.
+
+A failed `LoadCaptioner` leaves the previous model pair available. Some
+incompatibilities, such as a mismatch between the vocabulary and the number
+of scores, become visible only on the first run. Check
+`engine.Providers().caption_encoder` and `caption_decoder` separately.
+The tested model produces English descriptions. Review generated captions
+before publication because the model can invent details.
+
 ## Image enhancement, depth and visual search
 
 Use [`OpenImageModel`](../../../src/content/mve/mve_image_model.h) to open a
@@ -199,13 +252,17 @@ The model must take one float32 RGB input `[1,3,H,W]` up to 4096 pixels per
 side. Each channel is normalized as `(RGB / 255 - mean) / stddev`. Defaults
 are `mean = {0,0,0}` and `stddev = {1,1,1}`. Except for enhancement, MVE
 resizes each fixed axis independently, which can change the aspect ratio.
-Dynamic axes use the image or tile dimensions. Set `ImageModelOptions::output`
+Dynamic axes use the image or tile dimensions by default. For models with a
+preferred input resolution, set `ImageModelOptions::dynamic_width` and
+`dynamic_height` to values from 1 to 4096. A zero preserves the default on
+that axis. Fixed dimensions take precedence. Set `ImageModelOptions::output`
 to select a named output. The default is the first float32 output.
 
 | Method | Model output | Result |
 | --- | --- | --- |
 | `Enhance` | RGB `[1,3,sH,sW]` in [0, 1] | RGBA with the original alpha, integer scale 1–4 and at most 64 megapixels |
 | `Segment` | `[1,C,H,W]` with up to 256 channels | Source-sized mask. One channel uses a default threshold of 0.5 for values 0 or 255. Multiple channels yield the winning class index |
+| `Matte` | `[1,1,H,W]` opacity in [0, 1] | Source-sized 8-bit alpha mask with soft edges |
 | `Depth` | `[H,W]`, `[1,H,W]` or `[1,1,H,W]` | Float map at the model's resolution and scale. Relative depth has no calibration in meters |
 | `Embed` | `[D]` or `[1,D]` | Unit vector with up to 65,536 elements |
 
@@ -232,6 +289,42 @@ the pointer before use. Build the gallery with the same encoder and
 normalization. Search returns indices in descending order of cosine similarity.
 It skips zero vectors, non-finite values and mismatched dimensions.
 
+### Remove or replace a background
+
+Use `Segment` for class labels and `Matte` for continuous opacity. For a
+model such as MODNet, set the dynamic input dimensions to multiples of 32
+near the source aspect ratio. `Matte` resizes the opacity map back to the
+source dimensions with bilinear interpolation. Keep this map if you want to
+try several backgrounds without running the model again.
+
+```cpp
+#include "content/mve/mve_engine.h"
+#include "content/mve/mve_inpaint.h"
+
+XER::MVE::RgbaImage Cutout(XER::MVE::VisionEngine& engine,
+                           const XER::MVE::RgbaImage& photo,
+                           const std::string& path, std::string& error) {
+    XER::MVE::ImageModelOptions options;
+    options.mean.fill(0.5f);
+    options.stddev.fill(0.5f);
+    options.dynamic_width = 512;
+    options.dynamic_height = 416;
+    auto model = engine.OpenImageModel(path, options, &error);
+    if (!model) return {};
+    auto matte = model->Matte(photo, &error);
+    if (!matte.Valid()) return {};
+    return XER::MVE::ApplyAlphaMatte(photo, matte);
+}
+```
+
+`ApplyAlphaMatte` requires a mask with the same dimensions as the source.
+It multiplies the existing alpha by the mask, retaining the original RGB
+channels, including those under transparent pixels. A value of 0 hides
+the pixel and 255 preserves its opacity. For a replacement background, use
+`XER::MVE::AlphaBlendOver(background, cutout, x, y)`. It clips the layer to
+the destination and supports partially transparent backgrounds. Both images
+use straight RGBA.
+
 ### Compatible model exports
 
 The following exports were tested on CPU with ONNX Runtime. These checks
@@ -243,7 +336,7 @@ redistribution.
 | --- | --- |
 | [YOLOv9-C](https://huggingface.co/Xenova/yolov9-c) | `model_quantized.onnx`, `LoadObjectDetector`, 640×640, output `[N,6]` |
 | [Swin2SR](https://huggingface.co/Xenova/swin2SR-lightweight-x2-64) | `model.onnx`, `Enhance(image, &error, 64, 8)`, 2× enlargement |
-| [MODNet](https://huggingface.co/Xenova/modnet) | `model_quantized.onnx`, 512×256, mean and stddev 0.5 per channel, `Segment` for a thresholded mask |
+| [MODNet](https://huggingface.co/Xenova/modnet) | `model_quantized.onnx`, 512×256, mean and stddev 0.5 per channel, `Segment` for a thresholded mask. `Matte` was also tested at 512×416 |
 | [CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) | `vision_model_quantized.onnx`, 224×224, output `image_embeds`, mean (0.48145466, 0.4578275, 0.40821073), stddev (0.26862954, 0.26130258, 0.27577711) |
 | [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | `model_quantized.onnx`, 518×518, mean (0.485, 0.456, 0.406), stddev (0.229, 0.224, 0.225) |
 

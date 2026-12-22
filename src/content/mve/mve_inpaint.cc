@@ -251,31 +251,44 @@ RgbaImage InpaintExemplar(const RgbaImage& src, const GrayImage& mask, int patch
     return out;
 }
 
+RgbaImage ApplyAlphaMatte(const RgbaImage& src, const GrayImage& matte) {
+    if (!src.Valid() || !matte.Valid() || src.width != matte.width || src.height != matte.height)
+        return {};
+    RgbaImage result = src;
+    const size_t count = ImageArea(src.width, src.height);
+    for (size_t i = 0; i < count; ++i) {
+        auto& alpha = result.pixels[i * 4 + 3];
+        alpha = static_cast<uint8_t>((alpha * matte.pixels[i] + 127) / 255);
+    }
+    return result;
+}
+
 void AlphaBlendOver(RgbaImage& base, const RgbaImage& layer, int x, int y) {
-    for (int ly = 0; ly < layer.height; ++ly) {
-        for (int lx = 0; lx < layer.width; ++lx) {
-            const int bx = x + lx, by = y + ly;
-            if (bx < 0 || by < 0 || bx >= base.width || by >= base.height) {
-                continue;
+    if (!base.Valid() || !layer.Valid()) return;
+    // Compute the intersection in wider coordinates, even for INT_MIN offsets.
+    const int64_t left = std::max<int64_t>(0, x), top = std::max<int64_t>(0, y);
+    const int64_t right = std::min<int64_t>(base.width, int64_t(x) + layer.width);
+    const int64_t bottom = std::min<int64_t>(base.height, int64_t(y) + layer.height);
+    if (left >= right || top >= bottom) return;
+    if (&base == &layer && (x || y)) {
+        AlphaBlendOver(base, RgbaImage(layer), x, y);
+        return;
+    }
+    for (int by = static_cast<int>(top); by < bottom; ++by) {
+        for (int bx = static_cast<int>(left); bx < right; ++bx) {
+            const auto* src = layer.Pixel(bx - x, by - y);
+            auto* dst = base.Pixel(bx, by);
+            if (!src[3]) continue;
+            // Porter-Duff source-over in straight alpha. Keep the denominator
+            // unrounded until after RGB normalization to avoid dark fringes.
+            const int foreground = src[3] * 255;
+            const int background = dst[3] * (255 - src[3]);
+            const int weight = foreground + background;
+            for (int c = 0; c < 3; ++c) {
+                const int color = src[c] * foreground + dst[c] * background;
+                dst[c] = static_cast<uint8_t>((color + weight / 2) / weight);
             }
-            const uint8_t* spx = layer.Pixel(lx, ly);
-            uint8_t* dpx = base.Pixel(bx, by);
-            const int alpha = spx[3];
-            if (alpha == 0) {
-                continue;
-            }
-            if (alpha == 255) {
-                dpx[0] = spx[0];
-                dpx[1] = spx[1];
-                dpx[2] = spx[2];
-                dpx[3] = 255;
-                continue;
-            }
-            const int inv = 255 - alpha;
-            dpx[0] = static_cast<uint8_t>((spx[0] * alpha + dpx[0] * inv + 127) / 255);
-            dpx[1] = static_cast<uint8_t>((spx[1] * alpha + dpx[1] * inv + 127) / 255);
-            dpx[2] = static_cast<uint8_t>((spx[2] * alpha + dpx[2] * inv + 127) / 255);
-            dpx[3] = static_cast<uint8_t>(std::min(255, alpha + (dpx[3] * inv + 127) / 255));
+            dst[3] = static_cast<uint8_t>((weight + 127) / 255);
         }
     }
 }

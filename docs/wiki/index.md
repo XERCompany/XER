@@ -9,7 +9,7 @@ Goal started: 2026-11-15. Design doc:
 
 ## Computer vision
 
-- [MVE](architecture/mve.md) — C++ and Android APIs, supported camera formats, model layouts and tests.
+- [MVE](architecture/mve.md) — C++ and Android APIs, camera formats, OCR, image captions, background removal, model layouts and tests.
 
 ## Decisions
 

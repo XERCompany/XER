@@ -15,6 +15,10 @@ ModelProviders VisionEngine::Providers() const {
     result.faces = face_detector_.Providers();
     result.mesh = face_mesh_.Providers();
     result.age = age_estimator_.Providers();
+    if (captioner_) {
+        result.caption_encoder = captioner_->EncoderProvider();
+        result.caption_decoder = captioner_->DecoderProvider();
+    }
     if (ocr_) {
         result.text_detector = ocr_->DetectorProviders();
         result.text_recognizer = ocr_->RecognizerProviders();
@@ -37,6 +41,19 @@ bool VisionEngine::LoadFaceMesh(const std::string& onnx_path, std::string* error
 
 bool VisionEngine::LoadAgeEstimator(const std::string& onnx_path, std::string* error_out) {
     return age_estimator_.Load(onnx_path, error_out, inference_);
+}
+
+bool VisionEngine::LoadCaptioner(const std::string& encoder, const std::string& decoder,
+                                  const std::string& vocabulary, std::string* error_out) {
+    auto model = ImageCaptioner::Open(encoder, decoder, vocabulary, inference_, error_out);
+    if (!model) return false;
+    captioner_ = std::move(model);
+    return true;
+}
+
+CaptionResult VisionEngine::DescribeImage(const RgbaImage& image, int max_tokens) {
+    if (!captioner_) return CaptionResult::Failure("caption models not loaded");
+    return captioner_->Describe(image, max_tokens);
 }
 
 OcrResult VisionEngine::ReadText(const RgbaImage& image) {

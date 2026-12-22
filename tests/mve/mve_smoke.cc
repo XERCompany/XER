@@ -1,4 +1,5 @@
 #include "mve_engine.h"
+#include "mve_inpaint.h"
 #include "mve_crypto.h"
 #include "mve_qr_art.h"
 #include "content/ai/onnx_session/onnx_session.h"
@@ -9,6 +10,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <string_view>
 
 using namespace XER::MVE;
@@ -315,6 +317,32 @@ static void TestDetectors() {
     CHECK(!engine.AnalyzePhoto(RgbaImage(8, 8)).ocr_enabled);
 }
 
+static void TestMatting() {
+    RgbaImage source(3, 1);
+    source.pixels = {255, 0, 0, 255, 255, 0, 0, 128, 20, 40, 60, 80};
+    GrayImage matte(3, 1);
+    matte.pixels = {128, 128, 0};
+    const auto cutout = ApplyAlphaMatte(source, matte);
+    CHECK(cutout.Valid() && cutout.pixels[3] == 128 && cutout.pixels[7] == 64);
+    CHECK(cutout.pixels[11] == 0 && source.pixels[3] == 255);
+    CHECK(!ApplyAlphaMatte(source, GrayImage(2, 1)).Valid());
+    RgbaImage base(3, 1);
+    base.pixels = {0, 0, 255, 128, 0, 0, 255, 0, 10, 20, 30, 255};
+    AlphaBlendOver(base, cutout, 0, 0);
+    CHECK(base.pixels == std::vector<uint8_t>({170, 0, 85, 192, 255, 0, 0, 64, 10, 20, 30, 255}));
+    const auto before = base.pixels;
+    AlphaBlendOver(base, cutout, std::numeric_limits<int>::min(), 0);
+    AlphaBlendOver(base, cutout, 0, std::numeric_limits<int>::max());
+    CHECK(base.pixels == before);
+    AlphaBlendOver(base, source, -2, 0);
+    CHECK(base.pixels[3] == 212 && base.pixels[7] == 64);
+    RgbaImage shifted(3, 1);
+    shifted.pixels = {1, 0, 0, 255, 2, 0, 0, 255, 3, 0, 0, 255};
+    AlphaBlendOver(shifted, shifted, 1, 0);
+    CHECK(shifted.pixels[4] == 1 && shifted.pixels[8] == 2);
+    CHECK(!VisionEngine().DescribeImage(source).error.empty());
+}
+
 static void TestDocumentText() {
     auto region = [](std::string text, float x, float y, float confidence = 1) {
         return OcrLine{text, confidence, {{x, y}, {x+60, y}, {x+60, y+20}, {x, y+20}}};
@@ -397,6 +425,7 @@ int main() {
     TestDetectors();
     TestObjectTracker();
     TestDocumentText();
+    TestMatting();
     TestArt();
     TestImages();
     TestQuality();
