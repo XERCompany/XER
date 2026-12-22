@@ -1,7 +1,7 @@
 # Decision: replace vcpkg with choco + msys2 + clang/ninja
 
-**Status:** APPROVED direction (2026-11-15) — user ruled "полностью
-сносить vcpkg": vcpkg presets get REMOVED, not kept alongside. CUDA/
+**Approved on 2026-11-15.** The user requested complete removal of vcpkg,
+including all vcpkg presets. CUDA/
 cuDNN/V8 have no mingw path → accepted feature loss (bridges
 self-disable; v8.cmake hard-requirement becomes moot). New preset
 `windows-clang-msys2` (MSYS2 clang64) becomes THE Windows toolchain.
@@ -16,8 +16,7 @@ until user runs the installer (needs admin).
   (nodejs-lts, python3, visualstudio2026buildtools, msys2, ninja, llvm,
   nasm, cuda) → MKL → ~20 `pacman -S mingw-w64-clang-x86_64-*` packages
   → cmake configure with Ninja + Clang.
-- "Полностью перестроить систему сборки" — full build-system rebuild,
-  not a side preset.
+- Rebuild the entire build system.
 
 ## Audit result (2026-11-15) — FEASIBLE with corrections
 

@@ -155,7 +155,7 @@ commit boundary per task.
   consistent rebuild → green, 3x3 runs clean).
 - Final: `check_all` 6/6 PASS; smoke 16/16; UI tests 106+.
 
-## Completed 2026-11-20 (wave 10) — "звук не идет" resolved
+## Completed 2026-11-20 (wave 10) — audio playback restored
 
 - **ROOT CAUSE (heap corruption 0xC0000374)**: `VideoDecoder::Open`
   used `av_find_best_stream(AVMEDIA_TYPE_VIDEO)` which returns the

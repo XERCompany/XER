@@ -1,7 +1,7 @@
 # Creative Suite — architecture & phasing
 
-Status: proposal (my call, 2026-11-15 — user said "ДАЛЬШЕ" on maximal
-scope; flagged for correction).
+Proposed on 2026-11-15 after the user asked to continue with the full
+scope. The architecture is open to revision.
 
 ## Vision
 

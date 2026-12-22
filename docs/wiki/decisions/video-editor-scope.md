@@ -1,9 +1,7 @@
 # Video Editor — scope decisions
 
-All decisions from the grilling interview, 2026-11-15. User answered
-rounds 1–4, then approved the design ("Все ок"), then expanded scope
-("Скопировать систему After Effects, Premiere Pro, Photoshop" +
-"ДАЛЬШЕ").
+The user approved the design after four rounds of questions on 2026-11-15,
+then asked to continue with the expanded scope described below.
 
 ## Round 1 — form & API
 
@@ -56,8 +54,8 @@ rounds 1–4, then approved the design ("Все ок"), then expanded scope
 
 ## Scope expansion — 2026-11-15 (later same day)
 
-User: "Скопировать систему After Effects, Premiere Pro, Photoshop".
-Answers to the follow-up:
+The user asked to reproduce the workflows of After Effects, Premiere Pro
+and Photoshop. The follow-up discussion established these requirements.
 
 - **UX+tools of ALL THREE apps** (not just Premiere shell): Source
   Monitor, Program Monitor, Effects Controls, Media Browser, tool

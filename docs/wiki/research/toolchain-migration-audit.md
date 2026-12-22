@@ -17,8 +17,7 @@ are Itanium-ABI/libc++/`.dll.a` — incompatible with MSVC ABI.
 - CUDA/cuDNN/V8 have NO mingw path (nvcc requires MSVC cl.exe;
   `cmake/v8.cmake` hard-requires vcpkg triplet). Keep them OFF on the
   new preset; **keep vcpkg presets** (`default`, `v8`, `v8-xer`) for
-  full-feature builds — do NOT delete vcpkg despite "полностью
-  перестроить".
+  full-feature builds despite the request to rebuild the entire toolchain.
 - `ENABLE_CUDA=OFF ENABLE_CUDNN=OFF ENABLE_V8=OFF` on new preset;
   bridges self-disable.
 

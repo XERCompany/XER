@@ -40,7 +40,7 @@ and light up when a backend lands (GTK4/KDE portal, NSOpenPanel).
 - `Result`: `confirmed`, `paths` (UTF-8), `error`,
   `used_legacy_fallback`, `custom` (`CustomResult`).
 
-## Embedded widgets ("виджеты в проводнике")
+## Embedded widgets in the file browser
 
 `Options::custom` (`CustomControls`) opts into three controls grouped
 under a labelled visual group ("XER options") at the bottom of the

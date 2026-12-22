@@ -1,12 +1,17 @@
-# Умный MVE (Mega Vision Eye)
+# Smart MVE (Mega Vision Eye)
 
-MVE обрабатывает фото, яркостные плоскости и видеокадры через `XER::MVE`.
-Код находится в [src/content/mve](../../../src/content/mve), точка входа C++ —
-[VisionEngine](../../../src/content/mve/mve_engine.h).
-Для приложения на CMake подключите `target_link_libraries(my_app PRIVATE XER_ContentMve)`.
-Для загрузки файлов через `image::ImageLoader` приложению также нужен `XER_Image`.
+Use [`VisionEngine`](../../../src/content/mve/mve_engine.h) to scan codes,
+capture documents and run local vision models on photos or video frames.
+The C++ API lives in [`XER::MVE`](../../../src/content/mve). Link
+`XER_ContentMve` with `target_link_libraries(my_app PRIVATE XER_ContentMve)`.
+Also link `XER_Image` if your application reads files with `image::ImageLoader`.
 
-## Анализ фотографии
+Scanning, document processing and quality checks work without model weights.
+For neural inference, see [ONNX models](#onnx-models) and
+[hardware acceleration](#hardware-acceleration). For the mobile scanner,
+see [Android and JNI](#android-and-jni).
+
+## Analyze a photo
 
 ```cpp
 #include "content/mve/mve_engine.h"
@@ -22,46 +27,54 @@ XER::MVE::VisionAnalysis Analyze(XER::MVE::VisionEngine& engine,
 }
 ```
 
-- `quality.valid` показывает, удалось ли прочитать кадр. `quality.Usable()` учитывает
-  среднюю яркость, контраст и дисперсию лапласиана. Пороговые значения
-  задаются в `options.quality`. Размытие и слабый контраст могут означать
-  отсутствие деталей. Порог резкости стоит проверить для своего разрешения.
-- `qr_codes` содержит до 8 QR по умолчанию. Допустимо до 16, значение 0
-  отключает поиск. `qr` сохраняет первый результат для прежнего API.
-  Символы с одинаковым текстом в разных местах считаются разными.
-  Поля `inverted` и `mirrored` описывают чтение. Углы привязаны к исходному
-  кадру. Сильная перспектива и перекрытие маркеров могут помешать чтению.
-- `barcode` содержит лучший результат голосования по строкам и столбцам.
-  Поддерживаются EAN-8, EAN-13, UPC-A и Code 128 A/B/C с переключением
-  наборов, SHIFT и разделителем FNC1. FNC2–4 не поддерживаются.
-  Для Code 39 поддерживается основной алфавит. Необязательная контрольная
-  цифра Mod 43 остаётся в тексте. Для ITF-14 проверяется контрольная цифра GTIN.
-  Для совместимости UPC-A возвращается с начальным нулём EAN.
-  Длина вдоль оси сканирования равна `2 * half_width`, ось задаёт `vertical`.
-- `document` содержит четыре угла в порядке TL, TR, BR, BL и оценку уверенности.
-  `PrepareDocument` исправляет перспективу. `DocumentMode::Color` сохраняет
-  цвет, `Grayscale` даёт оттенки серого, `Binary` применяет локальный порог
-  Сауволы. Полученную страницу можно передать в `ExportScanPagePdf` или
-  собрать несколько страниц через `ExportScanPdf` в полной сборке XER.
+- **Frame quality.** Check `quality.valid` before using the measurements.
+  `quality.Usable()` compares mean luma, contrast and Laplacian variance against
+  `options.quality`. Low contrast and blur can both indicate a lack of detail.
+  Calibrate the sharpness threshold at the resolution you intend to process.
+- **QR codes.** `qr_codes` holds up to eight results by default. Set `qr_limit`
+  to zero to skip detection or raise it to at most 16. The legacy `qr` field
+  holds the first result. Identical payloads at different positions count as
+  separate symbols. Corners use source coordinates. The `inverted` and
+  `mirrored` flags describe how the decoder read the symbol. Strong perspective
+  distortion or obscured finder patterns can prevent decoding.
+- **Linear barcodes.** `barcode` holds the winning result from horizontal and
+  vertical scan lines. `vertical` identifies the scan axis and `2 * half_width`
+  gives the length along it. MVE reads EAN-8, EAN-13, UPC-A, Code 128 A/B/C,
+  Code 39 and ITF-14. UPC-A retains the leading EAN zero for compatibility.
+  Code 128 supports code set changes, SHIFT and FNC1 separators. FNC2–4 are
+  unsupported. Code 39 uses the basic alphabet and retains an optional Mod 43
+  check character in the payload. ITF-14 verifies the GTIN check digit.
+- **Document geometry.** `document` contains a confidence score and corners
+  ordered top left, top right, bottom right, bottom left. Check `document.valid`
+  before calling `PrepareDocument` to correct perspective. `DocumentMode::Color`
+  preserves color, `Grayscale` converts to gray and `Binary` uses local Sauvola
+  thresholding. A full XER build can export the resulting page with
+  `ExportScanPagePdf` or combine pages with `ExportScanPdf`.
 
-`FromImageBuffer` принимает Gray8, Gray16, RGB8, BGR8, RGBA8, BGRA8, RGBA16 и RGBA32F.
-16-битные данные должны иметь порядок байтов платформы. Для RGBA32F используется
-плоскость `FloatData()` либо упакованные значения float, ограниченные диапазоном
-0–1. Для NV12, NV21, YUV420P и Android YUV_420_888 передайте только плоскость Y
-в `CopyLumaPlane(bytes, width, height, row_stride, pixel_stride)`, затем вызовите
-`AnalyzeGray`. Оба шага задаются в байтах. `FromYuv422` преобразует чётное
-число пикселей YUYV или UYVY в каждой строке по BT.601 limited range.
+### Image buffers and camera planes
 
-## Видео и автосъёмка
+`FromImageBuffer` accepts Gray8, Gray16, RGB8, BGR8, RGBA8, BGRA8, RGBA16
+and RGBA32F. Supply 16-bit samples in native byte order. RGBA32F can use the
+`FloatData()` plane or packed floats. Conversion clamps samples to [0, 1].
 
-Используйте один экземпляр движка на поток. При переключении файла или
-перемотке вызовите `ResetTracking()`. Открытие и закрытие камеры сбрасывают
-состояние автоматически. Для захвата используйте `CameraDeviceInfo::index`
-из `EnumerateCameras()`, затем `OpenCamera` и `PumpCamera`. Windows использует
-Media Foundation. На Linux нужны заголовки V4L2 и устройство с поддержкой
-одноплоскостного потока MMAP в YUYV или UYVY. Индекс соответствует N в
-`/dev/videoN`. При отсутствии нового кадра Linux возвращает невалидный кадр
-без ошибки. Внешний источник может передавать кадры на любой платформе.
+For NV12, NV21, YUV420P or Android YUV_420_888, pass the Y plane to
+`CopyLumaPlane(bytes, width, height, row_stride, pixel_stride)` and call
+`AnalyzeGray` on the result. Both strides are in bytes. `FromYuv422` converts
+packed YUYV and UYVY using limited-range BT.601. Each row must contain an
+even number of pixels.
+
+## Video and automatic capture
+
+Use one engine per stream. Call `ResetTracking()` after seeking or switching
+files. Opening or closing the camera resets tracking automatically. Pass a
+`CameraDeviceInfo::index` from `EnumerateCameras()` to `OpenCamera`, then call
+`PumpCamera` to process each frame.
+
+Windows uses Media Foundation. Linux requires V4L2 headers and a device that
+supports single-plane MMAP streaming in YUYV or UYVY. The index is the N in
+`/dev/videoN`. If a Linux device has no new frame yet, the call returns an
+invalid frame without an error. On any platform, `ProcessFrame` also accepts
+frames from an external decoder or camera.
 
 ```cpp
 #include "content/mve/mve_engine.h"
@@ -78,113 +91,129 @@ XER::MVE::RgbaImage NextPage(XER::MVE::VisionEngine& engine, XER::MVE::RgbaImage
 }
 ```
 
-По умолчанию видеорежим пропускает QR, штрихкоды и OCR. Для меток поверх
-кадра вызовите `DrawOverlays(frame)` после извлечения страницы. Движок подаёт
-сигнал `should_capture` один раз после четырёх пригодных кадров с уверенностью
-от 0,6 и смещением каждого угла в пределах 1,5% диагонали от начала серии.
-Потеря документа, изменение размера кадра или выход за допуск запускают новую
-серию. Сохранением управляет приложение. Для чёрно-белых потоков можно
-использовать отдельный `DocumentCapture::Update` после `AnalyzeGray`.
+Live analysis skips QR codes, linear barcodes and OCR by default. Call
+`DrawOverlays(frame)` **after** extracting the page to keep annotations out
+of the scan. The application decides when to save the image.
 
-При загруженном детекторе объектов `ProcessFrame` и `PumpCamera` заполняют
-`track_id` и `track_hits` у первых 256 объектов после NMS. Трекер сравнивает
-рамки одного класса по IoU с учётом скорости, сохраняет состояние до трёх
-пропущенных кадров и возвращает только видимые объекты. Счётчик учитывает
-только успешные наблюдения. При быстром движении или перекрытии объектов
-идентификаторы могут меняться. Смена разрешения, загрузка детектора,
-`ResetTracking()` и `LiveOptions::track_objects = false` сбрасывают привязки.
-При анализе одного фото оба поля равны нулю.
+By default, `should_capture` fires once after four usable frames with document
+confidence of at least 0.6. Each corner must stay within 1.5% of the frame
+diagonal of its position in the first frame. Losing the document, changing
+resolution or exceeding the drift limit starts a new sequence. For grayscale
+streams, call `DocumentCapture::Update` after `AnalyzeGray`.
 
-## Модели ONNX
+### Track objects
 
-Загрузка моделей выполняется локально через `XER::AI::Onnx::Session`.
-Без моделей остаются доступны сканирование, обработка документов и оценка
-качества. Проверяйте результат `Load*` и строку ошибки. При анализе поля
-`objects_enabled`, `faces_enabled` и `ocr_enabled` показывают, какие этапы
-запущены. Ошибки возвращаются в `object_error`, `face_error`, `ocr.error`.
+With an object detector loaded, `ProcessFrame` and `PumpCamera` assign
+`track_id` and `track_hits` to the first 256 objects after non-maximum
+suppression (NMS). The tracker predicts motion and compares the intersection
+over union (IoU) of boxes of the same class. It keeps tracks for up to three
+missed frames. Results include only visible objects and the hit count
+includes only successful observations.
 
-Для `LoadObjectDetector` нужен квадратный вход RGB NCHW с нормализацией
-0–1. При `input_size = 0` размер берётся из статической формы входа, для
-динамической выбран 640. Задайте `options.detector.layout` по форме выхода.
-Координаты должны быть в пикселях входа модели. Передайте свои имена классов
-через `options.detector.labels`, иначе используется COCO.
+IDs can change during occlusion or fast motion. A resolution change, a detector
+reload, `ResetTracking()` or `LiveOptions::track_objects = false` clears
+associations. Both tracking fields are zero in single-photo results.
 
-| DetectionLayout | Выход | Порядок данных |
+## ONNX models
+
+MVE loads local models through `XER::AI::Onnx::Session`. Check the return
+value and error string from each `Load*` call. In `VisionAnalysis`,
+`objects_enabled`, `faces_enabled` and `ocr_enabled` indicate which stages
+ran. Inspect `object_error`, `face_error` and `ocr.error` before treating
+an empty result as a successful scan.
+
+### Detect objects and faces
+
+`LoadObjectDetector` expects a square NCHW RGB input normalized to [0, 1].
+With `input_size = 0`, MVE uses the model's fixed input size or 640 for
+dynamic inputs. Box coordinates must use model-input pixels. Set
+`options.detector.labels` for custom classes. The default labels are COCO.
+Choose `options.detector.layout` to match the model output.
+
+| DetectionLayout | Output shape | Values |
 | --- | --- | --- |
-| ChannelsFirst | [1, 4+C, N] | Центр, размеры и оценки классов YOLOv8 |
-| Rows | [1, N, 4+C] | Те же данные по строкам |
-| Objectness | [1, N, 5+C] | YOLOv5 с отдельной вероятностью объекта |
-| Xyxy | [1, N, 6] или [N, 6] | x0, y0, x1, y1, оценка, индекс класса |
+| ChannelsFirst | `[1,4+C,N]` | YOLOv8 center, width, height and class scores |
+| Rows | `[1,N,4+C]` | The same values, one box per row |
+| Objectness | `[1,N,5+C]` | YOLOv5 with a separate objectness score |
+| Xyxy | `[1,N,6]` or `[N,6]` | x0, y0, x1, y1, score, class ID |
 
-Для экспорта YOLOv9 со встроенным NMS форма `[N,6]` распознаётся автоматически
-при стандартных настройках. При `N=0` результат пустой без ошибки. Для выхода
-`[1,N,6]` укажите `DetectionLayout::Xyxy` явно, чтобы отличить его от других
-форматов с шестью каналами.
+For YOLOv9 exports with built-in NMS, the default decoder recognizes `[N,6]`
+automatically. `N=0` is a successful empty result. Select
+`DetectionLayout::Xyxy` explicitly for `[1,N,6]` to disambiguate six-channel
+outputs.
 
-`LoadFaceDetector` принимает SCRFD с шагами 8, 16 и 32, одним или двумя
-якорями и шестью либо девятью выходами. При наличии выходов ключевых точек
-сохраняются пять ориентиров. `LoadOcr(detector, recognizer, dictionary, &error)`
-подключает DB-детектор и CTC со словарём UTF-8 по одному символу на строку.
-Поддерживаются словари с BOM и CRLF, а также дополнительный класс пробела.
-При фиксированных размерах входа MVE использует размеры из модели и дополняет
-короткие строки справа нулями. Для динамической формы высота строки по умолчанию
-равна 48 пикселям, ширина ограничена 320 пикселями. Замена комплекта моделей
-происходит только при успешной загрузке всех трёх файлов.
+`LoadFaceDetector` accepts SCRFD with strides 8, 16 and 32, one or two anchors
+and six or nine outputs. MVE retains five landmarks when keypoint outputs
+are available.
 
-### Чтение документов
+### Read documents
 
-Для распознавания без остальных детекторов используйте `engine.ReadText(image)`.
-У DB-детектора область на карте вероятностей обычно меньше строки текста.
-MVE подбирает для неё повёрнутый прямоугольник минимальной площади и расширяет
-его перед чтением. Максимум за один вызов — 1000 областей. Превышение лимита
-возвращает ошибку вместе с уже распознанными фрагментами.
+`LoadOcr(detector, recognizer, dictionary, &error)` loads a DB detector, a
+CTC recognizer and a UTF-8 dictionary with one character per line. The loader
+accepts a byte order mark, CRLF line endings and an extra space class. It
+replaces the active OCR configuration only after all three files load.
+
+MVE honors fixed input dimensions and pads short lines on the right with
+zeros. Dynamic recognition uses a default height of 48 pixels and a maximum
+width of 320 pixels. The DB probability map usually covers only the interior
+of the text. MVE fits a rotated minimum-area rectangle to each region and
+expands it before recognition. If a call exceeds 1,000 candidate regions,
+the result includes an error and any fragments already recognized.
+
+Call `engine.ReadText(image)` for OCR alone. To read a photographed document,
+first correct the perspective. Coordinates in `result.lines` refer to the
+image passed to `ReadText`.
 
 ```cpp
-auto page = XER::MVE::PrepareDocument(image, quad);
-auto result = engine.ReadText(page);
-if (result.error.empty()) {
-    auto layout = result.Layout(0.6f);
-    // layout.text — строки с переводом строки между ними.
-    // layout.rows[i].regions — индексы фрагментов в result.lines.
+#include "content/mve/mve_engine.h"
+
+XER::MVE::OcrResult ReadPage(XER::MVE::VisionEngine& engine,
+                              const XER::MVE::RgbaImage& image,
+                              const XER::MVE::DocumentQuad& quad) {
+    auto page = XER::MVE::PrepareDocument(image, quad);
+    return engine.ReadText(page);
 }
 ```
 
-`Layout` отбирает фрагменты по минимальной оценке CTC, группирует близкие
-по высоте центры и читает строки сверху вниз, внутри строки слева направо.
-Оценки зависят от модели. Для строк вида `Order: 123456` или `N=10`
-заполняются `key` и `value`. Эта эвристика рассчитана на простые формы.
-Проверяйте значения по исходным рамкам, особенно на многоколоночных страницах.
-Координаты относятся к изображению, переданному в `ReadText`. Для результатов
-`AnalyzePhoto` можно так же использовать `analysis.ocr.Layout()`.
+Check `result.error`, then call `result.Layout(0.6f)` to discard fragments
+below the specified CTC score. Scores depend on the model. `Layout` groups
+fragments whose centers have similar vertical positions. It reads rows from
+top to bottom and each row from left to right. For `AnalyzePhoto` results,
+use `analysis.ocr.Layout()`.
 
-## Обработка изображений, глубина и визуальный поиск
+- `layout.text` joins rows with newlines.
+- `layout.rows[i].regions` contains indices into `result.lines`.
+- For simple form fields such as `Order: 123456` and `N=10`, the row also
+  contains `key` and `value`. Verify these against the source boxes,
+  especially on pages with multiple columns.
 
-Для каждой задачи откройте совместимую локальную модель через
-[`OpenImageModel`](../../../src/content/mve/mve_image_model.h). Она использует
-настройки ускорения движка. Провайдер и причины отказов доступны через
-`model->Providers()`. Веса поставляет приложение. Используйте отдельный
-экземпляр модели на поток и повторно применяйте его к серии кадров.
+## Image enhancement, depth and visual search
 
-Вход один, float32 RGB `[1,3,H,W]`, до 4096 пикселей по каждой стороне.
-Каналы вычисляются как `(RGB / 255 - mean) / stddev`. По умолчанию
-`mean = {0,0,0}`, `stddev = {1,1,1}`. Для фиксированного размера MVE
-масштабирует изображение без сохранения пропорций, кроме режима улучшения.
-Для динамических осей используются размеры изображения или фрагмента.
-В `ImageModelOptions::output` можно указать имя выхода вместо первого float32.
+Use [`OpenImageModel`](../../../src/content/mve/mve_image_model.h) to open a
+compatible local model for each task. The handle inherits the engine's
+acceleration settings. Inspect `model->Providers()` for the selected provider
+and any failures. The application supplies the weights. Reuse each model
+across frames on a single thread.
 
-| Метод | Выход модели | Результат |
+The model must take one float32 RGB input `[1,3,H,W]` up to 4096 pixels per
+side. Each channel is normalized as `(RGB / 255 - mean) / stddev`. Defaults
+are `mean = {0,0,0}` and `stddev = {1,1,1}`. Except for enhancement, MVE
+resizes each fixed axis independently, which can change the aspect ratio.
+Dynamic axes use the image or tile dimensions. Set `ImageModelOptions::output`
+to select a named output. The default is the first float32 output.
+
+| Method | Model output | Result |
 | --- | --- | --- |
-| `Enhance` | RGB `[1,3,sH,sW]`, значения 0–1 | RGBA с исходной прозрачностью, целый масштаб от 1 до 4, до 64 Мп |
-| `Segment` | `[1,C,H,W]`, до 256 каналов | Маска размера исходника. При C=1 порог 0,5 даёт 0 или 255, при C>1 берётся индекс класса с наибольшей оценкой |
-| `Depth` | `[H,W]`, `[1,H,W]` или `[1,1,H,W]` | Карта float в разрешении и единицах модели. Относительная глубина не задаёт расстояние в метрах |
-| `Embed` | `[D]` или `[1,D]` | Вектор единичной длины до 65 536 элементов |
+| `Enhance` | RGB `[1,3,sH,sW]` in [0, 1] | RGBA with the original alpha, integer scale 1–4 and at most 64 megapixels |
+| `Segment` | `[1,C,H,W]` with up to 256 channels | Source-sized mask. One channel uses a default threshold of 0.5 for values 0 or 255. Multiple channels yield the winning class index |
+| `Depth` | `[H,W]`, `[1,H,W]` or `[1,1,H,W]` | Float map at the model's resolution and scale. Relative depth has no calibration in meters |
+| `Embed` | `[D]` or `[1,D]` | Unit vector with up to 65,536 elements |
 
-`Enhance` обрабатывает изображение фрагментами, по умолчанию 512×512
-для динамического входа. Размер фиксированного входа берётся из модели.
-Каждый фрагмент получает контекст по 16 пикселей с каждой стороны.
-Значения за пределами фото повторяют крайние пиксели. Контекст отбрасывается
-перед сборкой результата. Для маленьких входов задайте меньший отступ.
-При ошибке методы возвращают пустой результат и заполняют строку ошибки.
+`Enhance` uses 512×512 tiles by default for dynamic inputs. Fixed dimensions
+come from the model. Each tile includes 16 pixels of context on each edge.
+Beyond the photo boundary, MVE repeats edge pixels. It crops the context
+before joining tiles. Reduce the margin for small inputs. On failure, the
+methods return an empty result and populate the error string.
 
 ```cpp
 #include "content/mve/mve_engine.h"
@@ -198,39 +227,42 @@ std::vector<XER::MVE::ImageMatch> FindSimilar(
 }
 ```
 
-Создайте `encoder` вызовом `engine.OpenImageModel(path, {}, &error)` и проверьте
-указатель. Для галереи применяйте ту же модель и нормализацию. Поиск возвращает
-индексы и косинусное сходство по убыванию. Нулевые, нечисловые и несовместимые
-по размеру векторы пропускаются.
+Create the encoder with `engine.OpenImageModel(path, {}, &error)` and check
+the pointer before use. Build the gallery with the same encoder and
+normalization. Search returns indices in descending order of cosine similarity.
+It skips zero vectors, non-finite values and mismatched dimensions.
 
-### Примеры совместимых экспортов
+### Compatible model exports
 
-Для входов переменного размера соблюдайте требования конкретной сети.
-Следующие варианты проверялись на CPU с ONNX Runtime. Это проверка форм
-данных и выполнения, качество на целевом наборе изображений оценивайте отдельно.
-Перед распространением проверьте лицензии самих моделей.
+The following exports were tested on CPU with ONNX Runtime. These checks
+cover tensor shapes and execution. Evaluate accuracy on representative
+images, respect each model's input constraints and check its license before
+redistribution.
 
-| Модель | Параметры для проверки |
+| Model | Tested settings |
 | --- | --- |
-| [YOLOv9-C](https://huggingface.co/Xenova/yolov9-c) | `model_quantized.onnx`, `LoadObjectDetector`, вход 640×640, выход `[N,6]` |
-| [Swin2SR](https://huggingface.co/Xenova/swin2SR-lightweight-x2-64) | `model.onnx`, `Enhance(image, &error, 64, 8)`, увеличение вдвое |
-| [MODNet](https://huggingface.co/Xenova/modnet) | `model_quantized.onnx`, 512×256, mean и stddev по 0,5, `Segment` для пороговой маски |
-| [CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) | `vision_model_quantized.onnx`, 224×224, выход `image_embeds`, mean (0.48145466, 0.4578275, 0.40821073), stddev (0.26862954, 0.26130258, 0.27577711) |
+| [YOLOv9-C](https://huggingface.co/Xenova/yolov9-c) | `model_quantized.onnx`, `LoadObjectDetector`, 640×640, output `[N,6]` |
+| [Swin2SR](https://huggingface.co/Xenova/swin2SR-lightweight-x2-64) | `model.onnx`, `Enhance(image, &error, 64, 8)`, 2× enlargement |
+| [MODNet](https://huggingface.co/Xenova/modnet) | `model_quantized.onnx`, 512×256, mean and stddev 0.5 per channel, `Segment` for a thresholded mask |
+| [CLIP ViT-B/32](https://huggingface.co/Xenova/clip-vit-base-patch32) | `vision_model_quantized.onnx`, 224×224, output `image_embeds`, mean (0.48145466, 0.4578275, 0.40821073), stddev (0.26862954, 0.26130258, 0.27577711) |
 | [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small) | `model_quantized.onnx`, 518×518, mean (0.485, 0.456, 0.406), stddev (0.229, 0.224, 0.225) |
 
-## Ускорение моделей и обработки кадров
+## Hardware acceleration
 
-Через `tools/build-deps/onnxruntime` можно отдельно установить официальный
-пакет ONNX Runtime для Windows x64 или Linux x64 в `third_party/prefix`.
-Выберите один вариант для сборки. `cuda` использует пакет GPU для NVIDIA,
-`directml` — пакет DirectML для Windows, `cpu` — пакет для процессора.
-Для CUDA EP нужны совместимые CUDA 12 и cuDNN 9, для DirectML — DirectX 12.
-Пакеты поставляются отдельно. Для смены варианта заново сконфигурируйте
-приложение в новом каталоге сборки. Модели в пакет не входят.
+Install one official ONNX Runtime distribution into `third_party/prefix`
+with `tools/build-deps/onnxruntime`. Choose `cuda` for NVIDIA, `directml`
+for DirectML on Windows or `cpu` for processor inference. The installer
+supports Windows x64 and Linux x64. CUDA requires compatible CUDA 12 and
+cuDNN 9 libraries. DirectML requires DirectX 12. Supply model weights
+separately. When changing distributions, configure the application in a
+fresh build directory.
+
+The following commands use DirectML on Windows. Set `XER_ORT_VARIANT` to
+`cuda` or `cpu` for Linux.
 
 ```sh
 cmake -S tools/build-deps/onnxruntime -B out/ort -DXER_ORT_VARIANT=directml
-cmake --build out/ort --target onnxruntime
+cmake --build out/ort --config Release --target onnxruntime
 cmake -S tests/mve -B out/mve-ort -DXER_MVE_TEST_ORT=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build out/mve-ort --config Release
 ctest --test-dir out/mve-ort -C Release --output-on-failure
@@ -249,62 +281,67 @@ void LoadModel(const std::string& path) {
     std::string error;
     if (!engine.LoadObjectDetector(path, &error)) return;
     const auto report = engine.Providers().objects;
-    // report.selected — основной провайдер. report.failures — причины отказов.
+    // report.selected names the primary provider.
+    // report.failures lists earlier attempts and their error messages.
 }
 ```
 
-В режиме `Auto` движок по очереди пробует CUDA, DirectML и CPU.
-Явный выбор `Cuda` или `DirectML` исключает второй GPU-провайдер.
-`allow_cpu_fallback = false` запрещает как отдельную повторную загрузку на CPU,
-так и назначение узлов графа CPU-провайдеру в ускоренной сессии.
-Настройки действуют на все модели одного экземпляра движка. У каждого детектора,
-сетей OCR, сетки лица и оценки возраста собственный отчёт. При разрешённом
-резервном режиме часть операций может выполняться на CPU. После успешной
-загрузки ошибки выполнения графа передаются приложению без повторного запуска.
+`Auto` tries CUDA, DirectML and CPU in that order. Explicit `Cuda` or
+`DirectML` selection skips the other GPU provider. Set
+`allow_cpu_fallback = false` to prevent both a separate CPU retry and
+assignment of graph nodes to the CPU provider in an accelerated session.
 
-Для проверки на машине с GPU передайте тестовой сборке
-`-DXER_MVE_REQUIRE_PROVIDER=CUDA` или `-DXER_MVE_REQUIRE_PROVIDER=DirectML`
-вместе с `-DXER_MVE_TEST_ORT=ON`. Контрольный граф ReLU должен выполниться
-без резервного CPU. Тесты создают графы во временной папке с помощью Python 3.
-Установка Python-пакетов и загрузка весов не требуются.
+Settings apply to all models opened by the engine. Each detector, both OCR
+networks, the face mesh and the age estimator have separate reports. When
+fallback is enabled, some operations can run on CPU. After a model has
+loaded, execution errors go directly to the caller without a retry.
 
-Для собственных CUDA-ядер масштабирования, коррекции перспективы и восстановления
-изображений используйте `-DENABLE_CUDA=ON` и CUDA Toolkit с NVCC.
-Эти операции не зависят от выбранного провайдера ONNX. При отсутствии компилятора
-или устройства сохраняется путь обработки на CPU.
-Документация Microsoft описывает требования
+To verify a GPU, configure the tests with `-DXER_MVE_TEST_ORT=ON` and either
+`-DXER_MVE_REQUIRE_PROVIDER=CUDA` or `-DXER_MVE_REQUIRE_PROVIDER=DirectML`.
+The ReLU test graph must run without CPU fallback. Python 3 generates small
+graphs in a temporary directory using the standard library. These tests
+require no downloaded model weights.
+
+For MVE's own CUDA kernels for resizing, perspective correction and inpainting,
+use `-DENABLE_CUDA=ON` with a CUDA Toolkit that includes NVCC. These operations
+are independent of the ONNX provider. A CPU path remains available without
+a compiler or GPU. See Microsoft's requirements for
 [CUDA](https://onnxruntime.ai/docs/execution-providers/CUDA-ExecutionProvider.html)
-и [DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html).
+and [DirectML](https://onnxruntime.ai/docs/execution-providers/DirectML-ExecutionProvider.html).
 
-## Android и JNI
+## Android and JNI
 
-[Каталог операций](../../../src/jni/xer_catalog_api.cc) использует модуль
-`mve`. Старые `qrDecode`, `scanPhoto`, `scanGray` возвращают отдельный QR.
-Новые методы Java доступны в [XerVision](../../../tools/native/common-android/src/main/java/com/xer/nativesdk/XerVision.java).
+The [operation catalog](../../../src/jni/xer_catalog_api.cc) exposes the
+`mve` module. Legacy `qrDecode`, `scanPhoto` and `scanGray` operations return
+a single QR code. Use [`XerVision`](../../../tools/native/common-android/src/main/java/com/xer/nativesdk/XerVision.java)
+for the Java API. See the [native SDK guide](../../../tools/native/README.md)
+for QRCodeVision setup and device tests.
 
-| Операция | Аргументы | Результат |
+| Operation | Arguments | Result |
 | --- | --- | --- |
-| analyzePhoto | inputPath или path | width, height, quality, qrCodes, barcode, document |
-| analyzeGray | pixelsBase64, width, height, необязательные rowStride и pixelStride | Те же поля для плоскости Y |
-| scanDocument | inputPath, необязательные outputPath, mode и quality | valid, confidence, corners и данные сохранённой страницы |
-| capabilities | Пустой объект | Доступные режимы, форматы и предел числа QR |
+| `analyzePhoto` | `inputPath` or `path` | `width`, `height`, `quality`, `qrCodes`, `barcode`, `document` |
+| `analyzeGray` | `pixelsBase64`, `width`, `height` and optional `rowStride`, `pixelStride` | The same fields for a Y plane |
+| `scanDocument` | `inputPath` and optional `outputPath`, `mode`, `quality` | `valid`, `confidence`, `corners` and saved page details |
+| `capabilities` | Empty object | Available modes, formats and QR limit |
 
-Для обоих методов анализа в JSON можно задать `qrLimit` от 0 до 16,
-`barcode` и `document`. Java-метод `analyzeGray` передаёт массив байтов
-напрямую. Для камеры `XerVision.CameraStream` принимает прямой
-буфер яркости и в режиме документа хранит состояние автосъёмки на потоке анализа.
-Мобильный JNI обрабатывает кадры без настольных GPU-провайдеров. Методы C++ с моделями требуют полной
-сборки. Если лист не найден, `scanDocument` возвращает `valid=false`
-и не записывает файл. Без `outputPath` возвращается только геометрия.
+Both JSON analysis calls accept `qrLimit` from 0 to 16, `barcode` and
+`document`. The Java `analyzeGray` method passes a byte array directly.
+`XerVision.CameraStream` accepts a direct luma buffer. In document mode,
+it maintains capture stability on the analysis thread. Mobile JNI runs
+without desktop GPU providers. Model-based C++ APIs require the full MVE
+target with ONNX Runtime enabled.
+
+If the scanner cannot find a page, `scanDocument` returns `valid=false` and
+leaves the output file untouched. Omit `outputPath` to request geometry only.
 
 ```java
 JSONObject analysis = XerVision.analyzeGray(yPlane, width, height, rowStride, pixelStride);
 JSONObject page = XerVision.scanDocument(inputPath, outputPath, "binary");
 ```
 
-## Проверка
+## Run the tests
 
-Запуск из корня XER с компилятором C++23 и CMake 3.21+.
+From the XER root, use a C++23 compiler, CMake 3.21 or later and Ninja.
 
 ```sh
 cmake -S tests/mve -B out/build/mve -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -312,19 +349,20 @@ cmake --build out/build/mve
 ctest --test-dir out/build/mve --output-on-failure
 ```
 
-Отдельный тест использует исходники MVE и XER ONNX Session без ONNX Runtime.
-Он проверяет декодирование тензоров на контрольных данных. Для проверки
-инференса, захвата и CUDA нужны соответствующие модели и оборудование.
-В общей сборке с `BUILD_TESTING=ON` доступен тот же тест `XER_Mve_Smoke`.
+The standalone smoke test compiles MVE and XER's ONNX session wrapper without
+ONNX Runtime. It checks tensor decoding against known inputs. The full build
+also provides `XER_Mve_Smoke` with `BUILD_TESTING=ON`. Testing real model
+inference, capture devices and GPU execution requires the corresponding
+models and hardware.
 
-## Материалы
+## References
 
-Реализация использует API XER без внешней зависимости от OpenCV и ZXing.
-Для сверки алгоритмов и форматов использованы следующие материалы.
+MVE uses XER's APIs and has no runtime dependency on OpenCV or ZXing.
+The following references describe the formats and algorithms.
 
-- [ZXing, поиск нескольких QR](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/multi/qrcode/detector/MultiFinderPatternFinder.java), [EAN-8](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/oned/EAN8Reader.java), [Code 128](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/oned/Code128Reader.java)
-- [Википедия, Code 128](https://en.wikipedia.org/wiki/Code_128), [EAN-8](https://en.wikipedia.org/wiki/EAN-8), [QR](https://en.wikipedia.org/wiki/QR_code) и [метод Оцу](https://en.wikipedia.org/wiki/Otsu%27s_method)
-- [scikit-image, порог Сауволы](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/filters/thresholding.py)
-- [YOLOv5](https://github.com/ultralytics/yolov5/blob/master/utils/general.py), [Ultralytics, форматы результатов](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/utils/nms.py), [InsightFace, декодирование ориентиров](https://github.com/deepinsight/insightface/blob/master/python-package/insightface/model_zoo/retinaface.py)
-- [PaddleOCR, постобработка DB](https://github.com/PaddlePaddle/PaddleOCR/blob/main/ppocr/postprocess/db_postprocess.py), [RapidOCR с моделями PP-OCRv4](https://pypi.org/project/rapidocr-onnxruntime/1.4.4/)
-- [Документация ядра Linux по потоковой передаче V4L2](https://docs.kernel.org/userspace-api/media/v4l/mmap.html)
+- [ZXing multi-QR detection](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/multi/qrcode/detector/MultiFinderPatternFinder.java), [EAN-8](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/oned/EAN8Reader.java), [Code 128](https://github.com/zxing/zxing/blob/master/core/src/main/java/com/google/zxing/oned/Code128Reader.java)
+- [Wikipedia on Code 128](https://en.wikipedia.org/wiki/Code_128), [EAN-8](https://en.wikipedia.org/wiki/EAN-8), [QR codes](https://en.wikipedia.org/wiki/QR_code) and [Otsu's method](https://en.wikipedia.org/wiki/Otsu%27s_method)
+- [scikit-image Sauvola thresholding](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/filters/thresholding.py)
+- [YOLOv5](https://github.com/ultralytics/yolov5/blob/master/utils/general.py), [Ultralytics output formats](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/utils/nms.py), [InsightFace landmark decoding](https://github.com/deepinsight/insightface/blob/master/python-package/insightface/model_zoo/retinaface.py)
+- [PaddleOCR DB postprocessing](https://github.com/PaddlePaddle/PaddleOCR/blob/main/ppocr/postprocess/db_postprocess.py), [RapidOCR with PP-OCRv4](https://pypi.org/project/rapidocr-onnxruntime/1.4.4/)
+- [Linux kernel documentation on V4L2 streaming](https://docs.kernel.org/userspace-api/media/v4l/mmap.html)
