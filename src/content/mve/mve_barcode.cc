@@ -160,6 +160,81 @@ Hit ReadEan(std::span<const Run> runs, int side) {
     return {std::move(text), type, start, end};
 }
 
+// Two-width symbols use a local estimate of the narrow element. A quiet
+// zone at each end keeps ordinary high-contrast textures out of the decoder.
+int WidthBit(const Run& run, float narrow) {
+    const float ratio = run.length / narrow;
+    if (ratio >= 0.55f && ratio <= 1.45f) return 0;
+    if (ratio >= 1.65f && ratio <= 3.6f) return 1;
+    return -1;
+}
+
+Hit ReadCode39(std::span<const Run> runs, int quiet) {
+    // Each character occupies nine alternating elements with exactly three
+    // wide elements. A narrow gap separates characters. '*' is the guard.
+    constexpr char alphabet[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%*";
+    constexpr int patterns[] = {
+        0x034,0x121,0x061,0x160,0x031,0x130,0x070,0x025,0x124,0x064,
+        0x109,0x049,0x148,0x019,0x118,0x058,0x00d,0x10c,0x04c,0x01c,
+        0x103,0x043,0x142,0x013,0x112,0x052,0x007,0x106,0x046,0x016,
+        0x181,0x0c1,0x1c0,0x091,0x190,0x0d0,0x085,0x184,0x0c4,0x0a8,
+        0x0a2,0x08a,0x02a,0x094};
+    if (runs.size() < 30) return {};
+    const float narrow = (runs[0].length + runs[2].length + runs[3].length +
+                          runs[5].length + runs[7].length + runs[8].length) / 6.0f;
+    if (quiet < narrow * 4 || WidthBit(runs[1], narrow) != 1) return {};
+    std::string text;
+    for (size_t pos = 0; pos + 10 <= runs.size() && text.size() <= 128; pos += 10) {
+        int bits = 0;
+        for (size_t j = 0; j < 9; ++j) {
+            const int bit = WidthBit(runs[pos + j], narrow);
+            if (bit < 0) return {};
+            bits = bits * 2 + bit;
+        }
+        const auto match = std::find(std::begin(patterns), std::end(patterns), bits);
+        if (match == std::end(patterns)) return {};
+        const char ch = alphabet[match - patterns];
+        if (pos == 0) {
+            if (ch != '*') return {};
+        } else if (ch == '*') {
+            if (text.empty() || runs[pos + 9].length < 4 * narrow) return {};
+            return {std::move(text), "Code 39", runs[0].x, runs[pos + 9].x};
+        } else {
+            text += ch;
+        }
+        if (WidthBit(runs[pos + 9], narrow) != 0) return {};
+    }
+    return {};
+}
+
+Hit ReadItf14(std::span<const Run> runs, int quiet) {
+    // GTIN-14, seven interleaved digit pairs between nnnn and wnn guards.
+    if (runs.size() < 78) return {};
+    const float narrow = (runs[4].x - runs[0].x) / 4.0f;
+    if (quiet < 4 * narrow || runs[77].length < 4 * narrow) return {};
+    for (int i = 0; i < 4; ++i) if (WidthBit(runs[i], narrow) != 0) return {};
+    if (WidthBit(runs[74], narrow) != 1 || WidthBit(runs[75], narrow) != 0 ||
+        WidthBit(runs[76], narrow) != 0) return {};
+    constexpr int patterns[] = {6, 17, 9, 24, 5, 20, 12, 3, 18, 10};
+    int sum = 0;
+    std::string digits;
+    for (int i = 0; i < 14; ++i) {
+        int bits = 0;
+        for (int j = 0; j < 5; ++j) {
+            const int bit = WidthBit(runs[4 + 10 * (i / 2) + i % 2 + 2 * j], narrow);
+            if (bit < 0) return {};
+            bits = bits * 2 + bit;
+        }
+        const auto match = std::find(std::begin(patterns), std::end(patterns), bits);
+        if (match == std::end(patterns)) return {};
+        const int digit = static_cast<int>(match - patterns);
+        digits += static_cast<char>('0' + digit);
+        sum += (i % 2 ? 1 : 3) * digit;
+    }
+    if (sum % 10 != 0) return {};
+    return {std::move(digits), "ITF-14", runs[0].x, runs[77].x};
+}
+
 int Code128Symbol(std::span<const Run> runs) {
     if (runs.size() < 6) return -1;
     const float pitch = (runs[5].x + runs[5].length - runs[0].x) / 11.0f;
@@ -258,7 +333,7 @@ BarcodeResult DecodeBarcode(const GrayImage& src) {
     for (bool vertical : {false, true}) {
         const int length = vertical ? src.height : src.width;
         const int rows = vertical ? src.width : src.height;
-        if (length < 46) continue;
+        if (length < 40) continue;
         std::vector<uint8_t> line(length);
         const int samples = std::min(rows, 31);
         for (int s = 0; s < samples; ++s) {
@@ -274,6 +349,10 @@ BarcodeResult DecodeBarcode(const GrayImage& src) {
                     Hit hit = ReadEan(tail, 6);
                     if (hit.text.empty()) hit = ReadEan(tail, 4);
                     if (hit.text.empty()) hit = ReadCode128(tail);
+                    if (hit.text.empty() && i && runs[i - 1].length >= 4) {
+                        hit = ReadItf14(tail, runs[i - 1].length);
+                        if (hit.text.empty()) hit = ReadCode39(tail, runs[i - 1].length);
+                    }
                     if (hit.text.empty()) continue;
                     auto& vote = votes[{hit.type, hit.text}];
                     const float center = (hit.begin + hit.end - 1) * 0.5f;

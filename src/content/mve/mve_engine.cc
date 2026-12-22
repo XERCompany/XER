@@ -23,6 +23,7 @@ ModelProviders VisionEngine::Providers() const {
 }
 
 bool VisionEngine::LoadObjectDetector(const std::string& onnx_path, std::string* error_out) {
+    object_tracker_.Reset();
     return object_detector_.Load(onnx_path, error_out, inference_);
 }
 
@@ -134,6 +135,13 @@ FaceComparison VisionEngine::VerifyFace(const RgbaImage& image, const std::strin
     return CompareFaceTemplates(live, stored);
 }
 
+std::unique_ptr<ImageModel> VisionEngine::OpenImageModel(const std::string& path,
+        const ImageModelOptions& options, std::string* error_out) const {
+    auto model = std::make_unique<ImageModel>();
+    if (!model->Load(path, inference_, options, error_out)) return {};
+    return model;
+}
+
 bool VisionEngine::LoadOcr(const std::string& detector, const std::string& recognizer,
                            const std::string& dictionary, std::string* error_out) {
     auto engine = std::make_unique<OcrEngine>();
@@ -177,6 +185,7 @@ void VisionEngine::CloseCamera() {
 
 void VisionEngine::ResetTracking() {
     capture_.Reset();
+    object_tracker_.Reset();
     tracker_.Reset();
 }
 
@@ -213,6 +222,11 @@ VisionEngine::LiveFrame VisionEngine::ProcessFrame(RgbaImage image, const LiveOp
     frame.ocr = std::move(analysis.ocr);
     frame.object_error = std::move(analysis.object_error);
     frame.face_error = std::move(analysis.face_error);
+    if (options.track_objects && analysis.objects_enabled && frame.object_error.empty()) {
+        object_tracker_.Update(frame.objects, image.width, image.height);
+    } else {
+        object_tracker_.Reset();
+    }
     if (analysis.faces_enabled) {
         frame.tracked_faces = tracker_.Update(analysis.faces);
         if (options.extract_meshes && face_mesh_.IsLoaded()) {

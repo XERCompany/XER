@@ -9,6 +9,7 @@
 
 #include "mve_analysis.h"
 #include "mve_camera.h"
+#include "mve_image_model.h"
 
 namespace XER::MVE {
 
@@ -22,6 +23,7 @@ struct LiveOptions {
     }();
     CaptureOptions capture;
     bool extract_meshes = true;
+    bool track_objects = true;
 };
 
 class VisionEngine {
@@ -43,6 +45,11 @@ public:
     bool LoadFaceDetector(const std::string& onnx_path, std::string* error_out = nullptr);
     bool LoadFaceMesh(const std::string& onnx_path, std::string* error_out = nullptr);
     bool LoadAgeEstimator(const std::string& onnx_path, std::string* error_out = nullptr);
+
+    // Open a separate image-to-image or embedding model with this engine's
+    // provider policy. The handle can outlive the engine.
+    std::unique_ptr<ImageModel> OpenImageModel(const std::string& path,
+        const ImageModelOptions& options = {}, std::string* error_out = nullptr) const;
 
     // Both models and the dictionary are replaced together on success.
     bool LoadOcr(const std::string& detector, const std::string& recognizer,
@@ -124,6 +131,7 @@ private:
     FaceMesh face_mesh_;
     AgeEstimator age_estimator_;
     FaceTracker tracker_;
+    ObjectTracker object_tracker_;
     CameraCapture camera_;
     DocumentCapture capture_;
     std::unique_ptr<OcrEngine> ocr_;

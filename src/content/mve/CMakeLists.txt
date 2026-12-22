@@ -58,5 +58,6 @@ if(ENABLE_CUDA)
 endif()
 
 if(WIN32)
+    target_compile_definitions(XER_ContentMve PRIVATE NOMINMAX)
     target_link_libraries(XER_ContentMve PUBLIC bcrypt mfplat mfreadwrite mfuuid ole32)
 endif()

@@ -160,6 +160,19 @@ static void TestBarcodes() {
     CHECK(DecodeBarcode(Bars(Widths("2112321122321131411222132331112"), 3, true, true)).text == "1299");
     CHECK(!DecodeBarcode(Bars(Widths("211232112232113141122213"), 3, false, false)).valid);
     CHECK(!DecodeBarcode(Bars(Widths("2112321122321131412112142331112"), 2, true, false)).valid);
+    // ReportLab Standard39 and I2of5, without an extra Mod 43 character.
+    auto code39 = Widths("1311313111131131113131113311113111113311131111313111133131113113111131131131311");
+    auto legacy = DecodeBarcode(Bars(code39, 2, false, false));
+    CHECK(legacy.symbology == "Code 39" && legacy.text == "XER-01");
+    std::reverse(code39.begin(), code39.end());
+    legacy = DecodeBarcode(Bars(code39, 3, true, true));
+    CHECK(legacy.vertical && legacy.text == "XER-01");
+    CHECK(!DecodeBarcode(Bars(code39.substr(6), 2, false, false)).valid);
+    const auto carton = DecodeBarcode(Bars(Widths(
+        "11113111131331131131311313331111311311331131113131131331131133111113313113311"), 2, true, false));
+    CHECK(carton.symbology == "ITF-14" && carton.text == "10012345678902");
+    CHECK(!DecodeBarcode(Bars(Widths(
+        "11113111131331131131311313331111311311331131113131131331131133111313313111311"), 1, false, true)).valid);
     CHECK(!DecodeBarcode({}).valid);
 }
 
@@ -298,6 +311,44 @@ static void TestDetectors() {
     CHECK(!engine.AnalyzePhoto(RgbaImage(8, 8)).ocr_enabled);
 }
 
+static void TestObjectTracker() {
+    ObjectTracker tracker;
+    auto box = [](float x, int category = 1) {
+        return Detection{category, 1, x, 0, x + 20, 20, "object"};
+    };
+    std::vector<Detection> objects = {box(0), box(70)};
+    tracker.Update(objects, 100, 100);
+    const auto a = objects[0].track_id, b = objects[1].track_id;
+    CHECK(a && b && a != b && objects[0].track_hits == 1);
+    objects = {box(70), box(8), box(8, 2)};
+    tracker.Update(objects, 100, 100);
+    CHECK(objects[0].track_id == b && objects[1].track_id == a);
+    CHECK(objects[1].track_hits == 2 && objects[2].track_id != a);
+    objects.clear();
+    tracker.Update(objects, 100, 100);
+    CHECK(objects.empty());
+    // Only the velocity estimate can bridge this gap. The better overlap
+    // wins, even though the competing box comes first.
+    objects = {box(20), box(24)};
+    tracker.Update(objects, 100, 100);
+    CHECK(objects[0].track_id != a && objects[1].track_id == a && objects[1].track_hits == 3);
+    objects.clear();
+    for (int i = 0; i < 4; ++i) tracker.Update(objects, 100, 100);
+    objects = {box(64)};
+    tracker.Update(objects, 100, 100);
+    CHECK(objects[0].track_id != a && objects[0].track_hits == 1);
+    tracker.Update(objects, 120, 100);
+    CHECK(objects[0].track_hits == 1);
+    tracker.Update(objects, 120, 100);
+    CHECK(objects[0].track_hits == 2);
+    tracker.Reset();
+    tracker.Update(objects, 120, 100);
+    CHECK(objects[0].track_hits == 1);
+    objects.resize(257, objects[0]);
+    tracker.Update(objects, 120, 100);
+    CHECK(objects[255].track_id && !objects[256].track_id);
+}
+
 static void TestArt() {
     for (const auto style : {QrArtStyle::kSquare, QrArtStyle::kDots, QrArtStyle::kLiquid,
                              QrArtStyle::kRounded, QrArtStyle::kRingsOnly}) {
@@ -320,6 +371,7 @@ int main() {
           std::vector<uint8_t>({0xae, 0x4d, 0x0c, 0x95, 0xaf, 0x6b, 0x46, 0xd3}));
     TestCameraFrames();
     TestDetectors();
+    TestObjectTracker();
     TestArt();
     TestImages();
     TestQuality();

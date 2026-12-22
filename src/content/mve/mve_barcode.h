@@ -1,6 +1,6 @@
 #pragma once
 
-// 1D barcode decoding: EAN-13, UPC-A, EAN-8, Code 128.
+// 1D barcode decoding: EAN-13, UPC-A, EAN-8, Code 128, Code 39, ITF-14.
 //
 // Scanline-based: the image is reduced to row and column profiles,
 // run-length encoded, and the module-width pattern of bars/spaces is matched
@@ -16,7 +16,7 @@ namespace XER::MVE {
 
 struct BarcodeResult {
     bool valid = false;
-    std::string symbology;  // "EAN-13" | "UPC-A" | "EAN-8" | "Code 128"
+    std::string symbology;  // "EAN-13" | "UPC-A" | "EAN-8" | "Code 128" | "Code 39" | "ITF-14"
     std::string text;       // payload (UPC-A keeps its leading EAN zero)
     float center_x = 0.0f;  // image-space center for overlays
     float center_y = 0.0f;

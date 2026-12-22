@@ -27,7 +27,7 @@
     <string name="gray_page">Grayscale</string>
     <string name="binary_page">Black &amp; white</string>
     <string name="save_page">Save page as PNG</string>
-    <string name="formats">QR · EAN-13 · EAN-8 · UPC-A · Code 128</string>
+    <string name="formats">QR · EAN-13 · EAN-8 · UPC-A · Code 128 · Code 39 · ITF-14</string>
     <string name="scan_tip">Point at a code or choose a photo</string>
     <string name="copy">Copy</string>
     <string name="share">Share</string>

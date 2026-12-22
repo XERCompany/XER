@@ -27,6 +27,26 @@ struct Detection {
     float y1 = 0.0f;
     std::string label;  // COCO name when known
     size_t source_index = 0;  // associates NMS output with per-box data
+    uint64_t track_id = 0;    // nonzero when associated with a live object
+    uint64_t track_hits = 0;  // number of observed frames, excluding gaps
+};
+
+// Per-stream tracker for confidence-ordered NMS results. Matches by class and
+// predicted overlap. Only observed boxes are returned, in the original order.
+class ObjectTracker {
+public:
+    void Update(std::vector<Detection>& objects, int width, int height);
+    void Reset();
+
+private:
+    struct Track {
+        Detection box;
+        float dx = 0, dy = 0;
+        int missed = 0;
+    };
+    std::vector<Track> tracks_;
+    uint64_t next_id_ = 1;
+    int width_ = 0, height_ = 0;
 };
 
 // Explicit selection avoids ambiguous single-class vs. end-to-end tensors.

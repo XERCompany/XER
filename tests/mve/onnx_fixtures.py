@@ -39,6 +39,11 @@ def graph(name, dims, output=None, scores=None):
 with tempfile.TemporaryDirectory() as folder:
     directory = Path(folder)
     graph("relu", [1, 3, 2, 2])
+    graph("tile", [1, 3, 6, 6])
+    graph("vector", [1, 3, 4, 4], [1, 3], [3, 4, 0])
+    graph("seg", [1, 3, 4, 4], [1, 2, 1, 2], [1, 0, 0, 1])
+    graph("depth", [1, 3, 4, 4], [1, 1, 1, 2], [0.25, 0.75])
+    graph("double", [1, 3, 2, 2], [1, 3, 4, 4], [1] * 16 + [0] * 32)
     graph("objects", [1, 3, 32, 32], [1, 5, 1], [16, 16, 12, 12, 0.9])
     graph("rec", [1, 3, 32, 128], [1, 4, 4], [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0])
     graph("det", [1, 3, 32, 64], [1, 1, 16, 32],

@@ -46,6 +46,71 @@ static float IoU(const Detection& a, const Detection& b) {
     return uni > 0.0f ? inter / uni : 0.0f;
 }
 
+void ObjectTracker::Reset() {
+    tracks_.clear();
+    width_ = height_ = 0;
+}
+
+void ObjectTracker::Update(std::vector<Detection>& objects, int width, int height) {
+    constexpr size_t capacity = 256;
+    constexpr int max_missed = 3;
+    for (auto& box : objects) box.track_id = box.track_hits = 0;
+    if (width != width_ || height != height_) Reset();
+    if (width <= 0 || height <= 0) return;
+    width_ = width;
+    height_ = height;
+
+    struct Pair { size_t track, detection; float overlap; };
+    std::vector<Pair> pairs;
+    const size_t count = std::min(capacity, objects.size());
+    for (size_t t = 0; t < tracks_.size(); ++t) {
+        const Track& track = tracks_[t];
+        Detection predicted = track.box;
+        const float dt = static_cast<float>(1 + track.missed);
+        predicted.x0 += dt * track.dx;
+        predicted.x1 += dt * track.dx;
+        predicted.y0 += dt * track.dy;
+        predicted.y1 += dt * track.dy;
+        for (size_t i = 0; i < count; ++i) {
+            if (objects[i].class_id != predicted.class_id) continue;
+            const float overlap = IoU(predicted, objects[i]);
+            if (overlap >= 0.3f) pairs.push_back({t, i, overlap});
+        }
+    }
+    // Resolve competing matches by overlap first, preserving input order on ties.
+    std::stable_sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) {
+        return a.overlap > b.overlap;
+    });
+    std::vector<bool> matched(tracks_.size());
+    std::vector<Track> next;
+    next.reserve(std::min(capacity, count + tracks_.size()));
+    for (const auto& pair : pairs) {
+        Detection& box = objects[pair.detection];
+        if (matched[pair.track] || box.track_id) continue;
+        matched[pair.track] = true;
+        const Track& last = tracks_[pair.track];
+        const float dt = static_cast<float>(1 + last.missed);
+        const float dx = ((box.x0 - last.box.x0) + (box.x1 - last.box.x1)) / (2 * dt);
+        const float dy = ((box.y0 - last.box.y0) + (box.y1 - last.box.y1)) / (2 * dt);
+        box.track_id = last.box.track_id;
+        box.track_hits = last.box.track_hits + 1;
+        next.push_back({box, dx, dy});
+    }
+    for (size_t i = 0; i < count; ++i) {
+        auto& box = objects[i];
+        if (box.track_id) continue;
+        box.track_id = next_id_++;
+        box.track_hits = 1;
+        next.push_back({box});
+    }
+    for (size_t t = 0; t < tracks_.size() && next.size() < capacity; ++t) {
+        if (matched[t] || tracks_[t].missed >= max_missed) continue;
+        ++tracks_[t].missed;
+        next.push_back(std::move(tracks_[t]));
+    }
+    tracks_ = std::move(next);
+}
+
 std::vector<Detection> Nms(std::vector<Detection> detections, float iou_threshold, size_t max_keep) {
     std::sort(detections.begin(), detections.end(),
               [](const Detection& a, const Detection& b) { return a.confidence > b.confidence; });

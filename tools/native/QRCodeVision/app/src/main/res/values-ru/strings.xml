@@ -27,7 +27,7 @@
     <string name="gray_page">Серый</string>
     <string name="binary_page">Чёрно-белый</string>
     <string name="save_page">Сохранить страницу в PNG</string>
-    <string name="formats">QR · EAN-13 · EAN-8 · UPC-A · Code 128</string>
+    <string name="formats">QR · EAN-13 · EAN-8 · UPC-A · Code 128 · Code 39 · ITF-14</string>
     <string name="scan_tip">Наведите камеру на код или выберите фото</string>
     <string name="copy">Копировать</string>
     <string name="share">Поделиться</string>

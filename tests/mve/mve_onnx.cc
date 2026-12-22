@@ -1,6 +1,8 @@
 #include "mve_engine.h"
 
 #include <array>
+#include <cmath>
+#include <limits>
 #include <iostream>
 #include <string_view>
 
@@ -65,5 +67,67 @@ int main(int argc, char** argv) {
     CHECK(photo.ocr_enabled && photo.ocr.error.empty() && photo.ocr.lines.size() == 1);
     CHECK(photo.ocr.lines[0].text == "\xd0\xaf A");
     CHECK(photo.ocr.lines[0].confidence == 1.0f);
+    CHECK(photo.objects[0].track_id == 0);
+    auto first = engine.ProcessFrame(image);
+    auto second = engine.ProcessFrame(image);
+    CHECK(first.objects.size() == 1 && second.objects.size() == 1);
+    CHECK(first.objects[0].track_id && first.objects[0].track_id == second.objects[0].track_id);
+    CHECK(second.objects[0].track_hits == 2);
+    LiveOptions live;
+    live.track_objects = false;
+    auto disabled = engine.ProcessFrame(image, live);
+    CHECK(disabled.objects.size() == 1 && disabled.objects[0].track_id == 0);
+    auto restarted = engine.ProcessFrame(image);
+    CHECK(restarted.objects.size() == 1 && restarted.objects[0].track_hits == 1);
+
+    RgbaImage texture(9, 7);
+    for (size_t i = 0; i < texture.pixels.size(); ++i) texture.pixels[i] = static_cast<uint8_t>(i);
+    auto model = engine.OpenImageModel("tile.onnx", {}, &error);
+    CHECK(model && model->Providers().selected == "CPU");
+    CHECK(model->Enhance(texture, &error, 6, 1).pixels == texture.pixels && error.empty());
+    CHECK(!model->Enhance(texture, &error, 6, 3).Valid() && !error.empty());
+    CHECK(!model->Enhance({}, &error).Valid());
+    ImageModelOptions opts;
+    opts.output = "missing";
+    CHECK(!engine.OpenImageModel("tile.onnx", opts, &error) && !error.empty());
+    opts.output = "Y";
+    opts.stddev[1] = 0;
+    CHECK(!engine.OpenImageModel("tile.onnx", opts, &error));
+    opts.stddev[1] = 2;
+    model = engine.OpenImageModel("tile.onnx", opts, &error);
+    CHECK(model);
+    auto normalized = model->Enhance(texture, &error, 6, 1);
+    CHECK(normalized.Valid() && normalized.Pixel(1, 0)[1] == 3);
+    model = engine.OpenImageModel("double.onnx", {}, &error);
+    CHECK(model);
+    auto upscaled = model->Enhance(texture, &error, 2, 0);
+    CHECK(upscaled.width == 18 && upscaled.height == 14 && upscaled.Valid());
+    CHECK(upscaled.Pixel(17, 13)[0] == 255 && upscaled.Pixel(17, 13)[2] == 0);
+    CHECK(upscaled.Pixel(17, 13)[3] == texture.Pixel(8, 6)[3]);
+
+    model = engine.OpenImageModel("seg.onnx", {}, &error);
+    CHECK(model);
+    auto classes = model->Segment(image, &error);
+    CHECK(classes.Valid() && classes.width == 240 && classes.height == 120);
+    CHECK(classes.At(119, 0) == 0 && classes.At(120, 119) == 1);
+    CHECK(!model->Depth(image, &error).Valid() && !error.empty());
+    model = engine.OpenImageModel("depth.onnx", {}, &error);
+    CHECK(model);
+    auto depth = model->Depth(texture, &error);
+    CHECK(depth.Valid() && depth.width == 2 && depth.height == 1 && depth.At(1, 0) == 0.75f);
+    auto mask = model->Segment(image, &error);
+    CHECK(mask.Valid() && mask.At(119, 0) == 0 && mask.At(120, 0) == 255);
+    CHECK(model->Embed(image, &error).empty() && !error.empty());
+
+    model = engine.OpenImageModel("vector.onnx", {}, &error);
+    CHECK(model);
+    auto query = model->Embed(image, &error);
+    CHECK(query.size() == 3 && query[0] == 0.6f && query[1] == 0.8f);
+    std::vector<std::vector<float>> gallery{{0, 0, 0}, {1}, {0, 1, 0}, {3, 4, 0},
+                                            {std::numeric_limits<float>::infinity(), 0, 0}, {0, -1, 0}};
+    auto matches = SearchImages(query, gallery, 2);
+    CHECK(matches.size() == 2 && matches[0].index == 3 && matches[1].index == 2);
+    CHECK(std::abs(matches[0].similarity - 1.f) < 1e-6f && matches[1].similarity == 0.8f);
+    CHECK(SearchImages(query, gallery).size() == 3 && SearchImages({}, gallery).empty());
     return 0;
 }

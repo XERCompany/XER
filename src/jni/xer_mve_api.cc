@@ -216,7 +216,7 @@ Json InvokeMve(const std::string& op, const Json& in) {
         result["analyzeGray"] = true;
         result["scanDocument"] = true;
         result["documentModes"] = Json::Array{"color", "gray", "binary"};
-        result["barcodes"] = Json::Array{"EAN-13", "UPC-A", "EAN-8", "Code 128"};
+        result["barcodes"] = Json::Array{"EAN-13", "UPC-A", "EAN-8", "Code 128", "Code 39", "ITF-14"};
         result["maxQrCodes"] = 16;
         result["frameQuality"] = true;
         result["stridedLuma"] = true;
