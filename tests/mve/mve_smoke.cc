@@ -1,4 +1,7 @@
 #include "mve_engine.h"
+#include "mve_cctv.h"
+#include <thread>
+#include <chrono>
 #include "mve_inpaint.h"
 #include "mve_crypto.h"
 #include "mve_qr_art.h"
@@ -401,6 +404,38 @@ static void TestObjectTracker() {
     CHECK(objects[255].track_id && !objects[256].track_id);
 }
 
+static void TestStream() {
+    CctvOptions options;
+    options.motion_threshold = 0;
+    CHECK(!CctvStream::Open(options));
+    auto stream = CctvStream::Open({});
+    CHECK(stream && !stream->Submit({}));
+    RgbaImage image(80, 45);
+    CHECK(stream->Submit(image));
+    for (int i = 0; i < 500 && !stream->Snapshot().latest; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    const auto first = stream->Snapshot().latest;
+    CHECK(first && first->image.Valid() && !first->motion && !first->moderation);
+    std::fill(image.pixels.begin(), image.pixels.end(), 255);
+    CHECK(stream->Submit(image));
+    stream->Stop();
+    const auto frame = stream->Snapshot().latest;
+    CHECK(frame->sequence == 2 && frame->motion && frame->changed_fraction == 1);
+    CHECK(first->image.pixels[0] == 0 && !stream->Submit(image));
+    stream->Stop();
+
+    stream = CctvStream::Open({});
+    CHECK(stream);
+    auto burst = [&] { for (int i = 0; i < 100; ++i) CHECK(stream->Submit(image)); };
+    std::thread producer(burst);
+    burst();
+    producer.join();
+    stream->Stop();
+    const auto stats = stream->Snapshot();
+    CHECK(stats.submitted == 200 && stats.processed + stats.dropped == 200);
+    CHECK(stats.latest && stats.latest->sequence == 200 && stats.failures == 0);
+}
+
 static void TestImageSearch() {
     const std::vector<float> query{1, 0};
     const std::vector<std::vector<float>> gallery{
@@ -440,6 +475,7 @@ int main() {
     TestObjectTracker();
     TestDocumentText();
     TestMatting();
+    TestStream();
     TestImageSearch();
     TestArt();
     TestImages();

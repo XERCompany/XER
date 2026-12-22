@@ -1,7 +1,11 @@
 #include "direct2d_renderer.h"
+#ifndef XER_UI_STANDALONE
 #include "flux/core/flux_log.h"
+#endif
 #include "helper/string_utils.h"
 #include "ui/rendering/windows/direct2d_utils.h"
+
+#include "rendering/image_fit.h"
 
 #include <algorithm>
 #include <charconv>
@@ -139,6 +143,7 @@ Direct2DRenderer::~Direct2DRenderer() {
 }
 
 void Direct2DRenderer::SetClearColor(Theme::Color color) {
+    if (clear_color_ != color) canvas_valid_ = false;
     clear_color_ = color;
 }
 
@@ -346,6 +351,7 @@ void Direct2DRenderer::BeginFrame(Layout::Rect bounds) {
     dc_->BeginDraw();
     dc_->SetTarget(canvas_.Get());
     if (!canvas_valid_) {
+        targets_recreated_ = true;
         dc_->Clear(ToColor(clear_color_));
     }
     frame_started_ = true;
@@ -482,6 +488,7 @@ void Direct2DRenderer::EndFrame() {
     last_phase_ms_[1] =
         std::chrono::duration<double, std::milli>(present_done - wait_done)
             .count();
+#ifndef XER_UI_STANDALONE
     if (phase_log_ && ++phase_log_frames_ % 300 == 0) {
         const double enddraw_ms =
             std::chrono::duration<double, std::milli>(enddraw_done - wait_done)
@@ -496,6 +503,7 @@ void Direct2DRenderer::EndFrame() {
             enddraw_ms, present_ms,
             static_cast<unsigned long>(present_hr));
     }
+#endif
     if (present_hr == DXGI_ERROR_WAS_STILL_DRAWING) {
         // Frame queue is full (a repaint burst outpaced the display
         // rate). The canvas already holds the new pixels — remember the

@@ -1,5 +1,7 @@
 #include "rendering/windows/software_renderer.h"
 
+#include "rendering/image_fit.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -41,12 +43,15 @@ void SoftwareRenderer::SetDpi(unsigned dpi) {
     if (dpi == 0) {
         throw std::invalid_argument("DPI must be greater than zero");
     }
+    if (dpi == dpi_) return;
+    if (frame_started_) throw std::logic_error("Cannot change DPI during a frame");
     dpi_ = dpi;
     buffer_valid_ = false;  // DIP<->px ratio changed; repaint everything
     targets_recreated_ = true;
 }
 
 void SoftwareRenderer::SetClearColor(Theme::Color color) {
+    if (clear_color_ != color) buffer_valid_ = false;
     clear_color_ = color;
 }
 
@@ -96,6 +101,7 @@ void SoftwareRenderer::BeginFrame(Layout::Rect bounds) {
         targets_recreated_ = true;
     }
     if (!buffer_valid_) {
+        targets_recreated_ = true;
         const auto c = clear_color_;
         const std::uint32_t clear = PackBgra(
             static_cast<std::uint8_t>(
@@ -584,8 +590,11 @@ void SoftwareRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
 }
 
 void SoftwareRenderer::BlendImage(const Image& img, Layout::Rect dst_dip,
-                                  float opacity, float corner_radius) {
-    (void)corner_radius;  // rounded image masks are a D2D path feature
+                                  float opacity, float corner_radius, int fit) {
+    const auto placement = FitImage({float(img.w), float(img.h)}, dst_dip, fit);
+    const auto src = placement.source;
+    dst_dip = placement.destination;
+    if (dst_dip.width <= 0 || dst_dip.height <= 0) return;
     float corners[8];
     const Layout::Rect aabb = DipRectToPixelQuad(dst_dip, corners);
     float total_opacity = std::clamp(opacity, 0.0f, 1.0f);
@@ -619,18 +628,27 @@ void SoftwareRenderer::BlendImage(const Image& img, Layout::Rect dst_dip,
     if (x1 <= x0 || y1 <= y0 || aabb.width <= 0.0f || aabb.height <= 0.0f) {
         return;
     }
+    const float radius = std::clamp(corner_radius * dpi_ / 96.0f, 0.0f,
+                                    std::min(aabb.width, aabb.height) * 0.5f);
     for (int y = y0; y < y1; ++y) {
         const int sy = std::clamp(
-            static_cast<int>((y + 0.5f - aabb.y) * img.h / aabb.height), 0,
+            static_cast<int>(src.y + (y + 0.5f - aabb.y) * src.height / aabb.height), 0,
             img.h - 1);
         for (int x = x0; x < x1; ++x) {
+            float coverage = 1.0f;
+            if (radius > 0) {
+                const float dx = radius - std::min(x + 0.5f - aabb.x, aabb.Right() - x - 0.5f);
+                const float dy = radius - std::min(y + 0.5f - aabb.y, aabb.Bottom() - y - 0.5f);
+                if (dx > 0 && dy > 0)
+                    coverage = std::clamp(radius + 0.5f - std::sqrt(dx * dx + dy * dy), 0.0f, 1.0f);
+            }
             const int sx = std::clamp(
-                static_cast<int>((x + 0.5f - aabb.x) * img.w / aabb.width),
+                static_cast<int>(src.x + (x + 0.5f - aabb.x) * src.width / aabb.width),
                 0, img.w - 1);
             const std::size_t idx =
                 (static_cast<std::size_t>(sy) * img.w + sx) * 4;
             const int sa = static_cast<int>(
-                img.bgra[idx + 3] * total_opacity + 0.5f);
+                img.bgra[idx + 3] * coverage * total_opacity + 0.5f);
             if (sa <= 0) {
                 continue;
             }
@@ -655,7 +673,6 @@ void SoftwareRenderer::BlendImage(const Image& img, Layout::Rect dst_dip,
 
 bool SoftwareRenderer::DrawImage(std::string_view path, Layout::Rect rect,
                                  float opacity, float corner_radius, int fit) {
-    (void)fit;  // fit modes are a D2D refinement; software stretches.
     RequireFrame();
     rect = NormalizeRect(rect);
     if (path.empty() || rect.width <= 0.0f || rect.height <= 0.0f ||
@@ -675,7 +692,7 @@ bool SoftwareRenderer::DrawImage(std::string_view path, Layout::Rect rect,
     if (it->second.bgra.empty()) {
         return false;
     }
-    BlendImage(it->second, rect, opacity, corner_radius);
+    BlendImage(it->second, rect, opacity, corner_radius, fit);
     return true;
 }
 
@@ -735,11 +752,9 @@ bool SoftwareRenderer::DrawResourcePixels(const void* bgra,
     if (bgra == nullptr || width <= 0 || height <= 0) {
         return false;
     }
+    if (resource_cache_.size() >= 256 && !resource_cache_.contains(id)) resource_cache_.clear();
     auto& img = resource_cache_[id];
-    if (img.bgra.empty()) {
-        if (resource_cache_.size() >= 256) {
-            resource_cache_.clear();
-        }
+    if (img.bgra.empty() || img.w != width || img.h != height) {
         img.w = width;
         img.h = height;
         img.bgra.assign(

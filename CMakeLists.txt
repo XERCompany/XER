@@ -427,6 +427,9 @@ add_subdirectory(src/content/openai)
 add_subdirectory(src/content/device)
 add_subdirectory(src/content/ai)
 add_subdirectory(src/content/mve)
+if(WIN32)
+    add_subdirectory(tools/AI_Security)
+endif()
 # streamer_rtmp needs the FFmpeg wrapper (coded packets) and network
 # sockets — both defined above.
 add_subdirectory(src/content/streamer_rtmp)

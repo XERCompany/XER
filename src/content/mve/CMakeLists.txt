@@ -40,6 +40,15 @@ else()
     target_sources(XER_ContentMve PRIVATE ../../node_graph/node_graph_json.cc)
 endif()
 
+if(TARGET XER_AsyncIO)
+    target_link_libraries(XER_ContentMve PRIVATE XER_AsyncIO)
+else()
+    # Standalone MVE uses the same worker implementation as the full runtime.
+    find_package(Threads REQUIRED)
+    target_sources(XER_ContentMve PRIVATE ../../async_io/io_thread_pool.cc)
+    target_link_libraries(XER_ContentMve PRIVATE Threads::Threads)
+endif()
+
 # Scan-to-PDF export bridges into the content layer's PdfWriter.
 if(TARGET XER_ContentPdf)
     target_link_libraries(XER_ContentMve PUBLIC XER_ContentPdf)

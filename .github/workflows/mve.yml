@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths:
       - 'src/content/mve/**'
+      - 'src/async_io/io_thread_pool.*'
+      - 'src/helper/string_win.cc'
+      - 'src/ui/rendering/**'
+      - 'src/ui/theme/**'
+      - 'tools/AI_Security/**'
       - 'src/content/ai/onnx_session/**'
       - 'tools/build-deps/onnxruntime/**'
       - 'tests/mve/**'
@@ -41,3 +46,12 @@ jobs:
       # Hosted runners may lack GPUs. Print the selected EP and verify fallback.
       - name: Run smoke and inference tests
         run: ctest --test-dir out/mve -C Release --verbose
+      - name: Package AI Security with DirectML
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: AI-Security-Windows-x64-DirectML
+          if-no-files-found: error
+          path: |
+            out/mve/security/Release/AI Security.exe
+            out/mve/security/Release/*.dll

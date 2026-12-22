@@ -23,9 +23,11 @@ namespace {
 
 struct MfInit {
     bool ok = false;
+    bool com = false;
     MfInit() {
         HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        if (SUCCEEDED(hr) || hr == S_FALSE || hr == RPC_E_CHANGED_MODE) {
+        com = SUCCEEDED(hr);
+        if (com || hr == RPC_E_CHANGED_MODE) {
             ok = SUCCEEDED(MFStartup(MF_VERSION));
         }
     }
@@ -33,6 +35,7 @@ struct MfInit {
         if (ok) {
             MFShutdown();
         }
+        if (com) CoUninitialize();
     }
 };
 
@@ -109,6 +112,7 @@ struct CameraCapture::Impl {
     int height = 0;
     std::string name;
     MfInit init;
+    LONG stride = 0;
 };
 
 CameraCapture::CameraCapture() : impl_(std::make_unique<Impl>()) {}
@@ -167,7 +171,11 @@ bool CameraCapture::Open(int device_index, int preferred_width, int preferred_he
     }
 
     ComPtr<IMFAttributes> reader_attrs;
-    MFCreateAttributes(&reader_attrs, 2);
+    if (FAILED(MFCreateAttributes(&reader_attrs, 2))) {
+        if (error_out) *error_out = "cannot create reader attributes";
+        Close();
+        return false;
+    }
     reader_attrs->SetUINT32(MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING, TRUE);
     hr = MFCreateSourceReaderFromMediaSource(impl_->source, reader_attrs, &impl_->reader);
     if (FAILED(hr)) {
@@ -179,21 +187,31 @@ bool CameraCapture::Open(int device_index, int preferred_width, int preferred_he
 
     // Request RGB32 output; MF's video processor converts as needed.
     ComPtr<IMFMediaType> type;
-    MFCreateMediaType(&type);
-    type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-    type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-    MFSetAttributeSize(type, MF_MT_FRAME_SIZE, preferred_width, preferred_height);
-    impl_->reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, type);
-
-    // Read back what we actually got.
+    auto set_format = [&](bool request_size) {
+        type.Reset();
+        if (FAILED(MFCreateMediaType(&type)) ||
+            FAILED(type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video)) ||
+            FAILED(type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32))) return false;
+        if (request_size) MFSetAttributeSize(type, MF_MT_FRAME_SIZE, preferred_width, preferred_height);
+        return SUCCEEDED(impl_->reader->SetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, nullptr, type));
+    };
     ComPtr<IMFMediaType> actual;
-    if (SUCCEEDED(impl_->reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &actual))) {
-        UINT32 w = 0;
-        UINT32 h = 0;
-        MFGetAttributeSize(actual, MF_MT_FRAME_SIZE, &w, &h);
-        impl_->width = static_cast<int>(w);
-        impl_->height = static_cast<int>(h);
+    UINT32 w = 0, h = 0;
+    GUID subtype{};
+    if ((!set_format(true) && !set_format(false)) ||
+        FAILED(impl_->reader->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &actual)) ||
+        FAILED(actual->GetGUID(MF_MT_SUBTYPE, &subtype)) || subtype != MFVideoFormat_RGB32 ||
+        FAILED(MFGetAttributeSize(actual, MF_MT_FRAME_SIZE, &w, &h)) ||
+        w == 0 || h == 0 || w > 8192 || h > 8192) {
+        if (error_out) *error_out = "camera cannot provide RGB32 frames";
+        Close();
+        return false;
     }
+    impl_->width = static_cast<int>(w);
+    impl_->height = static_cast<int>(h);
+    UINT32 stride = 0;
+    impl_->stride = SUCCEEDED(actual->GetUINT32(MF_MT_DEFAULT_STRIDE, &stride))
+        ? static_cast<LONG>(stride) : static_cast<LONG>(w * 4);
     impl_->open = true;
     return true;
 }
@@ -236,6 +254,11 @@ bool CameraCapture::GrabFrame(RgbaImage& out, std::string* error_out) {
         }
         return false;
     }
+    if (stream_flags & (MF_SOURCE_READERF_ENDOFSTREAM | MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED |
+                        MF_SOURCE_READERF_ERROR)) {
+        if (error_out) *error_out = "camera stopped or changed format";
+        return false;
+    }
     if (!sample) {
         return false;  // no frame yet (end of stream or not ready)
     }
@@ -250,14 +273,17 @@ bool CameraCapture::GrabFrame(RgbaImage& out, std::string* error_out) {
     }
     const int w = impl_->width;
     const int h = impl_->height;
+    const auto pitch = static_cast<size_t>(impl_->stride < 0 ? -int64_t(impl_->stride) : impl_->stride);
+    if (pitch < static_cast<size_t>(w) * 4 || pitch > length / static_cast<size_t>(h)) {
+        buffer->Unlock();
+        if (error_out) *error_out = "invalid camera buffer stride";
+        return false;
+    }
     out = RgbaImage(w, h);
     // RGB32 layout in memory is BGRA (little-endian B,G,R,A byte order).
     for (int y = 0; y < h; ++y) {
         for (int x = 0; x < w; ++x) {
-            const size_t src_idx = (static_cast<size_t>(y) * w + x) * 4;
-            if (src_idx + 3 >= length) {
-                continue;
-            }
+            const size_t src_idx = (impl_->stride < 0 ? h - y - 1 : y) * pitch + x * 4;
             uint8_t* px = out.Pixel(x, y);
             px[0] = data[src_idx + 2];  // R
             px[1] = data[src_idx + 1];  // G

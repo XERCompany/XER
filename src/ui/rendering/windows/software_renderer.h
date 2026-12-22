@@ -101,7 +101,7 @@ private:
     void BlendQuadPx(const float corners[8], Theme::Color color,
                      float radius_dip);
     void BlendImage(const Image& img, Layout::Rect dst_dip, float opacity,
-                    float corner_radius);
+                    float corner_radius, int fit = 0);
     void BlendMask(const std::vector<std::uint8_t>& mask, int w, int h,
                    Layout::Point origin_px, Theme::Color color);
     void ClipTo(const float corners[8]);

@@ -1,4 +1,5 @@
 #include "mve_engine.h"
+#include "mve_cctv.h"
 #include "mve_clip_tokenizer.h"
 
 #include <array>
@@ -13,6 +14,46 @@ using namespace XER::MVE;
     std::cerr << "MVE ONNX test failed at " << __LINE__ << ": " #expr << " " << error << '\n'; \
     return 1; \
 } } while (false)
+
+static int TestModeration() {
+    std::string error;
+    VisionEngine engine({InferenceProvider::Cpu});
+    RgbaImage image(8, 8);
+    CHECK(!engine.CheckNsfw(image).allowed && !engine.CheckNsfw(image).error.empty());
+    CHECK(engine.LoadNsfwFilter("allow.onnx", &error));
+    CHECK(engine.Providers().nsfw.selected == "CPU");
+    CHECK(!engine.LoadNsfwFilter("bad_logits.onnx", &error) && !error.empty());
+    CHECK(!engine.LoadNsfwFilter("nan_logits.onnx", &error) && !error.empty());
+    const auto safe = engine.CheckNsfw(image);
+    CHECK(safe.allowed && safe.error.empty() && std::abs(safe.score - 0.119203f) < 1e-5f);
+    CHECK(!engine.CheckNsfw(image, 0.1f).allowed);
+    CHECK(!engine.CheckNsfw({}, 0.2f).error.empty());
+    CHECK(!engine.CheckNsfw(image, std::numeric_limits<float>::quiet_NaN()).error.empty());
+    CHECK(engine.LoadNsfwFilter("tie.onnx", &error));
+    CHECK(!engine.CheckNsfw(image).allowed && engine.CheckNsfw(image, 0.6f).allowed);
+
+    CctvOptions options;
+    options.inference.provider = InferenceProvider::Cpu;
+    options.nsfw_path = "missing.onnx";
+    CHECK(!CctvStream::Open(options, &error) && !error.empty());
+    options.nsfw_path = "block.onnx";
+    options.detector_path = "objects.onnx";
+    auto stream = CctvStream::Open(options, &error);
+    CHECK(stream && stream->Submit(image));
+    stream->Stop();
+    auto snapshot = stream->Snapshot();
+    CHECK(snapshot.blocked == 1 && snapshot.failures == 0 && snapshot.latest);
+    CHECK(!snapshot.latest->image.Valid() && snapshot.latest->objects.empty());
+    CHECK(snapshot.latest->moderation && snapshot.latest->moderation->score == 1);
+    options.nsfw_path = "allow.onnx";
+    stream = CctvStream::Open(options, &error);
+    CHECK(stream && stream->Providers().nsfw.selected == "CPU" && stream->Submit(RgbaImage(240, 120)));
+    stream->Stop();
+    snapshot = stream->Snapshot();
+    CHECK(snapshot.latest && snapshot.latest->image.Valid() && snapshot.latest->moderation->allowed);
+    CHECK(!snapshot.latest->objects.empty() && snapshot.latest->objects.front().track_id != 0);
+    return 0;
+}
 
 static int TestClip() {
     std::string error;
@@ -102,7 +143,7 @@ static int TestClip() {
 
 
 int main(int argc, char** argv) {
-    if (TestClip()) return 1;
+    if (TestModeration() || TestClip()) return 1;
     std::string error;
     XER::AI::Onnx::Session session;
     const std::array<float, 12> values = {-1, 2, 3, -4};

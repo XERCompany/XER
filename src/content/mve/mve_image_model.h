@@ -52,6 +52,7 @@ private:
     // The captioner consumes a borrowed feature tensor while the encoder
     // remains idle. Keep the general-purpose public results owning.
     friend class ImageCaptioner;
+    friend class VisionEngine;
     bool Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error,
              bool center_crop = false);
     AI::Onnx::Session session_;

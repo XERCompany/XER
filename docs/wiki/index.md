@@ -9,6 +9,8 @@ Goal started: 2026-11-15. Design doc:
 
 ## Computer vision
 
+- [AI Security for Windows](../../tools/AI_Security/README.md) and [MVE development plan](architecture/mve-roadmap.md)
+
 - [MVE](architecture/mve.md) — C++ and Android APIs, camera formats, OCR, CLIP photo search, image classification, captions, background removal, model layouts and tests.
 
 ## Decisions

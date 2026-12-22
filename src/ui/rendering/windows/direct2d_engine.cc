@@ -3,6 +3,8 @@
 #include "helper/string_utils.h"
 #include "ui/rendering/windows/direct2d_utils.h"
 
+#include "rendering/image_fit.h"
+
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -122,6 +124,7 @@ Direct2DEngine::Direct2DEngine(HWND hwnd)
 Direct2DEngine::~Direct2DEngine() = default;
 
 void Direct2DEngine::SetClearColor(Theme::Color color) {
+    if (clear_color_ != color) canvas_valid_ = false;
     clear_color_ = color;
 }
 
@@ -294,6 +297,7 @@ void Direct2DEngine::BeginFrame(Layout::Rect bounds) {
     dc_->BeginDraw();
     dc_->SetTarget(canvas_.Get());
     if (!canvas_valid_) {
+        targets_recreated_ = true;
         dc_->Clear(ToColor(clear_color_));
     }
     frame_started_ = true;

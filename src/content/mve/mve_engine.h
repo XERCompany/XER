@@ -15,6 +15,13 @@
 
 namespace XER::MVE {
 
+// A rejected or failed result must never be used to release a preview.
+struct NsfwResult {
+    bool allowed = false;
+    float score = 0;
+    std::string error;
+};
+
 struct LiveOptions {
     // Keep continuous scanning lightweight. Opt into codes and OCR as needed.
     AnalysisOptions analysis = [] {
@@ -61,6 +68,11 @@ public:
     // Both models and the dictionary are replaced together on success.
     bool LoadOcr(const std::string& detector, const std::string& recognizer,
                  const std::string& dictionary, std::string* error_out = nullptr);
+
+    // Two-class ViT export, logits in [normal, nsfw] order. Validate the
+    // output on a blank image before replacing the previous model.
+    bool LoadNsfwFilter(const std::string& path, std::string* error = nullptr);
+    NsfwResult CheckNsfw(const RgbaImage& image, float threshold = 0.5f);
 
     // A failed replacement leaves the previous captioner intact.
     bool LoadCaptioner(const std::string& encoder, const std::string& decoder,
@@ -152,6 +164,7 @@ private:
     DocumentCapture capture_;
     std::unique_ptr<OcrEngine> ocr_;
     std::unique_ptr<ImageCaptioner> captioner_;
+    std::unique_ptr<ImageModel> nsfw_;
 };
 
 }  // namespace XER::MVE

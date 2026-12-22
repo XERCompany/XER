@@ -116,6 +116,41 @@ IDs can change during occlusion or fast motion. A resolution change, a detector
 reload, `ResetTracking()` or `LiveOptions::track_objects = false` clears
 associations. Both tracking fields are zero in single-photo results.
 
+### Asynchronous CCTV and optional NSFW filtering
+
+[AI Security](../../../tools/AI_Security/README.md) uses
+[`CctvStream`](../../../src/content/mve/mve_cctv.h) for local preview.
+See the [development plan](mve-roadmap.md) for planned work.
+
+```cpp
+#include "content/mve/mve_cctv.h"
+
+std::unique_ptr<XER::MVE::CctvStream> StartMonitor(
+        const std::string& detector, const std::string& filter, std::string& error) {
+    XER::MVE::CctvOptions options;
+    options.detector_path = detector;
+    options.nsfw_path = filter;
+    options.nsfw_threshold = 0.5f;
+    return XER::MVE::CctvStream::Open(options, &error);
+}
+```
+
+Check the returned pointer. Opening waits for requested models to load.
+Pass owned RGBA frames to `Submit` on a capture thread. Poll `Snapshot()`
+from the UI thread. Its immutable `latest` result may be empty at startup.
+Display only the returned image when valid. Use a separate stream for each
+source. `Stop()` rejects new submissions, drains the last pending frame
+and joins the XER AsyncIO worker. Superseded frames count as dropped.
+A stream does not retain frame history.
+
+Filter and detector paths default to empty, which disables each model.
+For single images call `VisionEngine::LoadNsfwFilter` and check its return
+value, then use `CheckNsfw(image, threshold)`. A failed replacement retains
+the previous model. Only `allowed` authorizes display. A score at or above
+the threshold, invalid input or inference failure leaves it false. Inspect
+`error` to distinguish an error from a classification. The monitor guide
+lists the required model output, label order and limitations.
+
 ## ONNX models
 
 MVE loads local models through `XER::AI::Onnx::Session`. Check the return

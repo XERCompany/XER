@@ -49,3 +49,7 @@ if(XER_MVE_TEST_ORT)
     add_test(NAME XER_Mve_Ort COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/onnx_fixtures.py"
              "$<TARGET_FILE:XER_Mve_Ort>" ${XER_MVE_REQUIRE_PROVIDER})
 endif()
+
+if(WIN32 AND CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR AND XER_MVE_TEST_ORT)
+    add_subdirectory("${XER_ROOT}/tools/AI_Security" security)
+endif()

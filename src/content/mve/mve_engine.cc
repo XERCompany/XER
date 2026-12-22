@@ -1,6 +1,7 @@
 #include "mve_engine.h"
 #include "mve_preprocess.h"
 
+#include <cmath>
 #include <utility>
 
 namespace XER::MVE {
@@ -15,6 +16,7 @@ ModelProviders VisionEngine::Providers() const {
     result.faces = face_detector_.Providers();
     result.mesh = face_mesh_.Providers();
     result.age = age_estimator_.Providers();
+    if (nsfw_) result.nsfw = nsfw_->Providers();
     if (captioner_) {
         result.caption_encoder = captioner_->EncoderProvider();
         result.caption_decoder = captioner_->DecoderProvider();
@@ -41,6 +43,44 @@ bool VisionEngine::LoadFaceMesh(const std::string& onnx_path, std::string* error
 
 bool VisionEngine::LoadAgeEstimator(const std::string& onnx_path, std::string* error_out) {
     return age_estimator_.Load(onnx_path, error_out, inference_);
+}
+
+bool VisionEngine::LoadNsfwFilter(const std::string& path, std::string* error) {
+    if (error) error->clear();
+    auto candidate = std::make_unique<ImageModel>();
+    ImageModelOptions options;
+    options.mean.fill(0.5f);
+    options.stddev.fill(0.5f);
+    options.output = "logits";
+    options.dynamic_width = options.dynamic_height = 224;
+    if (!candidate->Load(path, inference_, options, error)) return false;
+    AI::Onnx::TensorView output;
+    if (!candidate->Run(RgbaImage(224, 224), output, error)) return false;
+    if (output.dims != std::vector<int64_t>{1, 2}) {
+        if (error) *error = "expected [1,2] NSFW logits in normal, nsfw order";
+        return false;
+    }
+    nsfw_ = std::move(candidate);
+    return true;
+}
+
+NsfwResult VisionEngine::CheckNsfw(const RgbaImage& image, float threshold) {
+    NsfwResult result;
+    if (!nsfw_) result.error = "NSFW filter not loaded";
+    else if (!(threshold > 0 && threshold <= 1)) result.error = "invalid NSFW threshold";
+    if (!result.error.empty()) return result;
+    AI::Onnx::TensorView output;
+    if (!nsfw_->Run(image, output, &result.error)) return result;
+    if (output.dims != std::vector<int64_t>{1, 2}) {
+        result.error = "unexpected NSFW logits";
+        return result;
+    }
+    // Stable two-class softmax, including for large finite logits.
+    const double delta = static_cast<double>(output.data[1]) - output.data[0];
+    const double e = std::exp(-std::abs(delta));
+    result.score = static_cast<float>((delta >= 0 ? 1.0 : e) / (1.0 + e));
+    result.allowed = result.score < threshold;
+    return result;
 }
 
 bool VisionEngine::LoadCaptioner(const std::string& encoder, const std::string& decoder,

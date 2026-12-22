@@ -41,8 +41,7 @@ public:
                               std::vector<std::uint8_t>* out_bgra);
 
 private:
-    // Cached HFONT per (size_px, weight); fonts are GDI objects released
-    // with the process — the cache intentionally never frees them.
+    // Thread-local bounded cache keyed by all font attributes.
     static HFONT FontFor(TextStyle style, unsigned dpi);
 };
 

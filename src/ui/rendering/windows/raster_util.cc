@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 #include <map>
 #include <tuple>
 #include <utility>
@@ -26,6 +27,14 @@ std::wstring ToWide(std::string_view text) {
     return Helper::String::Utf8ToWide(text);
 }
 
+UINT TextFlags(const TextStyle& style) {
+    UINT flags = DT_NOPREFIX | DT_TOP;
+    flags |= style.nowrap || style.ellipsis ? DT_SINGLELINE : DT_WORDBREAK;
+    if (style.ellipsis) flags |= DT_END_ELLIPSIS;
+    if (style.rtl) flags |= DT_RTLREADING | DT_RIGHT;
+    return flags;
+}
+
 } // namespace
 
 bool DecodeImageFileToBgra(std::string_view path,
@@ -36,7 +45,11 @@ bool DecodeImageFileToBgra(std::string_view path,
         return false;
     }
     // WIC needs COM; the app may already be initialized (S_FALSE is fine).
-    (void)CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    struct Apartment {
+        HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+        ~Apartment() { if (SUCCEEDED(hr)) CoUninitialize(); }
+    } apartment;
+    if (FAILED(apartment.hr) && apartment.hr != RPC_E_CHANGED_MODE) return false;
 
     Microsoft::WRL::ComPtr<IWICImagingFactory> wic;
     if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
@@ -57,8 +70,8 @@ bool DecodeImageFileToBgra(std::string_view path,
     }
     Microsoft::WRL::ComPtr<IWICBitmapSource> source = frame;
     WICPixelFormatGUID pixel_format{};
-    if (SUCCEEDED(frame->GetPixelFormat(&pixel_format)) &&
-        pixel_format != GUID_WICPixelFormat32bppBGRA) {
+    if (FAILED(frame->GetPixelFormat(&pixel_format))) return false;
+    if (pixel_format != GUID_WICPixelFormat32bppBGRA) {
         Microsoft::WRL::ComPtr<IWICFormatConverter> converter;
         if (SUCCEEDED(wic->CreateFormatConverter(&converter)) &&
             SUCCEEDED(converter->Initialize(
@@ -66,10 +79,11 @@ bool DecodeImageFileToBgra(std::string_view path,
                 WICBitmapDitherTypeNone, nullptr, 0.0,
                 WICBitmapPaletteTypeCustom))) {
             source = converter;
-        }
+        } else return false;
     }
     UINT w = 0, h = 0;
-    if (FAILED(source->GetSize(&w, &h)) || w == 0 || h == 0) {
+    if (FAILED(source->GetSize(&w, &h)) || w == 0 || h == 0 ||
+        w > 16384 || h > 16384 || w * h > (64u << 20)) {
         return false;
     }
     std::vector<std::uint8_t> pixels(static_cast<std::size_t>(w) * h * 4u);
@@ -85,23 +99,34 @@ bool DecodeImageFileToBgra(std::string_view path,
 }
 
 HFONT GdiText::FontFor(TextStyle style, unsigned dpi) {
-    static std::map<std::tuple<int, int, bool>, HFONT> cache;
-    const int height_px = std::max(
-        1, static_cast<int>(style.size * static_cast<float>(dpi) / 96.0f +
-                            0.5f));
+    using Key = std::tuple<int, int, std::wstring, bool, bool, bool, bool>;
+    struct FontCache {
+        std::map<Key, HFONT> fonts;
+        ~FontCache() { for (auto& item : fonts) DeleteObject(item.second); }
+    };
+    // Never evict an HFONT selected in a different renderer thread.
+    static thread_local FontCache cache;
+    if (!std::isfinite(style.size)) return nullptr;
+    const int height_px = static_cast<int>(std::clamp(
+        style.size * static_cast<float>(dpi) / 96.0f + 0.5f, 1.0f, 8192.0f));
     const int weight = std::clamp(style.weight, 1, 999);
-    const auto key = std::make_tuple(height_px, weight, style.monospace);
-    if (const auto it = cache.find(key); it != cache.end()) {
-        return it->second;
-    }
+    auto family = ToWide(style.family);
+    if (family.empty()) family = style.monospace ? L"Consolas" : L"Segoe UI";
+    const Key key{height_px, weight, family, style.monospace, style.italic,
+                  style.underline, style.strikethrough};
+    auto& fonts = cache.fonts;
+    if (const auto it = fonts.find(key); it != fonts.end()) return it->second;
     HFONT font = CreateFontW(
-        -height_px, 0, 0, 0, weight, FALSE, FALSE, FALSE,
-        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-        CLEARTYPE_QUALITY,
-        style.monospace ? FIXED_PITCH | FF_MODERN
-                        : DEFAULT_PITCH | FF_DONTCARE,
-        style.monospace ? L"Consolas" : L"Segoe UI");
-    cache.emplace(key, font);
+        -height_px, 0, 0, 0, weight, style.italic, style.underline, style.strikethrough,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        style.monospace ? FIXED_PITCH | FF_MODERN : DEFAULT_PITCH | FF_DONTCARE,
+        family.c_str());
+    if (!font) return nullptr;
+    if (fonts.size() >= 128) {
+        DeleteObject(fonts.begin()->second);
+        fonts.erase(fonts.begin());
+    }
+    fonts.emplace(key, font);
     return font;
 }
 
@@ -133,7 +158,7 @@ Layout::Size GdiText::Measure(std::string_view text, TextStyle style,
             1000000};
     const int height = DrawTextW(
         mem, wide.data(), static_cast<int>(wide.size()), &rc,
-        DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX | DT_LEFT | DT_TOP);
+        DT_CALCRECT | TextFlags(style));
     SelectObject(mem, old);
     DeleteDC(mem);
     const float dip = 96.0f / static_cast<float>(dpi);
@@ -191,7 +216,7 @@ bool GdiText::RasterizeMask(std::string_view text, TextStyle style,
     SetTextColor(mem, RGB(0, 0, 0));
     RECT rc{0, 0, width_px, height_px};
     DrawTextW(mem, wide.data(), static_cast<int>(wide.size()), &rc,
-              DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+              TextFlags(style));
     GdiFlush();
     SelectObject(mem, old_font);
     SelectObject(mem, old_bmp);

@@ -684,45 +684,11 @@ bool D2D_CLASS::DrawImage(std::string_view path, Layout::Rect rect,
         return false;
     }
 
-    auto bounds = ToRect(rect);
-    D2D1_RECT_F src = D2D1::RectF(
-        0.0f, 0.0f,
-        static_cast<float>(bitmap->GetPixelSize().width),
-        static_cast<float>(bitmap->GetPixelSize().height));
-    // background-size fit modes: cover crops the source to the box's
-    // aspect (centered); contain letterboxes the destination the same
-    // way. Both keep the bitmap's aspect instead of stretching.
-    if (fit != 0 && src.right > 0.0f && src.bottom > 0.0f) {
-        const float img_aspect = src.right / src.bottom;
-        const float box_aspect = rect.width / rect.height;
-        if (fit == 1) {
-            // cover: crop the longer source axis symmetrically.
-            if (img_aspect > box_aspect) {
-                const float want_w = src.bottom * box_aspect;
-                const float crop = (src.right - want_w) * 0.5f;
-                src.left += crop;
-                src.right -= crop;
-            } else {
-                const float want_h = src.right / box_aspect;
-                const float crop = (src.bottom - want_h) * 0.5f;
-                src.top += crop;
-                src.bottom -= crop;
-            }
-        } else {
-            // contain: shrink the destination into a centered fit.
-            if (img_aspect > box_aspect) {
-                const float want_h = rect.width / img_aspect;
-                const float pad = (rect.height - want_h) * 0.5f;
-                bounds.top += pad;
-                bounds.bottom -= pad;
-            } else {
-                const float want_w = rect.height * img_aspect;
-                const float pad = (rect.width - want_w) * 0.5f;
-                bounds.left += pad;
-                bounds.right -= pad;
-            }
-        }
-    }
+    // D2D DrawBitmap consumes DIPs, including for high-DPI WIC images.
+    const auto size = bitmap->GetSize();
+    const auto placement = FitImage({size.width, size.height}, rect, fit);
+    const auto bounds = ToRect(placement.destination);
+    const auto src = ToRect(placement.source);
     const float radius = std::clamp(
         corner_radius, 0.0f, std::min(rect.width, rect.height) / 2.0f);
     if (radius <= 0.0f) {
@@ -793,13 +759,10 @@ bool D2D_CLASS::DrawFrameBgra(const void* bgra, int width, int height,
     }
 
     const D2D1_RECT_F dst = ToRect(dst_rect);
-    const D2D1_RECT_F src = D2D1::RectF(0.0f, 0.0f,
-                                       static_cast<float>(width),
-                                       static_cast<float>(height));
     dc_->DrawBitmap(
         frame_bitmap_.Get(), &dst,
         std::clamp(opacity, 0.0f, 1.0f),
-        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, &src);
+        D2D1_BITMAP_INTERPOLATION_MODE_LINEAR, nullptr);
     ++counters_.image_calls;
     return true;
 }
@@ -826,10 +789,8 @@ void D2D_CLASS::DrawBitmapRounded(ID2D1Bitmap* bitmap,
                                        Layout::Rect dst, float opacity,
                                        float corner_radius) {
     const auto bounds = ToRect(dst);
-    const D2D1_RECT_F src = D2D1::RectF(
-        0.0f, 0.0f,
-        static_cast<float>(bitmap->GetPixelSize().width),
-        static_cast<float>(bitmap->GetPixelSize().height));
+    const auto size = bitmap->GetSize();
+    const auto src = D2D1::RectF(0, 0, size.width, size.height);
     const float radius = std::clamp(
         corner_radius, 0.0f, std::min(dst.width, dst.height) / 2.0f);
     if (radius <= 0.0f) {
@@ -866,11 +827,12 @@ bool D2D_CLASS::DrawResourcePixels(
         !(opacity > 0.0f)) {
         return false;
     }
+    // Eviction must precede taking a reference into the map.
+    if (resource_cache_.size() >= 256 && !resource_cache_.contains(id)) resource_cache_.clear();
     auto& bitmap = resource_cache_[id];
-    if (bitmap == nullptr) {
-        if (resource_cache_.size() >= 256) {
-            resource_cache_.clear();  // crude bound; host frees via ids
-        }
+    if (bitmap == nullptr || bitmap->GetPixelSize().width != static_cast<UINT32>(width) ||
+        bitmap->GetPixelSize().height != static_cast<UINT32>(height)) {
+        bitmap.Reset();
         const HRESULT hr = dc_->CreateBitmap(
             D2D1::SizeU(static_cast<UINT32>(width),
                         static_cast<UINT32>(height)),
