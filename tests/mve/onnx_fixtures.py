@@ -48,5 +48,9 @@ with tempfile.TemporaryDirectory() as folder:
     graph("rec", [1, 3, 32, 128], [1, 4, 4], [0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0])
     graph("det", [1, 3, 32, 64], [1, 1, 16, 32],
           [int(3 < x < 27 and 4 < y < 11) for y in range(16) for x in range(32)])
+    # An irregular, shrunken DB text kernel, not a four-corner contour.
+    graph("irregular", [1, 3, 32, 64], [1, 1, 32, 64],
+          [int((x - 32) ** 2 + 16 * (y - 16) ** 2 <= 20 ** 2)
+           for y in range(32) for x in range(64)])
     (directory / "dictionary.txt").write_bytes("Я\r\nA\r\n".encode("utf-8-sig"))
     sys.exit(subprocess.run(sys.argv[1:], cwd=folder).returncode)

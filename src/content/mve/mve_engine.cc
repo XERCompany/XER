@@ -39,6 +39,11 @@ bool VisionEngine::LoadAgeEstimator(const std::string& onnx_path, std::string* e
     return age_estimator_.Load(onnx_path, error_out, inference_);
 }
 
+OcrResult VisionEngine::ReadText(const RgbaImage& image) {
+    if (!ocr_ || !ocr_->Ready()) return {{}, "ocr models not loaded"};
+    return ocr_->Recognize(image);
+}
+
 QrResult VisionEngine::ScanQr(const RgbaImage& image) {
     return DecodeQr(RgbaToGray(image));
 }
@@ -168,7 +173,7 @@ VisionAnalysis VisionEngine::AnalyzePhoto(const RgbaImage& image, const Analysis
     }
     if (options.ocr && ocr_ && ocr_->Ready()) {
         analysis.ocr_enabled = true;
-        analysis.ocr = ocr_->Recognize(image);
+        analysis.ocr = ReadText(image);
     }
     return analysis;
 }

@@ -26,9 +26,24 @@ struct OcrLine {
     float corners[4][2]{};
 };
 
+struct OcrRow {
+    std::string text;
+    std::vector<size_t> regions;  // indices into the original OcrResult::lines
+    std::string key, value;       // optional single "label: value" or "label=value" pair
+};
+
+struct OcrLayout {
+    std::vector<OcrRow> rows;
+    std::string text;  // UTF-8, one newline between rows
+};
+
 struct OcrResult {
     std::vector<OcrLine> lines;
     std::string error;
+
+    // For upright, left-to-right documents. Preserve the original boxes and
+    // scores so the caller can review each region on the source image.
+    OcrLayout Layout(float min_confidence = 0.0f) const;
 };
 
 class OcrEngine {

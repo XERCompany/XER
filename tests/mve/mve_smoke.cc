@@ -311,6 +311,26 @@ static void TestDetectors() {
     CHECK(!engine.AnalyzePhoto(RgbaImage(8, 8)).ocr_enabled);
 }
 
+static void TestDocumentText() {
+    auto region = [](std::string text, float x, float y, float confidence = 1) {
+        return OcrLine{text, confidence, {{x, y}, {x+60, y}, {x+60, y+20}, {x, y+20}}};
+    };
+    OcrResult page;
+    page.lines = {region("27.50", 220, 90), region("TOTAL", 20, 92), region(" Order: ", 20, 50),
+                  region("123456", 190, 48), region("Title", 50, 10), region("noise", 0, 140, 0.1f)};
+    const auto layout = page.Layout(0.5f);
+    CHECK(layout.text == "Title\nOrder: 123456\nTOTAL 27.50");
+    CHECK(layout.rows.size() == 3 && layout.rows[1].key == "Order" && layout.rows[1].value == "123456");
+    CHECK(layout.rows[2].regions == std::vector<size_t>({1, 0}));
+    CHECK(layout.rows[2].key.empty() && page.lines.front().text == "27.50");
+    CHECK(page.Layout().rows.size() == 4);
+    page.lines = {region("https://example.org", 10, 5), region("12:30", 10, 50), region("N=10", 10, 90)};
+    const auto fields = page.Layout();
+    CHECK(fields.rows.size() == 3 && fields.rows[0].key.empty() && fields.rows[1].key.empty());
+    CHECK(fields.rows[2].key == "N" && fields.rows[2].value == "10");
+    CHECK(!VisionEngine().ReadText(RgbaImage(1, 1)).error.empty());
+}
+
 static void TestObjectTracker() {
     ObjectTracker tracker;
     auto box = [](float x, int category = 1) {
@@ -372,6 +392,7 @@ int main() {
     TestCameraFrames();
     TestDetectors();
     TestObjectTracker();
+    TestDocumentText();
     TestArt();
     TestImages();
     TestQuality();

@@ -67,6 +67,11 @@ int main(int argc, char** argv) {
     CHECK(photo.ocr_enabled && photo.ocr.error.empty() && photo.ocr.lines.size() == 1);
     CHECK(photo.ocr.lines[0].text == "\xd0\xaf A");
     CHECK(photo.ocr.lines[0].confidence == 1.0f);
+    CHECK(engine.LoadOcr("irregular.onnx", "rec.onnx", "dictionary.txt", &error));
+    auto read = engine.ReadText(image);
+    CHECK(read.error.empty() && read.lines.size() == 1);
+    CHECK(read.Layout().text == photo.ocr.lines[0].text);
+    CHECK(read.lines[0].corners[2][1] - read.lines[0].corners[0][1] > 70);
     CHECK(photo.objects[0].track_id == 0);
     auto first = engine.ProcessFrame(image);
     auto second = engine.ProcessFrame(image);

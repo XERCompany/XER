@@ -56,6 +56,8 @@ public:
                  const std::string& dictionary, std::string* error_out = nullptr);
 
     // ---- One-shot image analysis -------------------------------------------
+    // Run only OCR. For a photographed document pass PrepareDocument's result.
+    OcrResult ReadText(const RgbaImage& image);
     QrResult ScanQr(const RgbaImage& image);
     BarcodeResult ScanBarcode(const RgbaImage& image);
     DocumentQuad ScanDocument(const RgbaImage& image);

@@ -126,6 +126,32 @@ XER::MVE::RgbaImage NextPage(XER::MVE::VisionEngine& engine, XER::MVE::RgbaImage
 равна 48 пикселям, ширина ограничена 320 пикселями. Замена комплекта моделей
 происходит только при успешной загрузке всех трёх файлов.
 
+### Чтение документов
+
+Для распознавания без остальных детекторов используйте `engine.ReadText(image)`.
+У DB-детектора область на карте вероятностей обычно меньше строки текста.
+MVE подбирает для неё повёрнутый прямоугольник минимальной площади и расширяет
+его перед чтением. Максимум за один вызов — 1000 областей. Превышение лимита
+возвращает ошибку вместе с уже распознанными фрагментами.
+
+```cpp
+auto page = XER::MVE::PrepareDocument(image, quad);
+auto result = engine.ReadText(page);
+if (result.error.empty()) {
+    auto layout = result.Layout(0.6f);
+    // layout.text — строки с переводом строки между ними.
+    // layout.rows[i].regions — индексы фрагментов в result.lines.
+}
+```
+
+`Layout` отбирает фрагменты по минимальной оценке CTC, группирует близкие
+по высоте центры и читает строки сверху вниз, внутри строки слева направо.
+Оценки зависят от модели. Для строк вида `Order: 123456` или `N=10`
+заполняются `key` и `value`. Эта эвристика рассчитана на простые формы.
+Проверяйте значения по исходным рамкам, особенно на многоколоночных страницах.
+Координаты относятся к изображению, переданному в `ReadText`. Для результатов
+`AnalyzePhoto` можно так же использовать `analysis.ocr.Layout()`.
+
 ## Обработка изображений, глубина и визуальный поиск
 
 Для каждой задачи откройте совместимую локальную модель через
@@ -280,4 +306,5 @@ ctest --test-dir out/build/mve --output-on-failure
 - [Википедия, Code 128](https://en.wikipedia.org/wiki/Code_128), [EAN-8](https://en.wikipedia.org/wiki/EAN-8), [QR](https://en.wikipedia.org/wiki/QR_code) и [метод Оцу](https://en.wikipedia.org/wiki/Otsu%27s_method)
 - [scikit-image, порог Сауволы](https://github.com/scikit-image/scikit-image/blob/v0.25.2/skimage/filters/thresholding.py)
 - [YOLOv5](https://github.com/ultralytics/yolov5/blob/master/utils/general.py), [Ultralytics, форматы результатов](https://github.com/ultralytics/ultralytics/blob/main/ultralytics/utils/nms.py), [InsightFace, декодирование ориентиров](https://github.com/deepinsight/insightface/blob/master/python-package/insightface/model_zoo/retinaface.py)
+- [PaddleOCR, постобработка DB](https://github.com/PaddlePaddle/PaddleOCR/blob/main/ppocr/postprocess/db_postprocess.py), [RapidOCR с моделями PP-OCRv4](https://pypi.org/project/rapidocr-onnxruntime/1.4.4/)
 - [Документация ядра Linux по потоковой передаче V4L2](https://docs.kernel.org/userspace-api/media/v4l/mmap.html)

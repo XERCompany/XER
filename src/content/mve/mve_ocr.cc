@@ -10,9 +10,76 @@
 #include <cmath>
 #include <fstream>
 #include <filesystem>
-#include <sstream>
+#include <limits>
+#include <utility>
 
 namespace XER::MVE {
+
+OcrLayout OcrResult::Layout(float min_confidence) const {
+    struct Region {
+        size_t index;
+        float x, y, height;
+    };
+    std::vector<Region> regions;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const auto& line = lines[i];
+        if (line.text.empty() || !std::isfinite(line.confidence) || line.confidence < min_confidence) continue;
+        float x = 0, y = 0;
+        for (const auto& corner : line.corners) {
+            x += 0.25f * corner[0];
+            y += 0.25f * corner[1];
+        }
+        const auto& c = line.corners;
+        const float h = 0.5f * ((c[3][1] - c[0][1]) + (c[2][1] - c[1][1]));
+        if (std::isfinite(x) && std::isfinite(y) && std::isfinite(h) && h > 0)
+            regions.push_back({i, x, y, h});
+    }
+    std::stable_sort(regions.begin(), regions.end(), [](const Region& a, const Region& b) {
+        return a.y < b.y;
+    });
+    auto trim = [](const std::string& text) -> std::string {
+        const auto first = text.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return {};
+        return text.substr(first, text.find_last_not_of(" \t\r\n") + 1 - first);
+    };
+
+    OcrLayout layout;
+    for (size_t first = 0; first < regions.size();) {
+        // Compare with the first center to avoid drifting into the next row.
+        // Sort horizontally only within the final, disjoint row ranges.
+        const Region& anchor = regions[first];
+        size_t last = first + 1;
+        while (last < regions.size() &&
+               regions[last].y - anchor.y <= 0.5f * std::min(anchor.height, regions[last].height)) ++last;
+        std::stable_sort(regions.begin() + first, regions.begin() + last, [](const Region& a, const Region& b) {
+            return a.x < b.x;
+        });
+        OcrRow row;
+        for (size_t j = first; j < last; ++j) {
+            const size_t index = regions[j].index;
+            const auto text = trim(lines[index].text);
+            if (text.empty()) continue;
+            if (!row.text.empty()) row.text += ' ';
+            row.text += text;
+            row.regions.push_back(index);
+        }
+        first = last;
+        if (row.text.empty()) continue;
+        const auto split = row.text.find_first_of(":=");
+        if (split != std::string::npos && row.text.substr(split, 3) != "://") {
+            auto key = trim(row.text.substr(0, split));
+            auto value = trim(row.text.substr(split + 1));
+            if (!value.empty() && key.find_first_not_of("0123456789 ") != std::string::npos) {
+                row.key = std::move(key);
+                row.value = std::move(value);
+            }
+        }
+        if (!layout.text.empty()) layout.text += '\n';
+        layout.text += row.text;
+        layout.rows.push_back(std::move(row));
+    }
+    return layout;
+}
 
 std::string CtcGreedyDecode(const float* scores, int timesteps, int num_classes,
                             const std::vector<std::string>& dictionary, float* mean_confidence) {
@@ -176,6 +243,50 @@ std::string OcrEngine::RecognizeLine(const RgbaImage& line_image, float* confide
     return CtcGreedyDecode(out.data, timesteps, classes, impl_->dictionary, confidence_out);
 }
 
+namespace {
+
+// DB predicts a shrunken text kernel. The minimum-area enclosing rectangle
+// has a side parallel to a convex hull edge. Fit it before expanding each
+// side by 1.5 * area / perimeter, in probability-map coordinates.
+bool FitTextBox(const Contour& contour, int width, int height, Point2f (&corners)[4]) {
+    const auto hull = ConvexHull(contour.points);
+    if (hull.size() < 3) return false;
+    float best = std::numeric_limits<float>::infinity();
+    for (size_t i = 0; i < hull.size(); ++i) {
+        const auto& a = hull[i];
+        const auto& b = hull[(i + 1) % hull.size()];
+        const float length = std::hypot(b.x - a.x, b.y - a.y);
+        if (length < 1e-5f) continue;
+        const float dx = (b.x - a.x) / length;
+        const float dy = (b.y - a.y) / length;
+        float left = 0, right = 0, top = 0, bottom = 0;
+        for (const auto& p : hull) {
+            const float x = (p.x - a.x) * dx + (p.y - a.y) * dy;
+            const float y = (p.y - a.y) * dx - (p.x - a.x) * dy;
+            left = std::min(left, x);
+            right = std::max(right, x);
+            top = std::min(top, y);
+            bottom = std::max(bottom, y);
+        }
+        const float w = right - left, h = bottom - top;
+        if (w * h >= best) continue;
+        if (std::min(w, h) < 2) return false;
+        best = w * h;
+        const float pad = 1.5f * best / (2 * (w + h));
+        auto project = [&](float x, float y) -> Point2f {
+            return {std::clamp(a.x + x * dx - y * dy, 0.0f, float(width - 1)),
+                    std::clamp(a.y + x * dy + y * dx, 0.0f, float(height - 1))};
+        };
+        corners[0] = project(left - pad, top - pad);
+        corners[1] = project(right + pad, top - pad);
+        corners[2] = project(right + pad, bottom + pad);
+        corners[3] = project(left - pad, bottom + pad);
+    }
+    return std::isfinite(best);
+}
+
+}  // namespace
+
 OcrResult OcrEngine::Recognize(const RgbaImage& image, std::string* error_out) {
     OcrResult result;
     if (error_out) error_out->clear();
@@ -254,16 +365,15 @@ OcrResult OcrEngine::Recognize(const RgbaImage& image, std::string* error_out) {
     // Extract boxes from contours, rectify each line, recognize.
     const float map_scale_x = static_cast<float>(image.width) / map_w;
     const float map_scale_y = static_cast<float>(image.height) / map_h;
+    size_t candidates = 0;
     for (const Contour& contour : FindContours(binary)) {
-        std::vector<Point2f> approx = ApproxPolygon(contour.points, contour.Perimeter() * 0.02f, true);
-        if (approx.size() != 4) {
-            // Fall back to the contour's min-area bounding quad via hull.
-            approx = ConvexHull(contour.points);
-            if (approx.size() != 4) {
-                continue;
-            }
+        Point2f corners[4];
+        if (!FitTextBox(contour, map_w, map_h, corners)) continue;
+        if (++candidates > 1000) {
+            result.error = "OCR candidate limit exceeded";
+            if (error_out) *error_out = result.error;
+            break;
         }
-        Point2f corners[4] = {approx[0], approx[1], approx[2], approx[3]};
         // Scale back to image coordinates.
         for (auto& c : corners) {
             c.x *= map_scale_x;
