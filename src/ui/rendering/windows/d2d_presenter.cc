@@ -1,5 +1,5 @@
 #include "d2d_presenter.h"
-#include "flux/core/flux_log.h"
+#include "core/ui_log.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -89,7 +89,7 @@ bool D2DPresenter::EnsureDevice() {
             context_.GetAddressOf());
     }
     if (FAILED(hr)) {
-        XER::Flux::Core::LogError("d2d", "D3D11CreateDevice failed 0x%lx",
+        XER::UI::Diagnostics::LogError("d2d", "D3D11CreateDevice failed 0x%lx",
                                   static_cast<unsigned long>(hr));
         return false;
     }

@@ -1,6 +1,7 @@
 #ifndef XER_UI_WIDGETS_STAT_CARD_H
 #define XER_UI_WIDGETS_STAT_CARD_H
 
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -41,7 +42,7 @@ private:
     std::string label_;
     std::string value_;
     std::string sub_value_;
-    float delta_ = 0.0f / 0.0f;  // NaN = hidden
+    float delta_ = std::numeric_limits<float>::quiet_NaN();  // hidden
     bool invert_polarity_ = false;
 };
 

@@ -6,8 +6,8 @@ on:
       - 'src/content/mve/**'
       - 'src/async_io/io_thread_pool.*'
       - 'src/helper/string_win.cc'
-      - 'src/ui/rendering/**'
-      - 'src/ui/theme/**'
+      - 'src/ui/**'
+      - 'src/content/css/**'
       - 'tools/AI_Security/**'
       - 'src/content/ai/onnx_session/**'
       - 'tools/build-deps/onnxruntime/**'
@@ -46,6 +46,14 @@ jobs:
       # Hosted runners may lack GPUs. Print the selected EP and verify fallback.
       - name: Run smoke and inference tests
         run: ctest --test-dir out/mve -C Release --verbose
+      - name: Include runtime notices and monitor instructions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $dest = 'out/mve/security/Release'
+          Copy-Item tools/AI_Security/README.md $dest
+          Copy-Item third_party/prefix/opt/onnxruntime-directml/*LICENSE* $dest
+          Copy-Item third_party/prefix/opt/onnxruntime-directml/ThirdPartyNotices.txt $dest
       - name: Package AI Security with DirectML
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -55,3 +63,6 @@ jobs:
           path: |
             out/mve/security/Release/AI Security.exe
             out/mve/security/Release/*.dll
+            out/mve/security/Release/*LICENSE*
+            out/mve/security/Release/ThirdPartyNotices.txt
+            out/mve/security/Release/README.md

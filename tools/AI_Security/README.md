@@ -2,7 +2,11 @@
 
 A Windows x64 monitor for a local camera or a test signal. The app uses the
 [XER MVE API](../../docs/wiki/architecture/mve.md), XER AsyncIO and
-the XER Direct2D renderer with a software fallback. It starts offline. It
+XER UI. The window uses `Core::Application`, `Core::Window`, `WidgetTree`,
+`UiEventBus`, theme tokens and CSS. Buttons, selects, labels, badges,
+cards, counters and keyboard focus come from `src/ui`. Only the video
+widget paints pixels and detector boxes. Use `XER_UI_RENDERER=software`
+to select the CPU renderer. It starts offline. It
 does not record footage or upload frames. One window monitors one source.
 
 ## Start a session

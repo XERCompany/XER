@@ -1406,7 +1406,12 @@ void WidgetTree::RenderSubtree(
         throw std::runtime_error(std::format(
             "{} render failed at ({:.1f},{:.1f} {:.1f}x{:.1f}) "
             "text='{}': {}",
-            Debug::internal::QualifiedName(*widget), b.x, b.y,
+#ifdef XER_UI_STANDALONE
+            typeid(*widget).name(),
+#else
+            Debug::internal::QualifiedName(*widget),
+#endif
+            b.x, b.y,
             b.width, b.height, widget->GetDebugText(), error.what()));
     }
     bool clips = widget->clips_children_;

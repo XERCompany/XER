@@ -4,6 +4,7 @@
 #if defined(_WIN32)
 
 #include "rendering/vulkan/vulkan_renderer.h"
+#include "rendering/image_fit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1365,7 +1366,7 @@ struct PushBlock {
 
 void EmitQuad(VulkanRenderer::Impl& impl, const float ndc[8],
               Theme::Color color, VkPipeline pipeline,
-              VkDescriptorSet set) {
+              VkDescriptorSet set, Layout::Rect uv = {0, 0, 1, 1}) {
     float opacity = 1.0f;
     for (const float o : impl.layer_opacity) {
         opacity *= o;
@@ -1384,10 +1385,10 @@ void EmitQuad(VulkanRenderer::Impl& impl, const float ndc[8],
     pb.color[1] = std::clamp(color.g, 0.0f, 1.0f);
     pb.color[2] = std::clamp(color.b, 0.0f, 1.0f);
     pb.color[3] = std::clamp(color.a * opacity, 0.0f, 1.0f);
-    pb.uv[0] = 0.0f;
-    pb.uv[1] = 0.0f;
-    pb.uv[2] = 1.0f;
-    pb.uv[3] = 1.0f;
+    pb.uv[0] = uv.x;
+    pb.uv[1] = uv.y;
+    pb.uv[2] = uv.Right();
+    pb.uv[3] = uv.Bottom();
     vk.CmdBindPipeline(impl.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
                        pipeline);
     if (set != VK_NULL_HANDLE) {
@@ -1511,6 +1512,10 @@ void VulkanRenderer::DrawText(std::string_view text, Layout::Rect rect,
         std::to_string(w_px) + "x" + std::to_string(h_px) + "|" +
         std::to_string(style.weight) + "|" +
         (style.monospace ? "m|" : "p|") +
+        (style.italic ? "i" : "-") + (style.underline ? "u" : "-") +
+        (style.strikethrough ? "s" : "-") + (style.rtl ? "r" : "-") +
+        (style.nowrap ? "n" : "-") + (style.ellipsis ? "e" : "-") +
+        std::to_string(style.family.size()) + "|" + style.family + "|" +
         std::to_string(static_cast<int>(style.size * s + 0.5f)) + "|" +
         std::string(text);
     GpuTexture* tex = nullptr;
@@ -1620,7 +1625,6 @@ void VulkanRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
 
 bool VulkanRenderer::DrawImage(std::string_view path, Layout::Rect rect,
                                float opacity, float corner_radius, int fit) {
-    (void)fit;  // fit modes fall back to stretch in the vulkan path.
     Impl& impl = *impl_;
     if (!impl.frame_started) {
         return false;
@@ -1653,7 +1657,13 @@ bool VulkanRenderer::DrawImage(std::string_view path, Layout::Rect rect,
         }
         it = impl.image_cache.emplace(key, tex).first;
     }
-    EmitTextureQuad(impl, it->second, rect, opacity);
+    const auto& texture = it->second;
+    const auto placement = FitImage({float(texture.w), float(texture.h)}, rect, fit);
+    const auto& src = placement.source;
+    float ndc[8];
+    DipRectToNdc(impl, placement.destination, ndc);
+    EmitQuad(impl, ndc, {1, 1, 1, opacity}, impl.pipe_tex, texture.set,
+             {src.x / texture.w, src.y / texture.h, src.width / texture.w, src.height / texture.h});
     return true;
 }
 

@@ -1,7 +1,5 @@
 #include "direct2d_renderer.h"
-#ifndef XER_UI_STANDALONE
-#include "flux/core/flux_log.h"
-#endif
+#include "core/ui_log.h"
 #include "helper/string_utils.h"
 #include "ui/rendering/windows/direct2d_utils.h"
 
@@ -488,7 +486,6 @@ void Direct2DRenderer::EndFrame() {
     last_phase_ms_[1] =
         std::chrono::duration<double, std::milli>(present_done - wait_done)
             .count();
-#ifndef XER_UI_STANDALONE
     if (phase_log_ && ++phase_log_frames_ % 300 == 0) {
         const double enddraw_ms =
             std::chrono::duration<double, std::milli>(enddraw_done - wait_done)
@@ -496,14 +493,13 @@ void Direct2DRenderer::EndFrame() {
         const double present_ms =
             std::chrono::duration<double, std::milli>(
                 present_done - enddraw_done).count();
-        XER::Flux::Core::LogDebug(
+        XER::UI::Diagnostics::LogDebug(
             "ui-phase",
             "wait=%.1fms(%lu) enddraw=%.1fms present=%.1fms hr=0x%lx",
             last_phase_ms_[0], static_cast<unsigned long>(last_wait_result_),
             enddraw_ms, present_ms,
             static_cast<unsigned long>(present_hr));
     }
-#endif
     if (present_hr == DXGI_ERROR_WAS_STILL_DRAWING) {
         // Frame queue is full (a repaint burst outpaced the display
         // rate). The canvas already holds the new pixels — remember the

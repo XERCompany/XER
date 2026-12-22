@@ -1,5 +1,5 @@
 #include "window.h"
-#include "flux/core/flux_log.h"
+#include "core/ui_log.h"
 
 #include "../widgets/widget.h"
 #include "../widgets/widget_tree.h"
@@ -62,11 +62,11 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lP
         try {
             return window->HandleNativeMessage(hwnd, msg, wParam, lParam);
         } catch (const std::exception& e) {
-            XER::Flux::Core::LogError("ui", "WndProc exception msg=%u: %s",
+            XER::UI::Diagnostics::LogError("ui", "WndProc exception msg=%u: %s",
                                       msg, e.what());
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         } catch (...) {
-            XER::Flux::Core::LogError("ui", "WndProc exception msg=%u: unknown",
+            XER::UI::Diagnostics::LogError("ui", "WndProc exception msg=%u: unknown",
                                       msg);
             return DefWindowProcW(hwnd, msg, wParam, lParam);
         }
@@ -1287,7 +1287,7 @@ private:
             // Perf log line every 300 frames — lets harnesses verify frame
             // cost from stderr without reading pixels off the HUD.
             if (perf_hud_ && render_stats_.frames % 300 == 0) {
-                XER::Flux::Core::LogInfo(
+                XER::UI::Diagnostics::LogInfo(
                     "ui-perf",
                     "frames=%llu last=%.1fms avg=%.1fms "
                     "render=%.1fms present=%.1fms "
@@ -1323,7 +1323,7 @@ private:
         output += message;
         output += "\n";
         OutputDebugStringA(output.c_str());
-        XER::Flux::Core::LogError("ui", "render error: %s", message);
+        XER::UI::Diagnostics::LogError("ui", "render error: %s", message);
     }
 
     HWND hwnd_;

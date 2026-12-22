@@ -442,7 +442,7 @@ std::optional<float> CalcParseLength(std::string_view value, float em_base) {
         return std::nullopt;
     CalcParser parser{value.substr(5, value.size() - 6), em_base};
     auto result = parser.ParseExpr();
-    if (!result) return std::nullopt;
+    if (!result || !std::isfinite(*result)) return std::nullopt;
     parser.SkipWs();
     if (!parser.s.empty()) return std::nullopt;   // trailing garbage
     return result;
@@ -475,6 +475,7 @@ std::optional<float> ParseLength(std::string_view value,
         value.data(), value.data() + value.size(), out);
     if (ec != std::errc{} || ptr != value.data() + value.size())
         return std::nullopt;
+    if (!std::isfinite(out * scale)) return std::nullopt;
     return out * scale;
 }
 
@@ -522,10 +523,12 @@ void ApplyComputedToTokens(const Content::CSS::ComputedStyle& style,
     len("font-title", &tokens->font_title);
 }
 
+static CssVisualOverrides ResolveVisuals(const Content::CSS::ComputedStyle& style, float base_size);
+
 void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
                            Rendering::TextStyle* text_style) {
     if (text_style == nullptr) return;
-    const auto css = ReadCssVisuals(style);
+    const auto css = ResolveVisuals(style, text_style->size);
     if (css.text) text_style->color = *css.text;
     if (css.font_size) text_style->size = *css.font_size;
     if (css.font_weight) text_style->weight = *css.font_weight;
@@ -536,12 +539,13 @@ void ApplyCssTextOverrides(const Content::CSS::ComputedStyle& style,
     }
     if (css.italic) text_style->italic = *css.italic;
     if (css.letter_spacing) text_style->letter_spacing = *css.letter_spacing;
-    if (css.ellipsis) text_style->ellipsis = true;
+    if (style.Get("text-overflow")) text_style->ellipsis = css.ellipsis;
     if (css.line_height) text_style->line_height = *css.line_height;
-    if (css.rtl) text_style->rtl = true;
-    if (css.text_indent != 0.0f) text_style->text_indent = css.text_indent;
-    if (css.nowrap) text_style->nowrap = true;
-    if (!css.text_shadows.empty()) {
+    if (style.Get("direction")) text_style->rtl = css.rtl;
+    if (style.Get("text-indent")) text_style->text_indent = css.text_indent;
+    if (style.Get("white-space")) text_style->nowrap = css.nowrap;
+    if (style.Get("text-shadow")) {
+        text_style->shadows.clear();
         for (const auto& s : css.text_shadows) {
             text_style->shadows.push_back({s.color, s.x, s.y, s.blur});
         }
@@ -573,6 +577,10 @@ std::string ApplyTextTransform(std::string_view text, int transform) {
 
 CssVisualOverrides
 ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
+    return ResolveVisuals(style, 16.0f);
+}
+
+static CssVisualOverrides ResolveVisuals(const Content::CSS::ComputedStyle& style, float base_size) {
     CssVisualOverrides out;
     // currentColor resolves against the computed 'color' of the same
     // element, so it is evaluated first and captured by the resolver.
@@ -725,6 +733,9 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
             if (radial) out.gradient_angle = -1.0f;
         }
     }
+    if (const std::string* v = style.Get("border-width")) {
+        if (const auto l = ParseLength(*v); l && *l >= 0) out.stroke_width = *l;
+    }
     if (const std::string* v = style.Get("border-style")) {
         if (*v == "dashed") out.stroke_dash = 1;
         else if (*v == "dotted") out.stroke_dash = 2;
@@ -739,14 +750,12 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
         if (const auto c = resolve_color(*v)) out.stroke = *c;
     }
     if (const std::string* v = style.Get("border-radius")) {
-        if (const auto l = ParseLength(*v)) out.radius = *l;
-    }
-    if (const std::string* v = style.Get("border-width")) {
-        if (const auto l = ParseLength(*v)) out.stroke_width = *l;
+        if (const auto l = ParseLength(*v); l && *l >= 0) out.radius = *l;
     }
     if (const std::string* v = style.Get("font-size")) {
-        if (const auto l = ParseLength(*v)) out.font_size = *l;
+        if (const auto l = ParseLength(*v, base_size); l && *l > 0) out.font_size = *l;
     }
+    const float font_size = out.font_size.value_or(base_size);
     if (const std::string* v = style.Get("padding")) {
         if (const auto l = ParseLength(*v)) out.padding = *l;
     }
@@ -764,29 +773,32 @@ ReadCssVisuals(const Content::CSS::ComputedStyle& style) {
     if (const std::string* v = style.Get("letter-spacing")) {
         // "normal" is zero spacing; lengths parse through the usual path.
         if (*v == "normal") out.letter_spacing = 0.0f;
-        else if (const auto l = ParseLength(*v)) out.letter_spacing = *l;
+        else if (const auto l = ParseLength(*v, font_size)) out.letter_spacing = *l;
     }
     if (const std::string* v = style.Get("text-indent")) {
-        if (const auto l = ParseLength(*v)) out.text_indent = *l;
+        if (const auto l = ParseLength(*v, font_size)) out.text_indent = *l;
     }
-        if (const std::string* v = style.Get("white-space")) {
-        // nowrap and pre both suppress wrapping for this single-line
-        // toolkit text path; pre collapses to nowrap since the widgets
-        // do not emit newline-bearing content anyway.
-        out.nowrap = (*v == "nowrap" || *v == "pre" || *v == "pre-wrap");
+    if (const std::string* v = style.Get("white-space")) {
+        out.nowrap = (*v == "nowrap" || *v == "pre");
     }
     if (const std::string* v = style.Get("line-height")) {
-        if (*v != "normal") {
-            if (const auto l = ParseLength(*v)) {
-                out.line_height = *l;
-            } else {
-                // Bare number: the spec multiplier of the computed font size.
-                try {
-                    const float mult = std::stof(*v);
-                    if (mult > 0.0f && out.font_size) {
-                        out.line_height = mult * *out.font_size;
-                    }
-                } catch (...) {}
+        auto value = Trim(*v);
+        if (value == "normal") {
+            out.line_height = 0.0f;
+        } else if (!value.empty()) {
+            // Parse the multiplier first. The generic length parser treats
+            // a bare number as pixels, which collapses e.g. 1.5 to 1.5px.
+            const bool percent = value.ends_with('%');
+            if (percent) value.remove_suffix(1);
+            float multiplier = 0;
+            const auto end = value.data() + value.size();
+            const auto [ptr, ec] = std::from_chars(value.data(), end, multiplier);
+            if (ec == std::errc{} && ptr == end) {
+                const float height = font_size * (percent ? multiplier / 100 : multiplier);
+                if (height > 0 && std::isfinite(height)) out.line_height = height;
+            } else if (!percent) {
+                if (const auto l = ParseLength(value, font_size); l && *l > 0)
+                    out.line_height = *l;
             }
         }
     }

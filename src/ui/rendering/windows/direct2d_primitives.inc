@@ -387,7 +387,9 @@ void D2D_CLASS::DrawText(std::string_view text, Layout::Rect rect, TextStyle sty
             // second line. Character granularity: words would clip whole.
             DWRITE_TRIMMING trimming{};
             trimming.granularity = DWRITE_TRIMMING_GRANULARITY_CHARACTER;
-            layout->SetTrimming(&trimming, nullptr);
+            Microsoft::WRL::ComPtr<IDWriteInlineObject> sign;
+            write_factory_->CreateEllipsisTrimmingSign(format.Get(), sign.GetAddressOf());
+            layout->SetTrimming(&trimming, sign.Get());
             layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
         }
         if (text_cache_on) {

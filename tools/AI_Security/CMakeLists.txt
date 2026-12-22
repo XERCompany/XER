@@ -10,22 +10,16 @@ set_target_properties(AI_Security PROPERTIES OUTPUT_NAME "AI Security")
 target_compile_features(AI_Security PRIVATE cxx_std_23)
 target_compile_definitions(AI_Security PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
 target_include_directories(AI_Security PRIVATE "${_src}" "${_src}/ui")
-target_link_libraries(AI_Security PRIVATE XER_ContentMve user32 gdi32 ole32 comdlg32
-    dwmapi d2d1 d3d11 dxgi dwrite windowscodecs)
+target_link_libraries(AI_Security PRIVATE XER_ContentMve XER_UI_Core comdlg32 ole32)
 if(MINGW)
     target_link_options(AI_Security PRIVATE -municode)
 endif()
-
-if(TARGET XER_UI_Core)
-    target_link_libraries(AI_Security PRIVATE XER_UI_Core XER_AsyncIO XER_Helper XER_Image)
+if(MSVC)
+    target_compile_options(AI_Security PRIVATE /utf-8)
+endif()
+if(TARGET XER_AsyncIO)
+    target_link_libraries(AI_Security PRIVATE XER_AsyncIO XER_Helper XER_Image)
 else()
-    target_compile_definitions(AI_Security PRIVATE XER_UI_STANDALONE)
-    target_sources(AI_Security PRIVATE
-        "${_src}/helper/string_win.cc"
-        "${_src}/ui/theme/theme.cc"
-        "${_src}/ui/rendering/windows/direct2d_renderer.cc"
-        "${_src}/ui/rendering/windows/raster_util.cc"
-        "${_src}/ui/rendering/windows/software_renderer.cc")
     mve_link_images(AI_Security)
     if(XER_ORT_RUNTIME_DLLS)
         add_custom_command(TARGET AI_Security POST_BUILD

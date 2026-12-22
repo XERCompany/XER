@@ -1,5 +1,5 @@
 #include "application.h"
-#include "flux/core/flux_log.h"
+#include "core/ui_log.h"
 #include <windows.h>
 #include <commctrl.h>
 #include <cstdio>
@@ -40,7 +40,7 @@ public:
         if (!InitCommonControlsEx(&icc)) {
             const DWORD error = GetLastError();
 
-            XER::Flux::Core::LogError(
+            XER::UI::Diagnostics::LogError(
                 "ui", "InitCommonControlsEx failed; GetLastError=%lu",
                 static_cast<unsigned long>(error));
             return false;
@@ -50,11 +50,12 @@ public:
         // other processes the way HIGH_PRIORITY_CLASS would.
         if (!SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS)) {
             const DWORD error = GetLastError();
-            XER::Flux::Core::LogWarning(
+            XER::UI::Diagnostics::LogWarning(
                 "ui", "SetPriorityClass failed; GetLastError=%lu",
                 static_cast<unsigned long>(error));
         }
 
+#ifndef XER_UI_STANDALONE
         // Pre-spawn the remote render worker pool: several hidden
         // xer_engine_ui_render.exe processes wait on their channels so
         // the first window checkouts instantly. Worker count:
@@ -75,12 +76,13 @@ public:
         if (workers > 0) {
             std::string err;
             if (!UiRenderHost::Instance().EnsureWorkers(workers, &err)) {
-                XER::Flux::Core::LogWarning(
+                XER::UI::Diagnostics::LogWarning(
                     "ui", "render workers not spawned: %s", err.c_str());
                 // Not fatal: CreateRemoteRenderer retries on demand.
             }
         }
 
+#endif
         initialized_ = true;
         return true;
     }
@@ -118,19 +120,29 @@ public:
         running_ = false;
         PostQuitMessage(0);
 
+#ifndef XER_UI_STANDALONE
         // Tear down render workers cleanly (sends kShutdown on every
         // channel, then terminates stragglers).
         UiRenderHost::Instance().ShutdownAll();
+#endif
 
         initialized_ = false;
     }
 
     void SetRenderWorkerCount(int count) { render_worker_count_ = count; }
     int RenderWorkerCount() const {
+#ifdef XER_UI_STANDALONE
+        return 0;
+#else
         return UiRenderHost::Instance().WorkerCount();
+#endif
     }
     int WarmRenderWorkerCount() const {
+#ifdef XER_UI_STANDALONE
+        return 0;
+#else
         return UiRenderHost::Instance().WarmWorkerCount();
+#endif
     }
 
     void SetAppName(const std::string& name) {
