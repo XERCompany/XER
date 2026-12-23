@@ -3,6 +3,7 @@
 #include "mve_clip_tokenizer.h"
 #include "mve_sentencepiece.h"
 #include "mve_wordpiece.h"
+#include "mve_grounding.h"
 #include "mve_gallery.h"
 
 #include <array>
@@ -245,8 +246,36 @@ static int TestMultilingualClip() {
     return 0;
 }
 
+static int TestGrounding() {
+    std::string error;
+    auto dino = GroundingDino::Open({"gdino.onnx", "wordpiece.txt"}, {InferenceProvider::Cpu}, &error);
+    CHECK(dino && error.empty());
+    CHECK(dino->Providers().selected == "CPU");
+    RgbaImage image(8, 8);
+    auto objects = dino->Detect(image, "cat", 0.25f, 100, &error);
+    CHECK(error.empty() && objects.size() == 1);
+    CHECK(objects[0].phrase == "cat" && objects[0].score > 0.9f);
+    // cx 0.5 cy 0.5 w 0.4 h 0.4 on 8x8 maps to [2.4, 2.4, 5.6, 5.6].
+    CHECK(std::abs(objects[0].x0 - 2.4f) < 0.01f && std::abs(objects[0].x1 - 5.6f) < 0.01f);
+    objects = dino->Detect(image, "cat. dog", 0.25f, 100, &error);
+    CHECK(objects.size() == 2);
+    bool cat = false, dog = false;
+    for (const auto& object : objects) {
+        cat = cat || object.phrase == "cat";
+        dog = dog || object.phrase == "dog";
+    }
+    CHECK(cat && dog);
+    objects = dino->Detect(image, "car", 0.25f, 100, &error);
+    CHECK(objects.empty() && error.empty());
+    CHECK(dino->Detect(image, "cat", 1.0f, 100, &error).empty() && error.empty());
+    CHECK(dino->Detect({}, "cat", 0.25f, 100, &error).empty() && !error.empty());
+    CHECK(dino->Detect(image, "", 0.25f, 100, &error).empty() && !error.empty());
+    CHECK(!GroundingDino::Open({"relu.onnx", "wordpiece.txt"}, {InferenceProvider::Cpu}, &error) && !error.empty());
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (TestModeration() || TestClip() || TestMultilingualClip() || TestWordPiece()) return 1;
+    if (TestModeration() || TestClip() || TestMultilingualClip() || TestWordPiece() || TestGrounding()) return 1;
     std::string error;
     XER::AI::Onnx::Session session;
     const std::array<float, 12> values = {-1, 2, 3, -4};

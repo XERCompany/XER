@@ -157,6 +157,30 @@ def sentencepiece_models():
              "dog", "play", "##ing", "."]
     (directory / "wordpiece.txt").write_text("\n".join(words) + "\n", encoding="utf-8")
 
+    # Tiny Grounding DINO: two query slots over a 16-token context. Query 0
+    # responds to the cat token, query 1 to the dog token, everything else
+    # stays below any reasonable threshold. Boxes are fixed constants.
+    vocab_n, queries, ctx = len(words), 2, 16
+    table = [-5.0] * (vocab_n * queries)
+    table[7 * queries], table[7 * queries + 1] = 10.0, -10.0    # cat
+    table[8 * queries], table[8 * queries + 1] = -10.0, 10.0    # dog
+    boxes = [0.5, 0.5, 0.4, 0.4, 0.25, 0.25, 0.2, 0.2]
+    gather = field(1, b"gtable") + field(1, b"input_ids") + field(2, b"rows3d") + field(4, b"Gather")
+    perm = field(1, b"perm") + field(8, varint(0) + varint(2) + varint(1)) + field(20, 7)  # INTS
+    transpose = field(1, b"rows3d") + field(2, b"pred_logits") + field(4, b"Transpose") + field(5, perm)
+    ident = field(1, b"gboxes") + field(2, b"pred_boxes") + field(4, b"Identity")
+    body = field(1, gather) + field(1, transpose) + field(1, ident) + field(2, b"gdino")
+    init = field(1, vocab_n) + field(1, queries) + field(2, 1) + field(8, b"gtable")
+    body += field(5, init + field(9, struct.pack(f"<{len(table)}f", *table)))
+    init = field(1, queries) + field(1, 4) + field(2, 1) + field(8, b"gboxes")
+    body += field(5, init + field(9, struct.pack(f"<{len(boxes)}f", *boxes)))
+    body += field(11, tensor_info(b"pixel_values", [1, 3, 2, 2]))
+    body += field(11, tensor_info(b"input_ids", [1, ctx], 7))
+    body += field(11, tensor_info(b"attention_mask", [1, ctx], 7))
+    body += field(12, tensor_info(b"pred_logits", [1, queries, ctx]))
+    body += field(12, tensor_info(b"pred_boxes", [1, queries, 4]))
+    (directory / "gdino.onnx").write_bytes(field(1, 7) + field(7, body) + field(8, field(2, 13)))
+
     # The text encoder mirrors masked.onnx: gather per-ID rows and sum over
     # the context. Control and whitespace rows are zero, so only real pieces
     # contribute and neither padding nor BOS/EOS need cancellation.
