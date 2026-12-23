@@ -17,9 +17,12 @@ include(${CMAKE_CURRENT_LIST_DIR}/EpCleanPath.cmake)
 # interrupted checkout. Network drops therefore resume rather than restart.
 
 if(NOT EXISTS "${WORK}/depot_tools/gclient.bat")
+    # full clone, never shallow: cef pins an exact depot_tools commit in
+    # CHROMIUM_BUILD_COMPATIBILITY.txt and automate-git checks it out —
+    # a depth-1 clone lacks that object and fails with exit 128.
     message(STATUS "[cef] cloning depot_tools (bootstrap toolchain piece)")
     execute_process(
-        COMMAND git clone --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "${WORK}/depot_tools"
+        COMMAND git clone https://chromium.googlesource.com/chromium/tools/depot_tools.git "${WORK}/depot_tools"
         RESULT_VARIABLE rc)
     if(NOT rc EQUAL 0)
         message(FATAL_ERROR "depot_tools clone failed: ${rc}")
