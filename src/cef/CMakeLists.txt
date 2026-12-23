@@ -1,32 +1,61 @@
-# src/cef — CEF-to-HWND browser embedding (optional).
+# src/cef — XBrowser browser library, split into components:
 #
-# The CEF binary distribution is a manual install (no winget/choco/MSYS2
-# package exists): InstallCef.ps1 downloads the Spotify build into
-# third_party/cef/. When absent, XER_Cef still compiles — every entry
-# point is an inert stub reporting unavailability, so dependents never
-# need #if guards of their own beyond feature-gating UI.
+#   XER_CefBase    process bootstrap: CefRuntime init/shutdown, the
+#                  chrome-flags lockdown, subprocess wiring
+#   XER_CefRender  page render layer: CefHost embedding (Blink output into
+#                  native HWND) + the shell renderer process side
+#   XER_CefMedia   media analysis: VideoScanner — frames pulled from video
+#                  are scanned for QR/barcodes through the MVE vision API
+#                  (the scan-to-text pipeline), toggleable at runtime
+#   XER_Cef        umbrella library uniting the components with the xer-ext
+#                  scheme handler and shell command surface — dependents link
+#                  this one target and get the whole browser.
+#
+# CEF itself is provisioned by the cef EP in tools/build-deps (from-source
+# chromium build into the prefix); cmake/FindCEF.cmake locates it. When
+# absent, everything still compiles as inert stubs reporting unavailability.
 
 find_package(CEF QUIET)
 
-add_library(XER_Cef STATIC
-    cef_runtime.cc
-    cef_host.cc
-    cef_ext_scheme.cc
-    shell_commands.cc
-    cef_runtime.h
-    cef_host.h
-    cef_ext_scheme.h
-    shell_commands.h
-)
-
-target_include_directories(XER_Cef PUBLIC
+# ---- base component --------------------------------------------------------
+add_library(XER_CefBase STATIC cef_runtime.cc cef_runtime.h)
+target_include_directories(XER_CefBase PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
+# ---- render component ------------------------------------------------------
+add_library(XER_CefRender STATIC
+    cef_host.cc cef_host.h
+    shell_render.cc shell_render.h)
+target_include_directories(XER_CefRender PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(XER_CefRender PUBLIC XER_CefBase)
+
+# ---- media component: video-frame scanning via the MVE vision API ----------
+add_library(XER_CefMedia STATIC cef_media.cc cef_media.h)
+target_include_directories(XER_CefMedia PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(XER_CefMedia PUBLIC XER_CefBase XER_ContentMve)
+
+# ---- umbrella --------------------------------------------------------------
+add_library(XER_Cef STATIC
+    cef_ext_scheme.cc
+    shell_commands.cc
+    cef_ext_scheme.h
+    shell_commands.h)
+target_include_directories(XER_Cef PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(XER_Cef PUBLIC XER_CefBase XER_CefRender XER_CefMedia)
+
 if(TARGET CEF::libcef)
-    target_compile_definitions(XER_Cef PUBLIC XER_HAS_CEF=1)
+    foreach(component XER_CefBase XER_CefRender XER_CefMedia XER_Cef)
+        target_compile_definitions(${component} PUBLIC XER_HAS_CEF=1)
+    endforeach()
+    target_link_libraries(XER_CefBase PUBLIC CEF::libcef CEF::libcef_dll_wrapper)
     target_link_libraries(XER_Cef PUBLIC
-        CEF::libcef CEF::libcef_dll_wrapper
         XER_Flux_Core     # LogDebug logging hook
         XER_Tz            # xer-ext:// serves members from TZ archives
         XER_NetClient     # shell_commands net.* built-ins
@@ -37,9 +66,7 @@ if(TARGET CEF::libcef)
     # bootstrap.exe): injects the `xer` src/ API object into every
     # page's V8 context; also runs standalone as a minimal browser.
     add_executable(xer_browser_shell WIN32
-        xer_browser_shell.cc
-        shell_render.cc
-        shell_render.h)
+        xer_browser_shell.cc)
     target_link_libraries(xer_browser_shell PRIVATE
         XER_Cef
         XER_Helper)      # String helpers needed by XER_Network
