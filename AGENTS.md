@@ -265,3 +265,21 @@ Before marking a task complete:
 - [ ] No memory leaks detected
 - [ ] Performance not degraded
 - [ ] Code follows project conventions
+
+## Chromium/CEF superbuild EP — autonomous pipeline notes
+
+The `cef` EP in tools/build-deps builds the browser engine from source.
+Phases (each re-entrant, resume = re-run `cmake --build third_party/.build-deps --target cef`):
+1. **sync** (EpCefSync.cmake): depot_tools full clone (NEVER shallow — cef
+   pins an exact depot_tools commit), pinned cef fetch, then automate-git
+   fetches chromium at `refs/tags/156.0.8078.96` (~30GB, NO bare hash —
+   automate-git crashes parsing the version out of it with IndexError).
+2. **build** (EpCefBuild.cmake): gn+ninja release, hours on cold checkout.
+3. **install** (EpCefInstall.cmake): headers → prefix/include/chromium,
+   full distro layout → prefix/opt/cef. FindCEF is prefix-first.
+
+Progress check: `du -sh third_party/.build-deps/ep/cef/work/chromium_git`
+grows to ~40GB during sync; logs at
+`third_party/.build-deps/cef-prefix/src/cef-stamp/cef-configure-*.log`.
+Gotchas already fixed: shallow depot_tools (git exit 128), bare chromium
+hash (IndexError). network drops are safe — gclient/ninja resume.
