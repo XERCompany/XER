@@ -2583,7 +2583,7 @@ ExternalProject_Add_StepDependencies(skia configure
 if(WIN32)
     set(XER_CEF_BRANCH "8078")
     set(XER_CEF_COMMIT "6028375a4532fb89d23b58635f5c0d3a82c93959")
-    set(XER_CHROMIUM_COMMIT "2ad9b7f5a86846e0b264090723a6a78964bb84c4")
+    set(XER_CHROMIUM_COMMIT "refs/tags/156.0.8078.96")
     set(_cef_work "${CMAKE_BINARY_DIR}/ep/cef/work")
     set(_cef_env
         "-DWORK=${_cef_work}"
