@@ -161,18 +161,24 @@ def sentencepiece_models():
     # responds to the cat token, query 1 to the dog token, everything else
     # stays below any reasonable threshold. Boxes are fixed constants.
     vocab_n, queries, ctx = len(words), 2, 16
+    # Query-major table {1, queries, vocab}: a Gather over axis 2 with rank-1
+    # indices yields {1, queries, ctx} memory in exactly the row-major order
+    # real Grounding DINO exports emit — no Transpose node required.
     table = [-5.0] * (vocab_n * queries)
-    table[7 * queries], table[7 * queries + 1] = 10.0, -10.0    # cat
-    table[8 * queries], table[8 * queries + 1] = -10.0, 10.0    # dog
+    table[7], table[vocab_n + 7] = 10.0, -10.0    # cat: query 0 hot, query 1 cold
+    table[8], table[vocab_n + 8] = -10.0, 10.0    # dog: inverse
     boxes = [0.5, 0.5, 0.4, 0.4, 0.25, 0.25, 0.2, 0.2]
-    gather = field(1, b"gtable") + field(1, b"input_ids") + field(2, b"rows3d") + field(4, b"Gather")
-    perm = field(1, b"perm") + field(8, varint(0) + varint(2) + varint(1)) + field(20, 7)  # INTS
-    transpose = field(1, b"rows3d") + field(2, b"pred_logits") + field(4, b"Transpose") + field(5, perm)
+    shape16 = field(1, 1) + field(2, 7) + field(8, b"shape16")
+    shape16 += field(9, struct.pack("<q", ctx))
+    axis2 = field(1, b"axis") + field(3, 2) + field(20, 2)  # INT
+    reshape = field(1, b"input_ids") + field(1, b"shape16") + field(2, b"flat_ids") + field(4, b"Reshape")
+    gather = field(1, b"gtable") + field(1, b"flat_ids") + field(2, b"pred_logits") + field(4, b"Gather") + field(5, axis2)
     ident = field(1, b"gboxes") + field(2, b"pred_boxes") + field(4, b"Identity")
-    body = field(1, gather) + field(1, transpose) + field(1, ident) + field(2, b"gdino")
-    init = field(1, vocab_n) + field(1, queries) + field(2, 1) + field(8, b"gtable")
+    body = field(1, reshape) + field(1, gather) + field(1, ident) + field(2, b"gdino")
+    init = field(1, 1) + field(1, queries) + field(1, vocab_n) + field(2, 1) + field(8, b"gtable")
     body += field(5, init + field(9, struct.pack(f"<{len(table)}f", *table)))
-    init = field(1, queries) + field(1, 4) + field(2, 1) + field(8, b"gboxes")
+    body += field(5, shape16)
+    init = field(1, 1) + field(1, queries) + field(1, 4) + field(2, 1) + field(8, b"gboxes")
     body += field(5, init + field(9, struct.pack(f"<{len(boxes)}f", *boxes)))
     body += field(11, tensor_info(b"pixel_values", [1, 3, 2, 2]))
     body += field(11, tensor_info(b"input_ids", [1, ctx], 7))

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
+#include <cstdio>
 
 namespace XER::MVE {
 namespace {
@@ -131,9 +132,16 @@ std::vector<GroundedObject> GroundingDino::Detect(const RgbaImage& image, std::s
         {"input_ids", {1, static_cast<int64_t>(state.context)}, nullptr, ids.data()}};
     if (state.use_mask)
         inputs.push_back({"attention_mask", {1, static_cast<int64_t>(state.context)}, nullptr, mask.data()});
+    // One inference for both heads: TensorView borrows session memory only
+    // until the next Run, so back-to-back RunOutput calls would corrupt the
+    // first view — Run returns every output in a single pass instead.
+    std::vector<AI::Onnx::TensorView> outputs;
+    if (!state.session.Run(inputs, &outputs, error)) return {};
     AI::Onnx::TensorView logits, boxes;
-    if (!state.session.RunOutput(inputs, "pred_logits", &logits, error) ||
-        !state.session.RunOutput(inputs, "pred_boxes", &boxes, error)) return {};
+    for (const auto& out : outputs) {
+        if (out.name == "pred_logits") logits = out;
+        else if (out.name == "pred_boxes") boxes = out;
+    }
     if (!logits.data || logits.dims.size() != 3 || logits.dims[0] != 1 ||
         static_cast<size_t>(logits.dims[2]) != state.width ||
         !boxes.data || boxes.dims.size() != 3 || boxes.dims[2] != 4 ||
