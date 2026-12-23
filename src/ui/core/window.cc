@@ -459,6 +459,14 @@ public:
         UpdateFrameTimer();
     }
 
+    std::uint64_t StartRequestAnimation(std::function<void(double)> callback) {
+        return widget_tree_.StartRequestAnimation(std::move(callback));
+    }
+
+    void CancelRequestAnimation(std::uint64_t id) {
+        widget_tree_.CancelRequestAnimation(id);
+    }
+
     void SetTitle(const std::string& title) {
         title_ = title;
         if (hwnd_) {
@@ -1520,6 +1528,15 @@ std::shared_ptr<UiEventBus> Window::GetEventBus() const {
 
 void Window::SetFrameCallback(std::function<void()> callback, std::uint32_t interval_ms) {
     impl_->SetFrameCallback(std::move(callback), interval_ms);
+}
+
+std::uint64_t Window::StartRequestAnimation(
+    std::function<void(double)> callback) {
+    return impl_->StartRequestAnimation(std::move(callback));
+}
+
+void Window::CancelRequestAnimation(std::uint64_t id) {
+    impl_->CancelRequestAnimation(id);
 }
 
 void Window::SetTitle(const std::string& title) {

@@ -19,6 +19,7 @@
 
 #include "../debug/debug_internal.h"
 #include "core/ui_events.h"
+#include "core/ui_log.h"
 #include "rendering/renderer.h"
 #include "style/widget_style_host.h"
 #include "theme/tokens.h"
@@ -1769,8 +1770,45 @@ void WidgetTree::ShowTooltipFor(const std::shared_ptr<Widget>& target) {
     dwell_position_ = last_pointer_position_;
 }
 
+std::uint64_t WidgetTree::StartRequestAnimation(
+    std::function<void(double)> callback) {
+    if (!callback) {
+        return 0;
+    }
+    const std::uint64_t id = next_raf_id_++;
+    raf_callbacks_.emplace(id, std::move(callback));
+    return id;
+}
+
+void WidgetTree::CancelRequestAnimation(std::uint64_t id) {
+    raf_callbacks_.erase(id);
+}
+
 void WidgetTree::Tick(double dt_seconds) {
     last_tick_dt_ = dt_seconds;
+    if (!raf_callbacks_.empty()) {
+        // Snapshot first: callbacks may subscribe or cancel reentrantly —
+        // mutations apply next frame. An id cancelled mid-frame by an
+        // earlier sibling is skipped rather than resurrected.
+        std::vector<std::pair<std::uint64_t, std::function<void(double)>>>
+            snapshot(raf_callbacks_.begin(), raf_callbacks_.end());
+        for (const auto& [id, callback] : snapshot) {
+            if (!raf_callbacks_.contains(id)) {
+                continue;
+            }
+            try {
+                callback(dt_seconds);
+            } catch (const std::exception& error) {
+                Diagnostics::LogError(
+                    "ui", "requestAnimationFrame callback %llu failed: %s",
+                    static_cast<unsigned long long>(id), error.what());
+            } catch (...) {
+                Diagnostics::LogError(
+                    "ui", "requestAnimationFrame callback %llu failed: unknown",
+                    static_cast<unsigned long long>(id));
+            }
+        }
+    }
     if (tooltip_shown_) {
         const auto target = tooltip_target_.lock();
         const bool still_valid =

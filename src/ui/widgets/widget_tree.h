@@ -85,6 +85,28 @@ public:
     // subtrees are ticked separately by the host via Widget::TickTree.
     void Tick(double dt_seconds);
 
+    // Browser-style requestAnimationFrame, persistent-subscription flavor:
+    // every registered callback runs once per Tick BEFORE the tree advances
+    // its own animation state, so a callback can invalidate widgets and have
+    // the very same frame's paint reflect it (the host flushes dirty state
+    // right after Tick). The callback receives the frame delta in seconds —
+    // the same dt the CSS transition/keyframes machinery integrates — which
+    // keeps app motion wall-clock stable across interval changes.
+    //
+    // Returns a subscription id for CancelRequestAnimation. Subscribing or
+    // cancelling from inside a callback is safe and takes effect on the next
+    // frame. A throwing callback is logged through UI diagnostics and skipped
+    // for the rest of the frame — sibling callbacks and the tick itself still
+    // run, so one bad animation cannot freeze the whole window. Canvas users
+    // (ui/canvas, video/canvas) typically subscribe once and Invalidate()
+    // their surface from the callback.
+    std::uint64_t StartRequestAnimation(
+        std::function<void(double dt_seconds)> callback);
+    void CancelRequestAnimation(std::uint64_t id);
+    std::size_t RequestAnimationCount() const {
+        return raf_callbacks_.size();
+    }
+
     // Returns true once if any widget requested a repaint since the previous
     // call, clearing the dirty flags. Used by the host to skip redundant paints.
     bool ConsumeDirtyPaint();
@@ -218,6 +240,12 @@ private:
     // focused before they became ineligible.
     std::shared_ptr<Widget> FindFocused(
         const std::shared_ptr<Widget>& widget) const;
+
+    // requestAnimationFrame subscriptions: id -> callback. Iterated by
+    // copy inside Tick so callbacks may subscribe/cancel reentrantly.
+    std::unordered_map<std::uint64_t, std::function<void(double)>>
+        raf_callbacks_;
+    std::uint64_t next_raf_id_ = 1;
 
     std::shared_ptr<Widget> root_;
     std::shared_ptr<Widget> overlay_;

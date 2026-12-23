@@ -150,6 +150,18 @@ public:
     // report changes, so an idle callback is nearly free.
     void SetFrameCallback(std::function<void()> callback, std::uint32_t interval_ms = 33);
 
+    // Browser-style requestAnimationFrame for this window's widget tree:
+    // the callback runs on the UI thread once per frame tick, before the
+    // tree advances its own animation state — invalidations raised inside
+    // are painted in the same frame. The argument is the frame delta in
+    // seconds. Unlike SetFrameCallback (single slot, replaced on every
+    // call) any number of subscriptions coexist; each returns an id for
+    // CancelRequestAnimation. The frame timer already runs while the
+    // window exists, so subscribing is free of timer management.
+    std::uint64_t StartRequestAnimation(
+        std::function<void(double dt_seconds)> callback);
+    void CancelRequestAnimation(std::uint64_t id);
+
     // Callbacks
     void SetOnClose(Callback callback);
     void SetOnResize(std::function<void(int, int)> callback);
