@@ -17,6 +17,11 @@ def field(number, value):
     return varint((number << 3) | 2) + varint(len(value)) + value
 
 
+def field32(number, value):
+    # Fixed32 wire type 5, used by the SentencePiece piece scores.
+    return varint((number << 3) | 5) + struct.pack("<f", value)
+
+
 def tensor_info(name, dims, dtype=1):
     shape = b"".join(field(1, field(1 if isinstance(n, int) else 2, n)) for n in dims)
     tensor = field(1, dtype) + field(2, shape)
@@ -114,10 +119,67 @@ def clip_models():
         save("masked" if masked else "unmasked", body)
 
 
+def sentencepiece_models():
+    # A tiny XLM-R-style vocabulary: Cyrillic "кошка" merges to one piece,
+    # Latin "cat"/"dog" to two. Scores decrease along the training merge
+    # order, so the highest score merges first.
+    CONTROL, UNKNOWN, NORMAL = 3, 2, 1
+    pieces = [
+        ("<s>", 0.0, CONTROL), ("<pad>", 0.0, CONTROL), ("</s>", 0.0, CONTROL),
+        ("<unk>", 0.0, UNKNOWN),
+        ("▁", -0.1, NORMAL),
+        ("к", -0.1, NORMAL), ("о", -0.1, NORMAL), ("ш", -0.1, NORMAL),
+        ("а", -0.1, NORMAL),  # Cyrillic а U+0430
+        ("c", -0.1, NORMAL), ("a", -0.1, NORMAL), ("t", -0.1, NORMAL),
+        ("d", -0.1, NORMAL), ("o", -0.1, NORMAL), ("g", -0.1, NORMAL),  # Latin
+        ("▁к", -1.0, NORMAL), ("ка", -2.0, NORMAL), ("шка", -3.0, NORMAL),
+        ("ошка", -4.0, NORMAL), ("▁кошка", -5.0, NORMAL),
+        ("ca", -1.5, NORMAL), ("cat", -2.5, NORMAL),
+        ("do", -1.5, NORMAL), ("dog", -2.5, NORMAL),
+    ]
+
+    def entry(piece, score, kind):
+        body = field(1, piece.encode("utf-8")) + field32(2, score) + field(3, kind)
+        return field(1, body)
+
+    def write(name, model_type):
+        trainer = field(3, model_type) + field(40, 3) + field(41, 0) + field(42, 2) + field(43, 1)
+        normalizer = field(3, 1) + field(4, 1) + field(5, 1)
+        model = b"".join(entry(*p) for p in pieces) + field(2, trainer) + field(3, normalizer)
+        (directory / name).write_bytes(model)
+
+    write("sp.model", 2)       # BPE
+    write("unigram.model", 1)  # rejected: only BPE is supported
+    (directory / "corrupt.model").write_bytes(b"\x0a\x05abc")
+
+    # The text encoder mirrors masked.onnx: gather per-ID rows and sum over
+    # the context. Control and whitespace rows are zero, so only real pieces
+    # contribute and neither padding nor BOS/EOS need cancellation.
+    width = 3
+    table = [0.0] * (len(pieces) * width)
+    table[19 * width] = 3.0       # ▁кошка -> [3,0,0]
+    table[21 * width + 1] = 4.0   # cat -> [0,4,0]
+    table[23 * width + 2] = 5.0   # dog -> [0,0,5]
+    dims = [b"batch", 16]
+    mul = field(1, b"input_ids") + field(1, b"attention_mask") + field(2, b"ids") + field(4, b"Mul")
+    gather = field(1, b"table") + field(1, b"ids") + field(2, b"rows") + field(4, b"Gather")
+    reduce = field(1, b"rows") + field(1, b"axis") + field(2, b"text_embeds") + field(4, b"ReduceSum")
+    reduce += field(5, field(1, b"keepdims") + field(3, 0) + field(20, 2))
+    body = field(1, mul) + field(1, gather) + field(1, reduce) + field(2, b"sp_text")
+    init = field(1, len(pieces)) + field(1, width) + field(2, 1) + field(8, b"table")
+    body += field(5, init + field(9, struct.pack(f"<{len(table)}f", *table)))
+    body += field(5, field(1, 1) + field(2, 7) + field(8, b"axis") + field(9, struct.pack("<q", 1)))
+    body += field(11, tensor_info(b"attention_mask", dims, 7))
+    body += field(11, tensor_info(b"input_ids", dims, 7))
+    body += field(12, tensor_info(b"text_embeds", [b"batch", width]))
+    (directory / "sp_text.onnx").write_bytes(field(1, 7) + field(7, body) + field(8, field(2, 13)))
+
+
 with tempfile.TemporaryDirectory() as folder:
     directory = Path(folder)
     caption_models()
     clip_models()
+    sentencepiece_models()
     graph("allow", [1, 3, 4, 4], [1, 2], [2, 0], b"logits")
     graph("block", [1, 3, 4, 4], [1, 2], [-1000, 1000], b"logits")
     graph("tie", [1, 3, 4, 4], [1, 2], [0, 0], b"logits")

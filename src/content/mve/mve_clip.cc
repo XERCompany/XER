@@ -2,9 +2,11 @@
 
 #include "mve_clip_tokenizer.h"
 #include "mve_image_model.h"
+#include "mve_sentencepiece.h"
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <unordered_map>
 #include <utility>
 
@@ -60,11 +62,23 @@ struct ClipSearch::Impl {
     ImageModel vision;
     AI::Onnx::Session text;
     detail::ClipTokenizer tokenizer;
+    detail::SentencePieceTokenizer sp_tokenizer;
     Gallery images, labels;
     size_t context = 77;
     size_t batch_limit = 8;
     size_t dimension = 0;
     bool use_mask = false;
+    // Multilingual text encoders (XLM-Roberta family) tokenize with
+    // SentencePiece, keep letter case, pad with <pad> and allow longer
+    // contexts than the English byte-level CLIP vocabulary.
+    bool multilingual = false;
+
+    size_t ContextCap() const { return multilingual ? 512 : 77; }
+
+    std::vector<int64_t> Tokenize(std::string_view prompt, std::string* error) {
+        return multilingual ? sp_tokenizer.Encode(prompt, context, error)
+                            : tokenizer.Encode(prompt, context, error);
+    }
 
     bool CheckTextModel(std::string* error) {
         const auto& names = text.InputNames();
@@ -73,14 +87,17 @@ struct ClipSearch::Impl {
             std::find(names.begin(), names.end(), "input_ids") == names.end() ||
             std::find(outputs.begin(), outputs.end(), "text_embeds") == outputs.end())
             return Fail(error, "expected a CLIP text encoder with input_ids and text_embeds");
+        const auto cap = static_cast<int64_t>(ContextCap());
         size_t fixed = 0;
         for (size_t i = 0; i < names.size(); ++i) {
             if (names[i] == "attention_mask") use_mask = true;
             else if (names[i] != "input_ids") return Fail(error, "unsupported CLIP text input");
             const auto shape = text.InputDims(i);
-            if (shape.size() != 2 || shape[0] > 1 || shape[1] > 77 ||
+            if (shape.size() != 2 || shape[0] > 1 || shape[1] > cap ||
                 (shape[1] > 0 && (shape[1] < 3 || (fixed && fixed != static_cast<size_t>(shape[1])))))
-                return Fail(error, "expected CLIP text inputs [batch,context] with 3 to 77 positions");
+                return Fail(error, multilingual
+                    ? "expected CLIP text inputs [batch,context] with 3 to 512 positions"
+                    : "expected CLIP text inputs [batch,context] with 3 to 77 positions");
             if (shape[0] == 1) batch_limit = 1;
             if (shape[1] > 0) fixed = static_cast<size_t>(shape[1]);
         }
@@ -96,17 +113,19 @@ struct ClipSearch::Impl {
     }
 
     // Tokenize a small batch. Only the first end marker belongs to the
-    // prompt. Padding repeats that ID with attention zero where supported.
+    // prompt. Padding repeats the end ID for English CLIP or uses the
+    // SentencePiece <pad> token, with attention zero where supported.
     std::vector<std::vector<float>> Encode(std::span<const std::string_view> prompts, std::string* error) {
         const auto batch = static_cast<int64_t>(prompts.size());
         std::vector<int64_t> ids, mask;
         ids.reserve(prompts.size() * context);
         if (use_mask) mask.reserve(prompts.size() * context);
         for (const auto prompt : prompts) {
-            auto tokens = tokenizer.Encode(prompt, context, error);
+            auto tokens = Tokenize(prompt, error);
             if (tokens.empty()) return {};
+            const int64_t padding = multilingual ? sp_tokenizer.pad_id() : tokens.back();
             ids.insert(ids.end(), tokens.begin(), tokens.end());
-            ids.insert(ids.end(), context - tokens.size(), tokens.back());
+            ids.insert(ids.end(), context - tokens.size(), padding);
             if (use_mask) {
                 mask.insert(mask.end(), tokens.size(), 1);
                 mask.insert(mask.end(), context - tokens.size(), 0);
@@ -156,7 +175,21 @@ std::unique_ptr<ClipSearch> ClipSearch::Open(const ClipModelFiles& files,
     options.output = "image_embeds";
     options.dynamic_width = options.dynamic_height = 224;
     options.center_crop = true;
-    if (!state.tokenizer.Load(files.vocabulary, files.merges, error) ||
+    // The vocabulary format selects the tokenizer family: JSON is the
+    // English byte-level BPE vocabulary, anything else is probed as a
+    // binary SentencePiece model for multilingual text encoders.
+    bool multilingual = false;
+    {
+        std::ifstream probe(files.vocabulary, std::ios::binary);
+        char first = 0;
+        while (probe.get(first) && (first == ' ' || first == '\t' || first == '\r' || first == '\n')) first = 0;
+        multilingual = first != '{';
+    }
+    state.multilingual = multilingual;
+    const bool tokenized = multilingual
+        ? state.sp_tokenizer.Load(files.vocabulary, error)
+        : state.tokenizer.Load(files.vocabulary, files.merges, error);
+    if (!tokenized ||
         !state.vision.Load(files.vision, inference, options, error) ||
         !state.text.LoadWithOptions(files.text, inference, error) || !state.CheckTextModel(error)) return {};
     return search;

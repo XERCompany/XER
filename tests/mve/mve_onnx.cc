@@ -1,6 +1,7 @@
 #include "mve_engine.h"
 #include "mve_cctv.h"
 #include "mve_clip_tokenizer.h"
+#include "mve_sentencepiece.h"
 #include "mve_gallery.h"
 
 #include <array>
@@ -160,8 +161,66 @@ static int TestClip() {
 }
 
 
+static int TestMultilingualClip() {
+    std::string error;
+    detail::SentencePieceTokenizer sp;
+    CHECK(!sp.Load("unigram.model", &error) && !error.empty());  // only BPE is supported
+    CHECK(!sp.Load("corrupt.model", &error) && !error.empty());
+    CHECK(!sp.Load("missing.model", &error) && !error.empty());
+    CHECK(sp.Load("sp.model", &error) && error.empty());
+    CHECK(sp.pad_id() == 1);
+    // The Russian word merges into one piece, the Latin one into two tokens.
+    CHECK(sp.Encode("кошка", 16, &error) == std::vector<int64_t>({0, 19, 2}));
+    CHECK(sp.Encode("cat", 16, &error) == std::vector<int64_t>({0, 4, 21, 2}));
+    CHECK(sp.Encode("кошка cat", 16, &error) == std::vector<int64_t>({0, 19, 4, 21, 2}));
+    // Case is preserved: uppercase Cyrillic is absent and groups into one <unk>.
+    CHECK(sp.Encode("КОШКА", 16, &error) == std::vector<int64_t>({0, 4, 3, 2}));
+    // Unknown punctuation follows the merged word as a single <unk>.
+    CHECK(sp.Encode("кошка!", 16, &error) == std::vector<int64_t>({0, 19, 3, 2}));
+    // Extra whitespace collapses away; fullwidth Latin folds to ASCII.
+    CHECK(sp.Encode("  кошка   cat  ", 16, &error) == std::vector<int64_t>({0, 19, 4, 21, 2}));
+    CHECK(sp.Encode("ｃａｔ", 16, &error) == std::vector<int64_t>({0, 4, 21, 2}));
+    // A whitespace-only prompt is the whitespace piece alone.
+    CHECK(sp.Encode("   ", 16, &error) == std::vector<int64_t>({0, 4, 2}));
+    CHECK(sp.Encode("кошка cat", 5, &error).size() == 5);
+    CHECK(sp.Encode("кошка cat", 4, &error).empty() && !error.empty());
+    CHECK(sp.Encode("", 16, &error).empty() && !error.empty());
+    CHECK(sp.Encode("\xed\xa0\x80", 16, &error).empty() && !error.empty());
+
+    VisionEngine engine({InferenceProvider::Cpu});
+    auto search = engine.OpenClipSearch({"vision.onnx", "sp_text.onnx", "sp.model", ""}, &error);
+    CHECK(search && error.empty());
+    CHECK(search->EmbedText("кошка", &error) == std::vector<float>({1, 0, 0}));
+    CHECK(search->EmbedText("cat", &error) == std::vector<float>({0, 1, 0}));
+    const auto both = search->EmbedText("cat dog", &error);
+    CHECK(both.size() == 3 && both[0] == 0 && std::abs(both[1] - 0.624695f) < 1e-4f &&
+          std::abs(both[2] - 0.780869f) < 1e-4f);
+
+    // End to end: the red channel aligns with the Russian piece row.
+    RgbaImage red(2, 2), green(2, 2);
+    for (int y = 0; y < 2; ++y) {
+        for (int x = 0; x < 2; ++x) {
+            red.Pixel(x, y)[0] = 255;
+            green.Pixel(x, y)[1] = 255;
+        }
+    }
+    CHECK(search->IndexImage("red-id", red, &error));
+    CHECK(search->IndexImage("green-id", green, &error));
+    // Channel normalization keeps cross-modal cosines below one even for a
+    // perfect toy alignment, so compare the ranking against the other photo.
+    auto hits = search->SearchText("кошка", 2, &error);
+    CHECK(hits.size() == 2 && hits[0].name == "red-id" && hits[0].similarity > hits[1].similarity);
+    hits = search->SearchText("cat", 2, &error);
+    CHECK(hits.size() == 2 && hits[0].name == "green-id" && hits[0].similarity > hits[1].similarity);
+    const std::vector<std::string> labels{"кошка", "cat"};
+    CHECK(search->SetLabels(labels, &error));
+    hits = search->Classify(red, 1, &error);
+    CHECK(hits.size() == 1 && hits[0].name == "кошка");
+    return 0;
+}
+
 int main(int argc, char** argv) {
-    if (TestModeration() || TestClip()) return 1;
+    if (TestModeration() || TestClip() || TestMultilingualClip()) return 1;
     std::string error;
     XER::AI::Onnx::Session session;
     const std::array<float, 12> values = {-1, 2, 3, -4};
