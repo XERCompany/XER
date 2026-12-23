@@ -10,7 +10,7 @@ function(xer_add_desktop_widgets)
         core/ui_events layout/flex motion/accel motion/motion
         style/style_values style/widget_style_host theme/theme
         widgets/badge widgets/button widgets/card widgets/context_menu
-        widgets/label widgets/select widgets/separator widgets/stat_card
+        widgets/anime_girl widgets/label widgets/select widgets/separator widgets/stat_card
         widgets/tooltip widgets/widget widgets/widget_tree)
     if(WIN32)
         list(APPEND components

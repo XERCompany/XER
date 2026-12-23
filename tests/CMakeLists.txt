@@ -17,6 +17,7 @@ add_executable(XER_UI_Tests
     ui/render_store_tests.cc
     ui/renderer_provider_tests.cc
     ui/request_animation_tests.cc
+    ui/anime_girl_tests.cc
 )
 
 target_link_libraries(XER_UI_Tests
