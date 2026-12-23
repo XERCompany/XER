@@ -14,7 +14,14 @@
 
 if(NOT CEF_ROOT)
     get_filename_component(_xer_repo "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
-    set(CEF_ROOT "${_xer_repo}/third_party/cef/cef_windows64")
+    # Prefix-first: the cef EP in tools/build-deps installs the full distro
+    # layout at <prefix>/opt/cef. The legacy manual provision under
+    # third_party/cef remains as a fallback for trees predating the EP.
+    if(IS_DIRECTORY "${_xer_repo}/third_party/prefix/opt/cef/cmake")
+        set(CEF_ROOT "${_xer_repo}/third_party/prefix/opt/cef")
+    else()
+        set(CEF_ROOT "${_xer_repo}/third_party/cef/cef_windows64")
+    endif()
 endif()
 
 if(NOT IS_DIRECTORY "${CEF_ROOT}/cmake")

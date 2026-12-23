@@ -2568,3 +2568,42 @@ ExternalProject_Add(skia
 # so cold builds must finish these libraries before skia configures.
 ExternalProject_Add_StepDependencies(skia configure
     zlib libpng libjpeg-turbo libwebp expat freetype harfbuzz bzip2 brotli)
+
+# ---- Chromium / CEF (from source, pinned) ----------------------------------
+# The browser engine is built fully from open-source — no prebuilt cef binary
+# distribution. Three scripted phases mirror the skia pattern:
+#   sync    clone depot_tools + cef@pin, fetch chromium@pin, apply cef patches
+#   build   gn gen + ninja (hours cold, incremental on resume)
+#   install headers -> include/chromium, import lib -> lib, runtime -> opt/cef
+# Chromium vendor-builds its own third_party internally; the XER prefix
+# library contract applies to the outer wrapper (libcef_dll_wrapper +
+# XER_Cef*) compiled with the project toolchain against these artifacts.
+# First full sync downloads ~30GB and the cold build needs ~100GB scratch —
+# both phases resume cleanly, so a network drop never restarts from zero.
+if(WIN32)
+    set(XER_CEF_BRANCH "8078")
+    set(XER_CEF_COMMIT "6028375a4532fb89d23b58635f5c0d3a82c93959")
+    set(XER_CHROMIUM_COMMIT "2ad9b7f5a86846e0b264090723a6a78964bb84c4")
+    set(_cef_work "${CMAKE_BINARY_DIR}/ep/cef/work")
+    set(_cef_env
+        "-DWORK=${_cef_work}"
+        "-DCEF_BRANCH=${XER_CEF_BRANCH}"
+        "-DCEF_COMMIT=${XER_CEF_COMMIT}"
+        "-DCHROMIUM_COMMIT=${XER_CHROMIUM_COMMIT}"
+        "-DPYTHON=${XER_TOOLCHAINS}/python/tools/python.exe"
+        "-DPREFIX=${XER_PREFIX}")
+    ExternalProject_Add(cef
+        SOURCE_DIR "${_cef_work}"
+        DOWNLOAD_COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cef_work}"
+        UPDATE_COMMAND ""
+        PATCH_COMMAND ""
+        CONFIGURE_COMMAND "${CMAKE_COMMAND}" ${_cef_env}
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefSync.cmake"
+        BUILD_COMMAND "${CMAKE_COMMAND}" ${_cef_env}
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefBuild.cmake"
+        INSTALL_COMMAND "${CMAKE_COMMAND}" ${_cef_env}
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefInstall.cmake"
+        LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
+        USES_TERMINAL_CONFIGURE TRUE USES_TERMINAL_BUILD TRUE
+    )
+endif()
