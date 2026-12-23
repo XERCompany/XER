@@ -456,6 +456,34 @@ and Cyrillic capitals. It does not perform full Unicode normalization.
 Start with English for this checkpoint and evaluate other languages on
 representative examples.
 
+#### Multilingual text encoders
+
+For search quality in Russian, English and other languages within one
+index, use a checkpoint whose text tower belongs to the XLM-Roberta
+family, such as [sentence-transformers/clip-ViT-B-32-multilingual-v1](https://huggingface.co/sentence-transformers/clip-ViT-B-32-multilingual-v1).
+Export its text encoder to ONNX with `input_ids` and `attention_mask`
+inputs and a projected `text_embeds` output, then point `vocabulary` at
+the binary SentencePiece `.model` file and leave `merges` empty:
+
+```cpp
+XER::MVE::ClipModelFiles files{
+    directory + "/onnx/vision_model_quantized.onnx",  // any compatible CLIP vision tower
+    directory + "/onnx/text_model_multilingual.onnx",
+    directory + "/sentencepiece.bpe.model",
+    ""};
+```
+
+The vocabulary format selects the tokenizer automatically: JSON is the
+English byte-level BPE path, anything else parses as a binary
+SentencePiece model in pure protobuf wire format, without a sentencepiece
+or protobuf dependency. Only BPE models are accepted. The multilingual
+path preserves letter case, pads with `<pad>`, accepts contexts up to 512
+positions and groups unknown character runs into one `<unk>` token.
+The precompiled NFKC normalizer inside the model is not applied; a light
+subset folds fullwidth ASCII variants and Unicode spaces, which covers
+Latin and Cyrillic search text in practice. Evaluate other scripts on
+representative examples.
+
 ### Remove or replace a background
 
 Use `Segment` for class labels and `Matte` for continuous opacity. For a
