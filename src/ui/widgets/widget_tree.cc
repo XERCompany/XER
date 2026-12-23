@@ -1164,7 +1164,8 @@ void WidgetTree::RenderSubtree(
                     }
                 }
             }
-            Theme::Color eff_fill = css.fill.value_or(Theme::Color{});
+            // No background-color means transparent, not the default-constructed opaque black (Color::a defaults to 1 so 3-component literals stay ergonomic).
+            Theme::Color eff_fill = css.fill.value_or(Theme::Color{0.0f, 0.0f, 0.0f, 0.0f});
             if (keyframed_fill) eff_fill = animated_fill;
             if (css.hue_shift_rate != 0.0f && eff_fill.a > 0.0f) {
                 // -xer-hue-shift: wall-clock driven so every shifting
