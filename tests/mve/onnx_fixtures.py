@@ -23,7 +23,7 @@ def tensor_info(name, dims, dtype=1):
     return field(1, name) + field(2, field(1, tensor))
 
 
-def graph(name, dims, output=None, scores=None, output_name=b"Y"):
+def graph(name, dims, output=None, scores=None, output_name=b"Y", dtype=1):
     # Exercise the actual EP with Relu. For detector/CTC post-processing tests
     # a fixed initializer supplies known logits, but input dimensions are checked.
     node = field(1, b"X" if scores is None else b"scores") + field(2, output_name)
@@ -32,7 +32,7 @@ def graph(name, dims, output=None, scores=None, output_name=b"Y"):
     if scores is not None:
         init = b"".join(field(1, n) for n in output) + field(2, 1) + field(8, b"scores")
         body += field(5, init + field(9, struct.pack(f"<{len(scores)}f", *scores)))
-    body += field(11, tensor_info(b"X", dims)) + field(12, tensor_info(output_name, output or dims))
+    body += field(11, tensor_info(b"X", dims, dtype)) + field(12, tensor_info(output_name, output or dims, dtype))
     model = field(1, 7) + field(7, body) + field(8, field(2, 13))
     (directory / (name + ".onnx")).write_bytes(model)
 
@@ -82,6 +82,9 @@ def clip_models():
     body = field(1, pool) + field(1, flat) + field(2, b"vision")
     body += field(11, tensor_info(b"pixel_values", [1, 3, 2, 2]))
     save("vision", body + field(12, tensor_info(b"image_embeds", [1, 3])))
+    body = field(1, pool) + field(1, flat) + field(2, b"batch")
+    body += field(11, tensor_info(b"pixel_values", [b"N", 3, 2, 2]))
+    save("batch", body + field(12, tensor_info(b"image_embeds", [b"N", 3])))
     graph("wrong_width", [1, 3, 2, 2], [1, 2], [1, 0], b"image_embeds")
 
     for masked in (True, False):
@@ -121,6 +124,17 @@ with tempfile.TemporaryDirectory() as folder:
     graph("bad_logits", [1, 3, 4, 4], [1, 3], [0, 0, 0], b"logits")
     graph("nan_logits", [1, 3, 4, 4], [1, 2], [0, float("nan")], b"logits")
     graph("relu", [1, 3, 2, 2])
+    graph("half", [1, 3, 2, 2], dtype=10)
+    # Symmetric INT8 Q/DQ with float inputs and outputs.
+    nodes = b""
+    for op, x, y in [(b"QuantizeLinear", b"X", b"q"), (b"DequantizeLinear", b"q", b"Y")]:
+        node = field(1, x) + field(1, b"scale") + field(1, b"zero") + field(2, y) + field(4, op)
+        nodes += field(1, node)
+    nodes += field(2, b"int8")
+    nodes += field(5, field(2, 1) + field(8, b"scale") + field(9, struct.pack("<f", 0.25)))
+    nodes += field(5, field(2, 3) + field(8, b"zero") + field(9, bytes([0])))
+    nodes += field(11, tensor_info(b"X", [1, 3, 2, 2])) + field(12, tensor_info(b"Y", [1, 3, 2, 2]))
+    (directory / "int8.onnx").write_bytes(field(1, 7) + field(7, nodes) + field(8, field(2, 13)))
     graph("tile", [1, 3, 6, 6])
     graph("dynamic", [1, 3, b"height", b"width"])
     graph("vector", [1, 3, 4, 4], [1, 3], [3, 4, 0])

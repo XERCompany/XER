@@ -177,6 +177,13 @@ std::vector<float> ClipSearch::EmbedText(std::string_view prompt, std::string* e
     return std::move(rows.front());
 }
 
+std::vector<std::vector<float>> ClipSearch::EmbedImages(std::span<const RgbaImage> images,
+                                                        size_t batch_size, std::string* error) {
+    auto rows = impl_->vision.EmbedBatch(images, batch_size, error);
+    if (!rows.empty() && !impl_->CheckDimension(rows.front().size(), error)) return {};
+    return rows;
+}
+
 bool ClipSearch::IndexImage(const std::string& id, const RgbaImage& image, std::string* error) {
     if (id.empty() || id.size() > 4096) return Fail(error, "expected an image ID of 1 to 4096 bytes");
     auto vector = EmbedImage(image, error);

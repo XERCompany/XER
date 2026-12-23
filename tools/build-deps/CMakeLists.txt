@@ -2371,6 +2371,7 @@ ExternalProject_Add(openssl
 )
 
 # --- wave 6: application-facing deps required by root find_package ---
+add_subdirectory(mve)
 
 # sqlite3 — amalgamation zip + overlay cmake (no upstream build system).
 ep_cmake(sqlite3

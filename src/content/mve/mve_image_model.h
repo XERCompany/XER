@@ -47,6 +47,10 @@ public:
 
     // [1,D] or [D] -> unit-length descriptor for cosine similarity search.
     std::vector<float> Embed(const RgbaImage& image, std::string* error = nullptr);
+    // Dynamic batch models run in bounded chunks. Fixed batch-one models
+    // keep the same result order by processing one image at a time.
+    std::vector<std::vector<float>> EmbedBatch(std::span<const RgbaImage> images,
+                                              size_t batch_size = 8, std::string* error = nullptr);
 
 private:
     // The captioner consumes a borrowed feature tensor while the encoder
@@ -55,6 +59,9 @@ private:
     friend class VisionEngine;
     bool Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error,
              bool center_crop = false);
+    bool RunBatch(std::span<const RgbaImage> images, AI::Onnx::TensorView& output,
+                  std::string* error, bool center_crop);
+    std::vector<float> input_buffer_;
     AI::Onnx::Session session_;
     ImageModelOptions options_;
     int width_ = 0, height_ = 0;

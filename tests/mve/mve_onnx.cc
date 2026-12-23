@@ -1,6 +1,7 @@
 #include "mve_engine.h"
 #include "mve_cctv.h"
 #include "mve_clip_tokenizer.h"
+#include "mve_gallery.h"
 
 #include <array>
 #include <cmath>
@@ -91,6 +92,23 @@ static int TestClip() {
         }
     }
     CHECK(search->EmbedImage(wide, &error) == search->EmbedImage(red, &error));
+    const RgbaImage photos[] = {wide, green, red};
+    auto serial = search->EmbedImages(photos, 2, &error);
+    CHECK(serial.size() == 3 && serial.front() == serial.back() && serial[0] != serial[1]);
+    auto batched = ClipSearch::Open({"batch.onnx", "masked.onnx", "clip.json", "merges.txt"},
+                                   {InferenceProvider::Cpu, 0, true, true}, &error);
+    CHECK(batched && batched->EmbedImages(photos, 2, &error) == serial);
+    CHECK(batched->EmbedImages(photos, 0, &error).empty() && !error.empty());
+#ifdef XER_MVE_HAS_GALLERY
+    auto gallery = PhotoGallery::Open(":memory:", "fixture", 3, &error);
+    CHECK(gallery && gallery->IndexImage(*batched, {"dog"}, wide, {}, &error));
+    CHECK(gallery->IndexImage(*batched, {"cat"}, green, {}, &error));
+    GalleryQuery query;
+    query.embedding = batched->EmbedText("dog", &error);
+    query.limit = 1;
+    const auto found = gallery->Search(query, &error);
+    CHECK(found.size() == 1 && found.front().id == "dog");
+#endif
     CHECK(!search->IndexImage("", red, &error) && !error.empty());
     CHECK(search->IndexImage("first", wide, &error));
     CHECK(search->IndexImage("second", green, &error));
@@ -149,6 +167,14 @@ int main(int argc, char** argv) {
     const std::array<float, 12> values = {-1, 2, 3, -4};
     const XER::AI::Onnx::Input input{"", {1, 3, 2, 2}, values.data()};
     std::vector<XER::AI::Onnx::TensorView> out;
+    for (auto model : {"half.onnx", "int8.onnx"}) {
+        CHECK(session.LoadWithOptions(model, {InferenceProvider::Cpu, 0, true, true}, &error));
+        for (int i = 0; i < 3; ++i) {
+            CHECK(session.Run({input}, &out, &error));
+            CHECK(out.size() == 1 && out[0].data[1] == 2);
+            CHECK(out[0].data[0] == (std::string_view(model) == "half.onnx" ? 0 : -1));
+        }
+    }
     for (const auto ep : {InferenceProvider::Cpu, InferenceProvider::Auto,
                           InferenceProvider::Cuda, InferenceProvider::DirectML}) {
         CHECK(session.LoadWithOptions("relu.onnx", {ep}, &error));
@@ -177,7 +203,7 @@ int main(int argc, char** argv) {
         const std::string_view name(argv[1]);
         CHECK(name == "CUDA" || name == "DirectML");
         const auto ep = name == "CUDA" ? InferenceProvider::Cuda : InferenceProvider::DirectML;
-        CHECK(session.LoadWithOptions("relu.onnx", {ep, 0, false}, &error));
+        CHECK(session.LoadWithOptions("relu.onnx", {ep, 0, false, true}, &error));
         CHECK(session.Providers().selected == name && session.Providers().failures.empty());
         CHECK(session.Run({input}, &out, &error));
         CHECK(out[0].data[0] == 0 && out[0].data[1] == 2);

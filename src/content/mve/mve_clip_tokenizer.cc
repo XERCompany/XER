@@ -46,6 +46,12 @@ Kind Normalize(std::string& s, size_t& pos) {
 
 }  // namespace
 
+std::string FoldText(std::string text) {
+    if (!FinishUtf8(text, false)) return {};
+    for (size_t pos = 0; pos < text.size();) Normalize(text, pos);
+    return text;
+}
+
 bool ClipTokenizer::Load(const std::string& vocabulary, const std::string& merges, std::string* error) {
     if (error) error->clear();
     auto fail = [&](const char* message) {

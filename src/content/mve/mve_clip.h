@@ -32,6 +32,8 @@ public:
 
     // Unit-length descriptors, also suitable for an application-owned index.
     std::vector<float> EmbedImage(const RgbaImage& image, std::string* error = nullptr);
+    std::vector<std::vector<float>> EmbedImages(std::span<const RgbaImage> images,
+                                               size_t batch_size = 8, std::string* error = nullptr);
     std::vector<float> EmbedText(std::string_view prompt, std::string* error = nullptr);
 
     // Reusing an ID replaces its embedding only after successful inference.

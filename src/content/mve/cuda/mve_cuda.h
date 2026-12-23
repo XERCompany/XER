@@ -14,6 +14,9 @@ namespace XER::MVE::Cuda {
 // Cached after the first call.
 bool Available();
 
+// Release retained scratch buffers on the calling worker before it goes idle.
+void ReleaseWorkspace();
+
 // Opaque per-operation implementations. All pointers host memory.
 // Return false when the GPU path is unavailable/failed — caller falls back.
 

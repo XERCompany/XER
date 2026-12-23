@@ -71,26 +71,39 @@ bool ImageModel::Load(const std::string& path, const InferenceOptions& inference
 
 bool ImageModel::Run(const RgbaImage& image, AI::Onnx::TensorView& output, std::string* error,
                      bool center_crop) {
+    return RunBatch({&image, 1}, output, error, center_crop);
+}
+
+bool ImageModel::RunBatch(std::span<const RgbaImage> images, AI::Onnx::TensorView& output,
+                          std::string* error, bool center_crop) {
     if (error) error->clear();
-    if (!session_.IsLoaded() || !image.Valid()) return Fail(error, "missing model or invalid image");
-    const int w = width_ ? width_ : image.width;
-    const int h = height_ ? height_ : image.height;
+    if (!session_.IsLoaded() || images.empty() || !images.front().Valid())
+        return Fail(error, "missing model or invalid image");
+    const int w = width_ ? width_ : images.front().width;
+    const int h = height_ ? height_ : images.front().height;
     if (w > 4096 || h > 4096) return Fail(error, "model input exceeds 4096x4096");
-    RgbaImage resized;
-    if (w != image.width || h != image.height) {
-        const bool crop = center_crop && int64_t(image.width) * h != int64_t(image.height) * w;
-        resized = crop ? ResizeCenterCrop(image, w, h) : ResizeBilinear(image, w, h);
-        if (!resized.Valid()) return Fail(error, "could not resize input image");
-    }
-    const auto& pixels = resized.Valid() ? resized.pixels : image.pixels;
     const size_t plane = ImageArea(w, h);
-    std::vector<float> data(3 * plane);
-    for (size_t i = 0; i < plane; ++i) {
-        for (size_t c = 0; c < 3; ++c) {
-            data[c * plane + i] = (pixels[4 * i + c] / 255.f - options_.mean[c]) / options_.stddev[c];
+    if (images.size() > (64u * 1024 * 1024) / (3 * plane))
+        return Fail(error, "image batch exceeds 256 MiB, reduce the batch size");
+    input_buffer_.resize(images.size() * 3 * plane);
+    for (size_t b = 0; b < images.size(); ++b) {
+        const auto& image = images[b];
+        if (!image.Valid()) return Fail(error, "invalid image in batch");
+        RgbaImage resized;
+        if (w != image.width || h != image.height) {
+            const bool crop = center_crop && int64_t(image.width) * h != int64_t(image.height) * w;
+            resized = crop ? ResizeCenterCrop(image, w, h) : ResizeBilinear(image, w, h);
+            if (!resized.Valid()) return Fail(error, "could not resize input image");
+        }
+        const auto& pixels = resized.Valid() ? resized.pixels : image.pixels;
+        for (size_t i = 0; i < plane; ++i) {
+            for (size_t c = 0; c < 3; ++c) {
+                input_buffer_[(3 * b + c) * plane + i] =
+                    (pixels[4 * i + c] / 255.f - options_.mean[c]) / options_.stddev[c];
+            }
         }
     }
-    const std::vector<AI::Onnx::Input> inputs{{"", {1, 3, h, w}, data.data()}};
+    const std::vector<AI::Onnx::Input> inputs{{"", {int64_t(images.size()), 3, h, w}, input_buffer_.data()}};
     if (options_.output.empty()) {
         std::vector<AI::Onnx::TensorView> outputs;
         if (!session_.Run(inputs, &outputs, error) || outputs.empty()) {
@@ -231,21 +244,44 @@ FloatImage ImageModel::Depth(const RgbaImage& image, std::string* error) {
 }
 
 std::vector<float> ImageModel::Embed(const RgbaImage& image, std::string* error) {
-    AI::Onnx::TensorView out;
-    if (!Run(image, out, error, options_.center_crop)) return {};
-    const auto& d = out.dims;
-    if (!(d.size() == 1 || (d.size() == 2 && d[0] == 1)) || d.back() > 65536) {
-        Fail(error, "expected image embedding [D] or [1,D]");
+    auto result = EmbedBatch({&image, 1}, 1, error);
+    if (result.empty()) return {};
+    return std::move(result.front());
+}
+
+std::vector<std::vector<float>> ImageModel::EmbedBatch(std::span<const RgbaImage> images,
+                                                       size_t batch_size, std::string* error) {
+    if (error) error->clear();
+    if (!session_.IsLoaded() || !batch_size || batch_size > 256) {
+        Fail(error, "expected a loaded encoder and batch size 1 to 256");
         return {};
     }
-    std::vector<float> vector(out.data, out.data + out.ElementCount());
-    const double norm = Norm(vector);
-    if (!norm) {
-        Fail(error, "zero embedding");
-        return {};
+    if (session_.InputDims(0)[0] == 1 || !width_ || !height_) batch_size = 1;
+    std::vector<std::vector<float>> result;
+    result.reserve(images.size());
+    while (!images.empty()) {
+        const size_t n = std::min(batch_size, images.size());
+        AI::Onnx::TensorView out;
+        if (!RunBatch(images.first(n), out, error, options_.center_crop)) return {};
+        const auto& d = out.dims;
+        if (!((n == 1 && d.size() == 1) || (d.size() == 2 && d[0] == int64_t(n))) ||
+            d.back() <= 0 || d.back() > 65536 || (!result.empty() && result[0].size() != size_t(d.back()))) {
+            Fail(error, "expected image embeddings [batch,D]");
+            return {};
+        }
+        for (size_t i = 0; i < n; ++i) {
+            const auto* start = out.data + i * d.back();
+            auto& row = result.emplace_back(start, start + d.back());
+            const double norm = Norm(row);
+            if (!norm) {
+                Fail(error, "zero embedding");
+                return {};
+            }
+            for (float& v : row) v = static_cast<float>(v / norm);
+        }
+        images = images.subspan(n);
     }
-    for (float& value : vector) value = static_cast<float>(value / norm);
-    return vector;
+    return result;
 }
 
 std::vector<ImageMatch> SearchImages(std::span<const float> query,

@@ -76,6 +76,8 @@ struct ProviderOptions {
     int device_id = 0;
     // Allow unsupported nodes on CPU and retry session creation on CPU.
     bool allow_cpu_fallback = true;
+    // Reuse a per-session ORT binding. TensorView results stay host-readable.
+    bool io_binding = false;
 };
 
 struct ProviderReport {

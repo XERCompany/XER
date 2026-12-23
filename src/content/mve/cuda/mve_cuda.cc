@@ -31,15 +31,37 @@ bool Available() {
 
 namespace {
 
-// Small RAII helpers around cudaMalloc/cudaMemcpy. They use the runtime API
-// directly — when kernels are compiled in, cudart is linked and these
-// symbols resolve.
+// Each operation finishes its download before returning, so a worker can
+// reuse the same three allocations across kernels. Never share between
+// workers or pass a device allocation to a different CUDA device.
 struct DeviceBuffer {
     void* ptr = nullptr;
-    size_t bytes = 0;
+    size_t bytes = 0, capacity = 0;
+    int device = -1;
+    DeviceBuffer() = default;
+    DeviceBuffer(const DeviceBuffer&) = delete;
+    DeviceBuffer& operator=(const DeviceBuffer&) = delete;
+    void Release() {
+        if (!ptr) return;
+        int current = -1;
+        if (cudaGetDevice(&current) != cudaSuccess) return;
+        if (device != current && cudaSetDevice(device) != cudaSuccess) return;
+        cudaFree(ptr);
+        ptr = nullptr;
+        capacity = bytes = 0;
+        if (device != current) cudaSetDevice(current);
+    }
     bool Alloc(size_t n) {
+        int current = -1;
+        if (!n || cudaGetDevice(&current) != cudaSuccess) return false;
+        if (!ptr || current != device || n > capacity) {
+            Release();
+            if (ptr || cudaMalloc(&ptr, n) != cudaSuccess) return false;
+            capacity = n;
+            device = current;
+        }
         bytes = n;
-        return cudaMalloc(&ptr, n) == cudaSuccess;
+        return true;
     }
     bool Upload(const void* host) {
         return cudaMemcpy(ptr, host, bytes, cudaMemcpyHostToDevice) == cudaSuccess;
@@ -47,16 +69,20 @@ struct DeviceBuffer {
     bool Download(void* host) const {
         return cudaMemcpy(host, ptr, bytes, cudaMemcpyDeviceToHost) == cudaSuccess;
     }
-    ~DeviceBuffer() {
-        if (ptr) cudaFree(ptr);
-    }
+    ~DeviceBuffer() { Release(); }
 };
+
+thread_local DeviceBuffer workspace[3];
 
 }  // namespace
 
+void ReleaseWorkspace() {
+    for (auto& slot : workspace) slot.Release();
+}
+
 bool ResizeRgbaBilinear(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh) {
     if (!Available()) return false;
-    DeviceBuffer s, d;
+    auto& [s, d, unused] = workspace;
     if (!s.Alloc(static_cast<size_t>(sw) * sh * 4) || !d.Alloc(static_cast<size_t>(dw) * dh * 4)) return false;
     if (!s.Upload(src)) return false;
     LaunchResizeRgbaBilinear(static_cast<const uint8_t*>(s.ptr), sw, sh, static_cast<uint8_t*>(d.ptr), dw, dh, nullptr);
@@ -66,7 +92,7 @@ bool ResizeRgbaBilinear(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw
 
 bool WarpRgba(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh, const double inv_h[8]) {
     if (!Available()) return false;
-    DeviceBuffer s, d;
+    auto& [s, d, unused] = workspace;
     if (!s.Alloc(static_cast<size_t>(sw) * sh * 4) || !d.Alloc(static_cast<size_t>(dw) * dh * 4)) return false;
     if (!s.Upload(src)) return false;
     LaunchWarpRgba(static_cast<const uint8_t*>(s.ptr), sw, sh, static_cast<uint8_t*>(d.ptr), dw, dh, inv_h, nullptr);
@@ -76,7 +102,7 @@ bool WarpRgba(const uint8_t* src, int sw, int sh, uint8_t* dst, int dw, int dh, 
 
 bool DiffusionStep(uint8_t* rgba, const uint8_t* hole_mask, int w, int h, uint8_t* out) {
     if (!Available()) return false;
-    DeviceBuffer a, m, o;
+    auto& [a, m, o] = workspace;
     const size_t px = static_cast<size_t>(w) * h;
     if (!a.Alloc(px * 4) || !m.Alloc(px) || !o.Alloc(px * 4)) return false;
     if (!a.Upload(rgba) || !m.Upload(hole_mask)) return false;
@@ -88,7 +114,7 @@ bool DiffusionStep(uint8_t* rgba, const uint8_t* hole_mask, int w, int h, uint8_
 bool DiffusionInpaint(uint8_t* rgba, const uint8_t* hole_mask, int w, int h, int iterations) {
     if (!Available()) return false;
     const size_t px = static_cast<size_t>(w) * h;
-    DeviceBuffer a, b, m;
+    auto& [a, b, m] = workspace;
     if (!a.Alloc(px * 4) || !b.Alloc(px * 4) || !m.Alloc(px)) return false;
     if (!a.Upload(rgba) || !m.Upload(hole_mask)) return false;
     // Ping-pong between a and b on the device — no host traffic per step.
@@ -110,7 +136,7 @@ bool DiffusionInpaint(uint8_t* rgba, const uint8_t* hole_mask, int w, int h, int
 bool ConvolvePass(const float* src, float* dst, int w, int h, const float* kernel, int radius, bool horizontal) {
     if (!Available()) return false;
     const size_t px = static_cast<size_t>(w) * h;
-    DeviceBuffer s, d, k;
+    auto& [s, d, k] = workspace;
     if (!s.Alloc(px * sizeof(float)) || !d.Alloc(px * sizeof(float)) || !k.Alloc(sizeof(float) * (2 * radius + 1))) return false;
     if (!s.Upload(src) || !k.Upload(kernel)) return false;
     LaunchConvolvePass(static_cast<const float*>(s.ptr), static_cast<float*>(d.ptr), w, h,
@@ -121,6 +147,7 @@ bool ConvolvePass(const float* src, float* dst, int w, int h, const float* kerne
 
 #else
 
+void ReleaseWorkspace() {}
 bool ResizeRgbaBilinear(const uint8_t*, int, int, uint8_t*, int, int) { return false; }
 bool WarpRgba(const uint8_t*, int, int, uint8_t*, int, int, const double*) { return false; }
 bool DiffusionStep(uint8_t*, const uint8_t*, int, int, uint8_t*) { return false; }

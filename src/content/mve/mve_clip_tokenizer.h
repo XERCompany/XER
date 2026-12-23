@@ -9,6 +9,9 @@
 
 namespace XER::MVE::detail {
 
+// Same UTF-8 case handling for gallery text and CLIP prompts.
+std::string FoldText(std::string text);
+
 // CLIP uses byte-level BPE with a distinct final byte at each word boundary.
 // Token IDs and pair ranks come from one matching vocab.json and merges.txt.
 class ClipTokenizer {

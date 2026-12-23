@@ -41,6 +41,14 @@
 
 #if defined(XER_AI_ONNX_ONNXRUNTIME)
 #include <onnxruntime_c_api.h>
+#if __has_include(<onnxruntime_cxx_api.h>) && ORT_API_VERSION >= 16
+// Use ORT's portable half conversion without resolving delay-loaded symbols
+// during static initialization.
+#define ORT_API_MANUAL_INIT
+#include <onnxruntime_cxx_api.h>
+#undef ORT_API_MANUAL_INIT
+#define XER_ORT_FP16 1
+#endif
 #if defined(_WIN32) && ORT_API_VERSION >= 12 && __has_include(<dml_provider_factory.h>) && __has_include(<DirectML.h>)
 #include <dml_provider_factory.h>
 #define XER_ORT_DIRECTML 1
@@ -276,9 +284,16 @@ struct OrtSessionImpl final : SessionImpl {
     OrtMemoryInfo* meminfo = nullptr;
     std::vector<const char*> output_name_ptrs;
     std::vector<OrtValue*> outputs;
+    OrtIoBinding* binding = nullptr;
+#if defined(XER_ORT_FP16)
+    std::vector<std::string> half_names;
+    std::vector<std::vector<Ort::Float16_t>> half_inputs;
+    std::vector<std::vector<float>> promoted;
+#endif
     std::vector<char*> owned_names;
     ~OrtSessionImpl() override {
         if (api == nullptr) return;
+        if (binding) api->ReleaseIoBinding(binding);
         for (OrtValue* v : outputs) api->ReleaseValue(v);
         for (char* p : owned_names) alloc->Free(alloc, p);
         if (meminfo) api->ReleaseMemoryInfo(meminfo);
@@ -297,6 +312,43 @@ struct OrtSessionImpl final : SessionImpl {
         return msg;
     }
 
+    bool RunBound(const std::vector<const char*>& names, const std::vector<OrtValue*>& values,
+                  size_t first, size_t count, std::string* error) {
+        struct Clear {
+            const OrtApi* api;
+            OrtIoBinding* binding;
+            ~Clear() {
+                api->ClearBoundInputs(binding);
+                api->ClearBoundOutputs(binding);
+            }
+        } clear{api, binding};
+        for (size_t i = 0; i < names.size(); ++i)
+            if (!Check(api->BindInput(binding, names[i], values[i]), "BindInput", error).empty()) return false;
+        for (size_t i = first; i < first + count; ++i)
+            if (!Check(api->BindOutputToDevice(binding, output_name_ptrs[i], meminfo),
+                       "BindOutputToDevice", error).empty()) return false;
+#if ORT_API_VERSION >= 10
+        if (!Check(api->SynchronizeBoundInputs(binding), "SynchronizeBoundInputs", error).empty()) return false;
+#endif
+        if (!Check(api->RunWithBinding(session, nullptr, binding), "RunWithBinding", error).empty()) return false;
+#if ORT_API_VERSION >= 10
+        if (!Check(api->SynchronizeBoundOutputs(binding), "SynchronizeBoundOutputs", error).empty()) return false;
+#endif
+        OrtValue** bound = nullptr;
+        size_t n = 0;
+        if (!Check(api->GetBoundOutputValues(binding, alloc, &bound, &n), "GetBoundOutputValues", error).empty())
+            return false;
+        if (bound) {
+            outputs.assign(bound, bound + n);
+            alloc->Free(alloc, bound);
+        }
+        if (!bound || n != count) {
+            if (error) *error = "unexpected bound output count";
+            return false;
+        }
+        return true;
+    }
+
     bool Run(const std::vector<Input>& inputs,
              std::vector<TensorView>* outs_out,
              std::string* error_out, size_t first, size_t count_out) override {
@@ -310,6 +362,10 @@ struct OrtSessionImpl final : SessionImpl {
         }
         std::vector<const char*> in_name_ptrs(inputs.size());
         std::vector<OrtValue*> in_vals(inputs.size(), nullptr);
+#if defined(XER_ORT_FP16)
+        half_inputs.resize(inputs.size());
+        promoted.resize(count_out);
+#endif
         const auto release_inputs = [&] {
             for (OrtValue* v : in_vals) {
                 if (v != nullptr) api->ReleaseValue(v);
@@ -351,18 +407,25 @@ struct OrtSessionImpl final : SessionImpl {
             // INT64 inputs (silero's scalar `sr`, tokenized ids)
             // take the integer binding; everything else is f32.
             const bool i64 = in.data_i64 != nullptr;
-            void* const tensor_data =
+            void* tensor_data =
                 i64 ? static_cast<void*>(
                           const_cast<std::int64_t*>(in.data_i64))
                     : static_cast<void*>(
                           const_cast<float*>(in.data));
-            OrtStatus* st = api->CreateTensorWithDataAsOrtValue(
-                meminfo, tensor_data,
-                (i64 ? sizeof(std::int64_t) : sizeof(float)) * count,
-                in.dims.data(), in.dims.size(),
-                i64 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64
-                    : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
-                &in_vals[i]);
+            auto type = i64 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64 : ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+            size_t bytes = (i64 ? sizeof(std::int64_t) : sizeof(float)) * count;
+#if defined(XER_ORT_FP16)
+            if (!i64 && std::find(half_names.begin(), half_names.end(), resolved[i]) != half_names.end()) {
+                auto& half = half_inputs[i];
+                half.resize(std::max(count, size_t{1}));
+                for (size_t j = 0; j < count; ++j) half[j] = Ort::Float16_t(in.data[j]);
+                tensor_data = half.data();
+                bytes = sizeof(Ort::Float16_t) * count;
+                type = ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16;
+            }
+#endif
+            OrtStatus* st = api->CreateTensorWithDataAsOrtValue(meminfo, tensor_data, bytes,
+                in.dims.data(), in.dims.size(), type, &in_vals[i]);
             if (!Check(st, "CreateTensorWithDataAsOrtValue", error_out)
                      .empty() ||
                 in_vals[i] == nullptr) {
@@ -372,12 +435,16 @@ struct OrtSessionImpl final : SessionImpl {
         }
         for (OrtValue* v : outputs) api->ReleaseValue(v);
         outputs.assign(count_out, nullptr);
-        OrtStatus* st = api->Run(
-            session, nullptr, in_name_ptrs.data(), in_vals.data(),
-            in_vals.size(), output_name_ptrs.data() + first,
-            count_out, outputs.data());
+        OrtStatus* st = nullptr;
+        bool ok = true;
+        if (binding) {
+            ok = RunBound(in_name_ptrs, in_vals, first, count_out, error_out);
+        } else {
+            st = api->Run(session, nullptr, in_name_ptrs.data(), in_vals.data(),
+                          in_vals.size(), output_name_ptrs.data() + first, count_out, outputs.data());
+        }
         release_inputs();
-        if (!Check(st, "Run", error_out).empty()) return false;
+        if (!ok || !Check(st, "Run", error_out).empty()) return false;
         if (outputs.empty() || outputs[0] == nullptr) {
             if (error_out) *error_out = "Run returned no outputs";
             return false;
@@ -415,9 +482,11 @@ struct OrtSessionImpl final : SessionImpl {
                       .empty();
             api->ReleaseTensorTypeAndShapeInfo(info);
             if (bad) return false;
-            if (elem != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT) {
-                continue;   // consumers only read f32 outputs
-            }
+            if (elem != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT
+#if defined(XER_ORT_FP16)
+                && elem != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16
+#endif
+            ) continue;
             // A detector with integrated NMS may legitimately return [0, 6].
             // ORT need not allocate storage for a zero-element tensor.
             if (std::find(view.dims.begin(), view.dims.end(), 0) != view.dims.end()) {
@@ -431,6 +500,15 @@ struct OrtSessionImpl final : SessionImpl {
                 return false;
             }
             view.data = static_cast<const float*>(out_ptr);
+#if defined(XER_ORT_FP16)
+            if (elem == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) {
+                const auto* half = static_cast<const Ort::Float16_t*>(out_ptr);
+                auto& floats = promoted[oi];
+                floats.resize(view.ElementCount());
+                for (size_t j = 0; j < floats.size(); ++j) floats[j] = half[j].ToFloat();
+                view.data = floats.data();
+            }
+#endif
             outs_out->push_back(std::move(view));
         }
         return !outs_out->empty();
@@ -574,6 +652,9 @@ std::unique_ptr<SessionImpl> MakeOrtSession(
         s->alloc == nullptr) {
         return nullptr;
     }
+    if (options && options->io_binding &&
+        !s->Check(api->CreateIoBinding(s->session, &s->binding), "CreateIoBinding", error_out).empty())
+        return nullptr;
     st = api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault,
                                   &s->meminfo);
     if (!s->Check(st, "CreateCpuMemoryInfo", error_out).empty() ||
@@ -607,6 +688,14 @@ std::unique_ptr<SessionImpl> MakeOrtSession(
             const OrtTensorTypeAndShapeInfo* info = nullptr;
             if (api->CastTypeInfoToTensorInfo(ti, &info) == nullptr &&
                 info != nullptr) {
+#if defined(XER_ORT_FP16)
+                ONNXTensorElementDataType type{};
+                if (!s->Check(api->GetTensorElementType(info, &type), "GetTensorElementType", error_out).empty()) {
+                    api->ReleaseTypeInfo(ti);
+                    return nullptr;
+                }
+                if (type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16) s->half_names.emplace_back(name);
+#endif
                 std::size_t nd = 0;
                 if (api->GetDimensionsCount(info, &nd) == nullptr &&
                     nd > 0) {
