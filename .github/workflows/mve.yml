@@ -4,6 +4,12 @@ on:
     branches: [main]
     paths:
       - 'src/content/mve/**'
+      - 'src/content/video/video_frame.h'
+      - 'src/video/frame.*'
+      - 'src/video/frame_source.h'
+      - 'src/media/base/**'
+      - 'src/media/decoders/decoder.h'
+      - 'src/image/core/**'
       - 'src/async_io/io_thread_pool.*'
       - 'src/helper/string_win.cc'
       - 'src/ui/**'

@@ -28,12 +28,13 @@ public:
 
 private:
     bool DecodeAll();
-    std::shared_ptr<Frame> MakeFrameFromInfo(const XER::Bridge::FFmpeg::VideoFrameInfo& info);
+    std::shared_ptr<Frame> MakeFrameFromInfo(XER::Bridge::FFmpeg::VideoFrameInfo& info);
 
     std::string uri_;
     int         stream_idx_{-1};
     int         width_{0}, height_{0};
     double      fps_{30.0};
+    double      us_per_tick_{0};
     int64_t     total_frames_{0};
     bool        is_open_{false};
     bool        decoded_{false};

@@ -1,6 +1,8 @@
 #include "ffmpeg_frame_source.h"
 #include "flux/core/logger.h"
-#include <cstring>
+#include "media/base/time_constants.h"
+#include <cmath>
+#include <limits>
 #include <algorithm>
 
 namespace video {
@@ -12,69 +14,13 @@ static XER::Flux::Core::Logger& Log() {
     return logger;
 }
 
-/// YUV420P (plane-packed) → BGRA8
-static void Yuv420pToBgra(const uint8_t* y_plane, const uint8_t* u_plane,
-                            const uint8_t* v_plane,
-                            int y_stride, int uv_stride,
-                            int w, int h, uint8_t* dst) {
-    for (int row = 0; row < h; ++row) {
-        for (int col = 0; col < w; ++col) {
-            int Y = y_plane[row * y_stride + col];
-            int U = u_plane[(row / 2) * uv_stride + (col / 2)] - 128;
-            int V = v_plane[(row / 2) * uv_stride + (col / 2)] - 128;
-            int R = std::clamp(Y + 1402 * V / 1000,                0, 255);
-            int G = std::clamp(Y - 344  * U / 1000 - 714 * V / 1000, 0, 255);
-            int B = std::clamp(Y + 1772 * U / 1000,                0, 255);
-            uint8_t* px = dst + (row * w + col) * 4;
-            px[0] = static_cast<uint8_t>(B);
-            px[1] = static_cast<uint8_t>(G);
-            px[2] = static_cast<uint8_t>(R);
-            px[3] = 255;
-        }
-    }
-}
-
-/// RGB24 → BGRA8
-static void Rgb24ToBgra(const uint8_t* src, int stride, int w, int h, uint8_t* dst) {
-    for (int row = 0; row < h; ++row) {
-        for (int col = 0; col < w; ++col) {
-            const uint8_t* s = src + row * stride + col * 3;
-            uint8_t* d = dst + (row * w + col) * 4;
-            d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = 255;  // BGR → BGRA
-        }
-    }
-}
-
-/// BGR24 → BGRA8
-static void Bgr24ToBgra(const uint8_t* src, int stride, int w, int h, uint8_t* dst) {
-    for (int row = 0; row < h; ++row) {
-        for (int col = 0; col < w; ++col) {
-            const uint8_t* s = src + row * stride + col * 3;
-            uint8_t* d = dst + (row * w + col) * 4;
-            d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = 255;
-        }
-    }
-}
-
-/// NV12 (Y + interleaved UV) → BGRA8
-static void Nv12ToBgra(const uint8_t* y_plane, const uint8_t* uv_plane,
-                         int y_stride, int uv_stride,
-                         int w, int h, uint8_t* dst) {
-    for (int row = 0; row < h; ++row) {
-        for (int col = 0; col < w; ++col) {
-            int Y = y_plane[row * y_stride + col];
-            int U = uv_plane[(row / 2) * uv_stride + (col & ~1)]     - 128;
-            int V = uv_plane[(row / 2) * uv_stride + (col & ~1) + 1] - 128;
-            int R = std::clamp(Y + 1402 * V / 1000,                0, 255);
-            int G = std::clamp(Y - 344  * U / 1000 - 714 * V / 1000, 0, 255);
-            int B = std::clamp(Y + 1772 * U / 1000,                0, 255);
-            uint8_t* px = dst + (row * w + col) * 4;
-            px[0] = static_cast<uint8_t>(B);
-            px[1] = static_cast<uint8_t>(G);
-            px[2] = static_cast<uint8_t>(R);
-            px[3] = 255;
-        }
-    }
+static int64_t PresentationTime(int64_t ticks, double us_per_tick) {
+    using namespace XER::Media;
+    if (ticks == kNoTimestamp || us_per_tick <= 0) return kNoTimestamp;
+    const double us = std::round(ticks * us_per_tick);
+    if (us <= static_cast<double>(kNoTimestamp) ||
+        us >= static_cast<double>(std::numeric_limits<TimeTicks>::max())) return kNoTimestamp;
+    return static_cast<TimeTicks>(us);
 }
 
 // ─── FFmpegFrameSource ───────────────────────────────────────────────────────
@@ -104,6 +50,8 @@ bool FFmpegFrameSource::Open(const std::string& uri) {
             total_frames_  = s.frame_count;
             // derive FPS: codec reports time_base; use fps from stream
             if (s.time_base_num > 0 && s.time_base_den > 0) {
+                us_per_tick_ = static_cast<double>(s.time_base_num) *
+                               XER::Media::kMicrosecondsPerSecond / s.time_base_den;
                 // For video streams time_base is typically 1/fps or 1/90000
                 // Use frame_count / duration as fallback
                 if (s.duration > 0 && total_frames_ > 0) {
@@ -133,6 +81,9 @@ bool FFmpegFrameSource::Open(const std::string& uri) {
 }
 
 void FFmpegFrameSource::Close() {
+    stream_idx_ = -1;
+    us_per_tick_ = 0;
+    fps_ = 30.0;
     is_open_ = false;
     decoded_ = false;
     queue_.clear();
@@ -147,7 +98,7 @@ bool FFmpegFrameSource::DecodeAll() {
         Log().Error("FFmpegFrameSource", "DecodeVideoFrames failed: " + err);
         return false;
     }
-    for (const auto& vf : raw) {
+    for (auto& vf : raw) {
         auto f = MakeFrameFromInfo(vf);
         if (f) queue_.push_back(std::move(f));
     }
@@ -158,65 +109,31 @@ bool FFmpegFrameSource::DecodeAll() {
 }
 
 std::shared_ptr<Frame> FFmpegFrameSource::MakeFrameFromInfo(
-        const XER::Bridge::FFmpeg::VideoFrameInfo& info) {
+        XER::Bridge::FFmpeg::VideoFrameInfo& info) {
     if (info.width <= 0 || info.height <= 0 || info.data.empty()) return nullptr;
-
-    auto frame = std::make_shared<Frame>();
-    if (!frame->Allocate(info.width, info.height, PixelFormat::BGRA8)) return nullptr;
-    frame->SetPts(info.pts);
-    frame->Meta().fps = fps_;
-    frame->Meta().is_keyframe = info.key_frame;
-
-    uint8_t* dst = frame->Data();
-    const uint8_t* src = info.data.data();
-    int w = info.width, h = info.height;
-    const std::string& fmt = info.pixel_format;
-
-    if (fmt == "bgra" || fmt == "bgra8") {
-        // Packed BGRA: stride may differ from width*4
-        int stride = (info.line_sizes.size() > 0) ? info.line_sizes[0] : w * 4;
-        for (int row = 0; row < h; ++row)
-            std::memcpy(dst + row * w * 4, src + row * stride, w * 4);
-
-    } else if (fmt == "rgba" || fmt == "rgba8") {
-        int stride = (info.line_sizes.size() > 0) ? info.line_sizes[0] : w * 4;
-        for (int row = 0; row < h; ++row) {
-            for (int col = 0; col < w; ++col) {
-                const uint8_t* s = src + row * stride + col * 4;
-                uint8_t* d = dst + (row * w + col) * 4;
-                d[0] = s[2]; d[1] = s[1]; d[2] = s[0]; d[3] = s[3];  // RGBA→BGRA
+    // DecodeVideoFrames packs the planes. The decoder's original line sizes
+    // may include alignment padding that is absent from info.data.
+    std::vector<uint8_t> bgra;
+    if (info.pixel_format == "bgra" || info.pixel_format == "bgra8") {
+        bgra = std::move(info.data);
+    } else {
+        if (info.pixel_format == "rgba" || info.pixel_format == "rgba8") {
+            bgra = std::move(info.data);
+        } else {
+            std::string error;
+            if (!XER::Bridge::FFmpeg::ConvertVideoFrameToRgba(info, &bgra, &error)) {
+                Log().Warning("FFmpegFrameSource", error);
+                return nullptr;
             }
         }
-    } else if (fmt == "rgb24") {
-        int stride = (info.line_sizes.size() > 0) ? info.line_sizes[0] : w * 3;
-        Rgb24ToBgra(src, stride, w, h, dst);
-
-    } else if (fmt == "bgr24") {
-        int stride = (info.line_sizes.size() > 0) ? info.line_sizes[0] : w * 3;
-        Bgr24ToBgra(src, stride, w, h, dst);
-
-    } else if (fmt == "yuv420p" || fmt == "yuvj420p") {
-        int y_stride  = (info.line_sizes.size() > 0) ? info.line_sizes[0] : w;
-        int uv_stride = (info.line_sizes.size() > 1) ? info.line_sizes[1] : w / 2;
-        int y_size    = h * y_stride;
-        int u_size    = (h / 2) * uv_stride;
-        if (static_cast<size_t>(y_size + u_size) > info.data.size()) return nullptr;
-        Yuv420pToBgra(src, src + y_size, src + y_size + u_size,
-                      y_stride, uv_stride, w, h, dst);
-
-    } else if (fmt == "nv12") {
-        int y_stride  = (info.line_sizes.size() > 0) ? info.line_sizes[0] : w;
-        int uv_stride = (info.line_sizes.size() > 1) ? info.line_sizes[1] : w;
-        int y_size    = h * y_stride;
-        if (static_cast<size_t>(y_size) > info.data.size()) return nullptr;
-        Nv12ToBgra(src, src + y_size, y_stride, uv_stride, w, h, dst);
-
-    } else {
-        Log().Warning("FFmpegFrameSource",
-                      "Unsupported pixel format: " + fmt + " — frame dropped");
-        return nullptr;
+        for (size_t i = 0; i + 3 < bgra.size(); i += 4) std::swap(bgra[i], bgra[i + 2]);
     }
-
+    auto frame = std::make_shared<Frame>();
+    if (!frame->Adopt(info.width, info.height, PixelFormat::BGRA8, std::move(bgra))) return nullptr;
+    const auto pts = info.pts == XER::Media::kNoTimestamp ? info.best_effort_timestamp : info.pts;
+    frame->SetPts(PresentationTime(pts, us_per_tick_));
+    frame->Meta().fps = fps_;
+    frame->Meta().is_keyframe = info.key_frame;
     return frame;
 }
 

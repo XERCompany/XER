@@ -44,6 +44,9 @@
 
 ### Проверка MVE без сборки редактора
 
+Тесты [обработки видео](docs/wiki/architecture/mve.md#analyze-xer-video-frames)
+проверяют преобразование кадров, трекинг и разметку QR-кодов без камеры и файлов моделей.
+
 ```sh
 cmake -S tests/mve -B out/build/mve -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build out/build/mve

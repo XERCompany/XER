@@ -251,6 +251,9 @@ void VisionEngine::CloseCamera() {
 }
 
 void VisionEngine::ResetTracking() {
+    last_pts_.reset();
+    last_sequence_.reset();
+    last_width_ = last_height_ = 0;
     capture_.Reset();
     object_tracker_.Reset();
     tracker_.Reset();
@@ -273,11 +276,33 @@ VisionEngine::LiveFrame VisionEngine::PumpCamera(const LiveOptions& options, std
 }
 
 VisionEngine::LiveFrame VisionEngine::ProcessFrame(RgbaImage image, const LiveOptions& options) {
+    return ProcessTimedFrame(std::move(image), options, {}, {});
+}
+
+VisionEngine::LiveFrame VisionEngine::ProcessTimedFrame(RgbaImage image, const LiveOptions& options,
+                                                       std::optional<int64_t> pts,
+                                                       std::optional<uint64_t> sequence) {
     LiveFrame frame;
     if (!image.Valid()) {
         ResetTracking();
         return frame;
     }
+    if (image.width != last_width_ || image.height != last_height_ ||
+        (pts && last_pts_ && *pts < *last_pts_) ||
+        (sequence && last_sequence_ && *sequence < *last_sequence_)) {
+        ResetTracking();
+    } else if (sequence && *sequence != 0 && sequence == last_sequence_) {
+        // PollFrame can return the same published frame more than once.
+        // Never count it toward automatic capture or discard the track.
+        return frame;
+    }
+    last_width_ = image.width;
+    last_height_ = image.height;
+    // Compare against the last known time even across an untimestamped frame.
+    if (pts) last_pts_ = pts;
+    last_sequence_ = sequence;
+    frame.pts_us = pts;
+    frame.source_sequence = sequence;
     auto analysis = AnalyzePhoto(image, options.analysis);
     frame.valid = true;
     frame.quality = analysis.quality;

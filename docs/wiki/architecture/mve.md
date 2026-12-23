@@ -65,6 +65,59 @@ For NV12, NV21, YUV420P or Android YUV_420_888, pass the Y plane to
 packed YUYV and UYVY using limited-range BT.601. Each row must contain an
 even number of pixels.
 
+### Analyze XER video frames
+
+`VisionEngine::ProcessVideoFrame` accepts three kinds of decoded input. Each
+uses the same `LiveOptions`, models, trackers and automatic capture as
+`ProcessFrame`. The returned `LiveFrame` owns its RGBA pixels, so drawing a
+preview leaves the decoder's buffer untouched.
+
+| Input | Pixels | Timing |
+| --- | --- | --- |
+| `video::Frame` | RGBA8, BGRA8, NV12, YUV420P | `Pts()` in microseconds |
+| `XER::Media::DecodedFrame` | BGRA8 video only | `timestamp` in microseconds |
+| `XER::Content::Video::VideoFrame` | BGRA8 | `position_seconds` converted to microseconds and `sequence` |
+
+For an open `video::FrameSource`, call `PumpVideo` to read and process one
+frame. The caller opens and closes the source and allocates a matching
+RGBA8 or BGRA8 preview. Link `XER_Video` and `XER_Image` when constructing
+their frame and image buffers.
+
+```cpp
+#include "content/mve/mve_engine.h"
+#include "image/core/image_buffer.h"
+#include "video/frame_source.h"
+
+bool NextPreview(XER::MVE::VisionEngine& engine, video::FrameSource& source,
+                 image::ImageBuffer& preview) {
+    XER::MVE::LiveOptions options;
+    options.analysis.qr_limit = 2;
+    auto frame = engine.PumpVideo(source, options);
+    if (!frame.valid) return false;
+    engine.DrawOverlays(frame);
+    return XER::MVE::CopyToImageBuffer(frame.image, preview);
+}
+```
+
+For a playback session, pass `*frame` to `ProcessVideoFrame` after
+`session.PollFrame(&frame)` succeeds. Repeated polls with the same nonzero
+sequence return `valid == false` and preserve tracking. Keep the previous
+preview until the next frame arrives. Read `source_sequence` and `pts_us`
+from valid results. A missing timestamp leaves `pts_us` empty. Zero is a
+valid time.
+
+An invalid input, closed source, read error or end of stream clears tracking
+and returns an invalid result. A resolution change, decreasing sequence or
+backward timestamp starts new tracks on the incoming frame. Call
+`ResetTracking()` explicitly when switching sources or seeking forward.
+
+For raw buffers, `FromVideoPixels(bytes, width, height, format)` takes an
+`XER::Media::PixelFormat`. Supply exactly one tightly packed RGBA, BGRA,
+NV12, I420 or YUY2 frame. YUV uses limited-range BT.601. NV12 and I420
+require even dimensions, and YUY2 requires an even width. Invalid sizes
+or formats return an empty image. `CopyToImageBuffer` returns false and
+leaves the destination unchanged on a size or format mismatch.
+
 ## Video and automatic capture
 
 Use one engine per stream. Call `ResetTracking()` after seeking or switching

@@ -13,6 +13,12 @@
 #include "mve_clip.h"
 #include "mve_image_model.h"
 
+#include <optional>
+
+namespace video { class Frame; class FrameSource; }
+namespace XER::Content::Video { struct VideoFrame; }
+namespace XER::Media { struct DecodedFrame; }
+
 namespace XER::MVE {
 
 // A rejected or failed result must never be used to release a preview.
@@ -126,12 +132,25 @@ public:
         OcrResult ocr;
         std::string object_error;
         std::string face_error;
+        // Video inputs only. A missing timestamp is distinct from time zero.
+        std::optional<int64_t> pts_us;
+        std::optional<uint64_t> source_sequence;
     };
     // Grab and analyze one camera frame. Tracking state persists across calls.
     LiveFrame PumpCamera(bool extract_meshes = true, std::string* error_out = nullptr);
 
     LiveFrame PumpCamera(const LiveOptions& options, std::string* error_out = nullptr);
     LiveFrame ProcessFrame(RgbaImage image, const LiveOptions& options = {});
+    // These calls never mutate a decoder's pixels. Use one engine per stream
+    // and reset it when changing sources or seeking forward.
+    LiveFrame ProcessVideoFrame(const video::Frame& frame, const LiveOptions& options = {});
+    // Repeated VideoSession polls (same nonzero sequence) return an invalid
+    // LiveFrame without advancing or clearing tracking.
+    LiveFrame ProcessVideoFrame(const Content::Video::VideoFrame& frame, const LiveOptions& options = {});
+    LiveFrame ProcessVideoFrame(const Media::DecodedFrame& frame, const LiveOptions& options = {});
+    // Pull one frame from an open source. EOF, read failure or invalid input
+    // returns an invalid LiveFrame and clears the tracking history.
+    LiveFrame PumpVideo(video::FrameSource& source, const LiveOptions& options = {});
     void ResetTracking();
 
     // ---- Preview overlays -------------------------------------------------
@@ -152,6 +171,11 @@ public:
     void DrawOverlays(LiveFrame& frame) const;
 
 private:
+    LiveFrame ProcessTimedFrame(RgbaImage image, const LiveOptions& options,
+                                std::optional<int64_t> pts, std::optional<uint64_t> sequence);
+    std::optional<int64_t> last_pts_;
+    std::optional<uint64_t> last_sequence_;
+    int last_width_ = 0, last_height_ = 0;
     uint8_t frame_r = 0, frame_g = 230, frame_b = 180;
     InferenceOptions inference_;
     ObjectDetector object_detector_;

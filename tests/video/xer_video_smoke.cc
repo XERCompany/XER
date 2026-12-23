@@ -16,6 +16,7 @@
 
 #include "frame.h"
 #include "frame_exporter.h"
+#include "ffmpeg_frame_source.h"
 #include "mix_system.h"
 #include "video_effects.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
@@ -194,6 +195,15 @@ int main() {
                 if (s.media_type == "video") has_video = true;
             }
             XER_VIDEO_CHECK(has_video);
+            video::FFmpegFrameSource source;
+            XER_VIDEO_CHECK(source.Open(mp4_path.string()));
+            auto first = source.NextFrame();
+            auto second = source.NextFrame();
+            XER_VIDEO_CHECK(first && second && first->Format() == video::PixelFormat::BGRA8);
+            if (first && second) {
+                XER_VIDEO_CHECK(std::abs(second->Pts() - first->Pts() - 83333) <= 1);
+                XER_VIDEO_CHECK(std::abs(Channel(*first, 32, 24, 2) - 200) < 12);
+            }
         }
     }
 

@@ -31,6 +31,32 @@ GrayImage CopyLumaPlane(std::span<const uint8_t> data, int width, int height,
     return out;
 }
 
+static void WriteYuv601(uint8_t* pixel, int y, int u, int v) {
+    auto channel = [](int value) { return static_cast<uint8_t>(std::clamp((value + 128) >> 8, 0, 255)); };
+    const int light = 298 * (y - 16);
+    u -= 128;
+    v -= 128;
+    pixel[0] = channel(light + 409 * v);
+    pixel[1] = channel(light - 100 * u - 208 * v);
+    pixel[2] = channel(light + 516 * u);
+    pixel[3] = 255;
+}
+
+static RgbaImage FromYuv420(std::span<const uint8_t> data, int width, int height, bool interleaved) {
+    const size_t area = ImageArea(width, height);
+    if (!area || width % 2 || height % 2 || data.size() != area + area / 2) return {};
+    RgbaImage out(width, height);
+    const auto* u = data.data() + area;
+    const auto* v = u + (interleaved ? 1 : area / 4);
+    for (int y = 0; y < height; ++y) {
+        for (int x = 0; x < width; ++x) {
+            const size_t chroma = (static_cast<size_t>(y / 2) * (width / 2) + x / 2) * (interleaved ? 2 : 1);
+            WriteYuv601(out.Pixel(x, y), data[static_cast<size_t>(y) * width + x], u[chroma], v[chroma]);
+        }
+    }
+    return out;
+}
+
 RgbaImage FromYuv422(std::span<const uint8_t> data, int width, int height,
                      int row_stride, Yuv422Order order) {
     if (!ImageArea(width, height) || width % 2 || row_stride < 0) return {};
@@ -40,22 +66,48 @@ RgbaImage FromYuv422(std::span<const uint8_t> data, int width, int height,
         static_cast<size_t>(height - 1) > (data.size() - bytes) / stride) return {};
     RgbaImage out(width, height);
     const int luma = order == Yuv422Order::Yuyv ? 0 : 1;
-    auto channel = [](int v) { return static_cast<uint8_t>(std::clamp((v + 128) >> 8, 0, 255)); };
     for (int y = 0; y < height; ++y) {
         const auto* pair = data.data() + stride * y;
         for (int x = 0; x < width; x += 2, pair += 4) {
-            const int u = pair[1 - luma] - 128, v = pair[3 - luma] - 128;
             for (int i = 0; i < 2; ++i) {
-                const int light = 298 * (pair[luma + 2 * i] - 16);
-                auto* pixel = out.Pixel(x + i, y);
-                pixel[0] = channel(light + 409 * v);
-                pixel[1] = channel(light - 100 * u - 208 * v);
-                pixel[2] = channel(light + 516 * u);
-                pixel[3] = 255;
+                WriteYuv601(out.Pixel(x + i, y), pair[luma + 2 * i], pair[1 - luma], pair[3 - luma]);
             }
         }
     }
     return out;
+}
+
+static void CopyPacked32(const uint8_t* src, uint8_t* dst, size_t area, bool swap_rb) {
+    if (!swap_rb) {
+        std::memcpy(dst, src, area * 4);
+        return;
+    }
+    for (size_t i = 0; i < area; ++i, src += 4, dst += 4) {
+        dst[0] = src[2];
+        dst[1] = src[1];
+        dst[2] = src[0];
+        dst[3] = src[3];
+    }
+}
+
+RgbaImage FromVideoPixels(std::span<const uint8_t> data, int width, int height, Media::PixelFormat format) {
+    using enum Media::PixelFormat;
+    const size_t area = ImageArea(width, height);
+    if (format == kI420 || format == kNV12) return FromYuv420(data, width, height, format == kNV12);
+    if (format == kYUY2 && data.size() == area * 2) return FromYuv422(data, width, height);
+    if (!area || data.size() != area * 4 || (format != kRGBA && format != kBGRA)) return {};
+    RgbaImage out(width, height);
+    CopyPacked32(data.data(), out.pixels.data(), area, format == kBGRA);
+    return out;
+}
+
+bool CopyToImageBuffer(const RgbaImage& src, image::ImageBuffer& dst) {
+    using enum image::PixelFormat;
+    const size_t area = ImageArea(src.width, src.height);
+    if (!src.Valid() || src.width != dst.Width() || src.height != dst.Height() ||
+        (dst.Format() != RGBA8 && dst.Format() != BGRA8) || dst.DataSize() < area * 4) return false;
+    CopyPacked32(src.pixels.data(), dst.Data(), area, dst.Format() == BGRA8);
+    return true;
 }
 
 RgbaImage FromImageBuffer(const image::ImageBuffer& source) {
@@ -68,7 +120,10 @@ RgbaImage FromImageBuffer(const image::ImageBuffer& source) {
         case Gray8: bytes = 1; break;
         case Gray16: bytes = 2; break;
         case RGB8: case BGR8: bytes = 3; break;
-        case RGBA8: case BGRA8: bytes = 4; break;
+        case RGBA8: case BGRA8:
+            if (source.DataSize() < area * 4) return {};
+            return FromVideoPixels({source.Data(), area * 4}, source.Width(), source.Height(),
+                                   format == RGBA8 ? Media::PixelFormat::kRGBA : Media::PixelFormat::kBGRA);
         case RGBA16: bytes = 8; break;
         case RGBA32F: bytes = 16; break;
         default: return {};
@@ -76,10 +131,6 @@ RgbaImage FromImageBuffer(const image::ImageBuffer& source) {
     const bool float_plane = format == RGBA32F && source.FloatData().size() >= area * 4;
     if (!float_plane && source.DataSize() / bytes < area) return {};
     RgbaImage out(source.Width(), source.Height());
-    if (format == RGBA8) {
-        std::memcpy(out.pixels.data(), source.Data(), area * 4);
-        return out;
-    }
     for (size_t i = 0; i < area; ++i) {
         auto* dst = out.pixels.data() + i * 4;
         const auto* src = float_plane ? nullptr : source.Data() + i * bytes;
@@ -100,11 +151,11 @@ RgbaImage FromImageBuffer(const image::ImageBuffer& source) {
         } else if (format == Gray8) {
             dst[0] = src[0];
         } else {
-            const bool blue_first = format == BGR8 || format == BGRA8;
+            const bool blue_first = format == BGR8;
             dst[0] = src[blue_first ? 2 : 0];
             dst[1] = src[1];
             dst[2] = src[blue_first ? 0 : 2];
-            dst[3] = bytes == 4 ? src[3] : 255;
+            dst[3] = 255;
         }
         if (format == Gray8 || format == Gray16) {
             dst[2] = dst[1] = dst[0];

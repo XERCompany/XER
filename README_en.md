@@ -44,6 +44,9 @@ a full network stack, and FFmpeg integration.
 
 ### Run the MVE suite independently
 
+The [video tests](docs/wiki/architecture/mve.md#analyze-xer-video-frames) cover
+frame conversion, tracking and QR previews without a camera or model files.
+
 ```sh
 cmake -S tests/mve -B out/build/mve -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build out/build/mve

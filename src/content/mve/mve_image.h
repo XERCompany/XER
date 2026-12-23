@@ -7,6 +7,8 @@
 // RGBA8 interop surface converts to/from the engine's ImageBuffer without
 // pulling image/ headers into the algorithms themselves.
 
+#include "media/base/video_types.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -67,6 +69,13 @@ struct RgbaImage {
 // Convert the packed formats of XER's image core to RGBA8. 16-bit samples
 // are native-endian. Normalized RGBA32F is clamped to display range.
 RgbaImage FromImageBuffer(const image::ImageBuffer& source);
+
+// Write into a caller-owned, equally sized RGBA8/BGRA8 display buffer.
+// A format or size mismatch leaves the destination unchanged.
+bool CopyToImageBuffer(const RgbaImage& image, image::ImageBuffer& destination);
+
+// One tightly packed XER media frame. YUV samples use limited-range BT.601.
+RgbaImage FromVideoPixels(std::span<const uint8_t> data, int width, int height, Media::PixelFormat format);
 
 // Copy an 8-bit Y plane, e.g. Android YUV_420_888, NV12/NV21 or YUV420P.
 // Strides are bytes. Zero row_stride selects tightly packed rows.
