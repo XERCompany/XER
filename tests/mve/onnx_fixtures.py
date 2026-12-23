@@ -152,6 +152,11 @@ def sentencepiece_models():
     write("unigram.model", 1)  # rejected: only BPE is supported
     (directory / "corrupt.model").write_bytes(b"\x0a\x05abc")
 
+    # BERT WordPiece vocabulary: line numbers are token IDs.
+    words = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "red", "car", "blue", "cat",
+             "dog", "play", "##ing", "."]
+    (directory / "wordpiece.txt").write_text("\n".join(words) + "\n", encoding="utf-8")
+
     # The text encoder mirrors masked.onnx: gather per-ID rows and sum over
     # the context. Control and whitespace rows are zero, so only real pieces
     # contribute and neither padding nor BOS/EOS need cancellation.

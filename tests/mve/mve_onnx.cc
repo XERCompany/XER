@@ -2,6 +2,7 @@
 #include "mve_cctv.h"
 #include "mve_clip_tokenizer.h"
 #include "mve_sentencepiece.h"
+#include "mve_wordpiece.h"
 #include "mve_gallery.h"
 
 #include <array>
@@ -161,6 +162,31 @@ static int TestClip() {
 }
 
 
+static int TestWordPiece() {
+    std::string error;
+    detail::WordPieceTokenizer wp;
+    CHECK(!wp.Load("missing.txt", &error) && !error.empty());
+    CHECK(wp.Load("wordpiece.txt", &error) && error.empty());
+    CHECK(wp.pad_id() == 0 && wp.cls_id() == 2 && wp.sep_id() == 3);
+    // Uncased folding covers ASCII and Cyrillic capitals in the shared path.
+    CHECK(wp.Encode("red car", 8, &error) == std::vector<int64_t>({2, 4, 5, 3}));
+    CHECK(wp.Encode("Red CAR", 8, &error) == std::vector<int64_t>({2, 4, 5, 3}));
+    // Greedy longest-match-first continues a word with a "##" piece.
+    CHECK(wp.Encode("playing", 8, &error) == std::vector<int64_t>({2, 9, 10, 3}));
+    // A word without a full cover collapses into one [UNK].
+    CHECK(wp.Encode("xerox", 8, &error) == std::vector<int64_t>({2, 1, 3}));
+    CHECK(wp.Encode("red xerox car", 8, &error) == std::vector<int64_t>({2, 4, 1, 5, 3}));
+    // Phrase spans split at the separator, which tokenizes outside the spans.
+    std::vector<std::pair<size_t, size_t>> spans;
+    auto ids = wp.EncodePhrases("red car. blue cat", '.', spans, 12, &error);
+    CHECK(ids == std::vector<int64_t>({4, 5, 11, 6, 7}));
+    CHECK(spans.size() == 2 && spans[0].first == 0 && spans[0].second == 2 &&
+          spans[1].first == 3 && spans[1].second == 5);
+    CHECK(wp.Encode("red car", 3, &error).empty() && !error.empty());
+    CHECK(wp.Encode("", 8, &error).empty() && !error.empty());
+    return 0;
+}
+
 static int TestMultilingualClip() {
     std::string error;
     detail::SentencePieceTokenizer sp;
@@ -220,7 +246,7 @@ static int TestMultilingualClip() {
 }
 
 int main(int argc, char** argv) {
-    if (TestModeration() || TestClip() || TestMultilingualClip()) return 1;
+    if (TestModeration() || TestClip() || TestMultilingualClip() || TestWordPiece()) return 1;
     std::string error;
     XER::AI::Onnx::Session session;
     const std::array<float, 12> values = {-1, 2, 3, -4};
