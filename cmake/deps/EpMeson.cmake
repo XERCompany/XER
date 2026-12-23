@@ -104,11 +104,21 @@ if(NOT rc EQUAL 0)
     message(FATAL_ERROR "meson install failed")
 endif()
 
-# meson misdetects clang-cl as gcc-style clang and emits unix-style lib*.a
-# archives; consumers expect MSVC-style *.lib — rename everything installed.
-# pc_fixup: meson bakes absolute lib*.a paths into .pc files before the
-# rename above — rewrite them to the .lib names actually installed.
-file(GLOB pc_files "${INSTALL_PREFIX}/lib/pkgconfig/*.pc")
+# Parallel installs share the prefix. Only fix up this project's files.
+file(STRINGS "${BINARY_DIR}/meson-logs/install-log.txt" installed_files)
+set(pc_files "")
+foreach(entry IN LISTS installed_files)
+    file(TO_CMAKE_PATH "${entry}" installed)
+    get_filename_component(dir "${installed}" DIRECTORY)
+    get_filename_component(filename "${installed}" NAME)
+    if(dir STREQUAL "${INSTALL_PREFIX}/lib" AND filename MATCHES "^lib(.+)\\.a$")
+        file(COPY_FILE "${installed}" "${dir}/${CMAKE_MATCH_1}.lib" ONLY_IF_DIFFERENT)
+    elseif(dir STREQUAL "${INSTALL_PREFIX}/lib/pkgconfig" AND filename MATCHES "\\.pc$")
+        list(APPEND pc_files "${installed}")
+    endif()
+endforeach()
+
+# Use MSVC library names in the installed pkg-config metadata.
 foreach(pc ${pc_files})
     file(READ "${pc}" pc_content)
     set(pc_orig "${pc_content}")
@@ -117,11 +127,4 @@ foreach(pc ${pc_files})
     if(NOT pc_content STREQUAL pc_orig)
         file(WRITE "${pc}" "${pc_content}")
     endif()
-endforeach()
-
-file(GLOB a_libs "${INSTALL_PREFIX}/lib/lib*.a")
-foreach(a ${a_libs})
-    get_filename_component(base "${a}" NAME_WE)
-    string(REGEX REPLACE "^lib" "" base "${base}")
-    file(RENAME "${a}" "${INSTALL_PREFIX}/lib/${base}.lib")
 endforeach()

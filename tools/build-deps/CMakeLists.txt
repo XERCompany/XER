@@ -240,7 +240,8 @@ function(ep_cargo_c name)
     file(TO_CMAKE_PATH "${XER_PREFIX}" _prefix_fw)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/xwin" _xwin_fw)
     file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _llvmbin)
-    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/rust/cargo/bin" _rustbin)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/rust" _rust)
+    file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/nasm" _nasm)
     if(CMAKE_HOST_UNIX)
         set(_pathsep ":")
     else()
@@ -253,7 +254,11 @@ function(ep_cargo_c name)
     file(WRITE "${_cargosh}"
         "#!/bin/sh
 "
-        "export PATH='${_rustbin}${_pathsep}${_llvmbin}${_pathsep}$ENV{PATH}'
+        "export CARGO_HOME='${_rust}/cargo'
+"
+        "export RUSTUP_HOME='${_rust}/rustup'
+"
+        "export PATH='${_rust}/cargo/bin${_pathsep}${_llvmbin}${_pathsep}${_nasm}${_pathsep}$ENV{PATH}'
 "
         "export CARGO_NET_GIT_FETCH_WITH_CLI=true
 "
@@ -898,6 +903,7 @@ ep_cmake(libaom
     TAG v3.12.0
     DEFINES ENABLE_TESTS=0 ENABLE_DOCS=0 ENABLE_EXAMPLES=0 ENABLE_TOOLS=0
             CONFIG_AV1_ENCODER=1 CONFIG_AV1_DECODER=1 ENABLE_NASM=1
+            "PERL_EXECUTABLE=${XER_TOOLCHAINS}/perl/perl/bin/perl.exe"
             "CMAKE_ASM_NASM_COMPILER=${XER_TOOLCHAINS}/nasm/nasm.exe"
 )
 
@@ -1318,7 +1324,7 @@ ep_cmake(opencl-icd-loader
     TAG v2024.10.24
     DEFINES BUILD_TESTING=OFF
             "OPENCL_ICD_LOADER_HEADERS_DIR=${XER_PREFIX}/include"
-     PATCH COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/OpenCL.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/opencl/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/opencl/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/OpenCL.pc.in" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/opencl/pc_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/opencl/pc_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 ExternalProject_Add_StepDependencies(opencl-icd-loader configure opencl-headers)
 
@@ -1598,11 +1604,17 @@ configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/vpx/cxx.sh.in"
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/posix" _vpx_posix)
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/llvm-project/bin" _vpx_llvmbin)
 file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/nasm" _vpx_nasm)
+file(TO_CMAKE_PATH "${XER_TOOLCHAINS}/perl/perl/bin" _vpx_perl)
+if(CMAKE_HOST_WIN32)
+    set(_vpx_pathsep ";")
+else()
+    set(_vpx_pathsep ":")
+endif()
 # the busybox posix layer has no /tmp — vpx configure honors TMPDIR
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/ep/vpx-tmp")
 file(TO_CMAKE_PATH "${CMAKE_BINARY_DIR}/ep/vpx-tmp" _vpx_tmp)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/vpx-env.sh"
-    "export PATH='${_vpx_posix}:${_vpx_llvmbin}:${_vpx_nasm}:$ENV{PATH}'
+    "export PATH='${_vpx_posix}${_vpx_pathsep}${_vpx_llvmbin}${_vpx_pathsep}${_vpx_nasm}${_vpx_pathsep}${_vpx_perl}${_vpx_pathsep}$ENV{PATH}'
 "
     "export TMPDIR='${_vpx_tmp}'
 "
@@ -1656,7 +1668,7 @@ configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/build.sh.in"
 configure_file("${CMAKE_SOURCE_DIR}/../../cmake/deps/openmpt/install.sh.in"
     "${CMAKE_BINARY_DIR}/ep/openmpt-install.sh" @ONLY)
 file(WRITE "${CMAKE_BINARY_DIR}/ep/openmpt-env.sh"
-    "export PATH='${_vpx_posix}:${_vpx_llvmbin}:$ENV{PATH}'
+    "export PATH='${_vpx_posix}${_vpx_pathsep}${_vpx_llvmbin}${_vpx_pathsep}$ENV{PATH}'
 "
 )
 ExternalProject_Add(openmpt
@@ -1900,6 +1912,13 @@ ep_cmake(tesseract
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/zlib_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/zlib_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
          COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/CheckFunctions.cmake" "<SOURCE_DIR>/cmake/CheckFunctions.cmake"
          COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt" "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/link_match.txt" "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/link_replace.txt" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/CMakeLists.txt"
+            "-DMATCH_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/archive_match.txt"
+            "-DREPLACE_FILE=${CMAKE_SOURCE_DIR}/../../cmake/deps/tesseract/archive_replace.txt"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
+         COMMAND "${CMAKE_COMMAND}" "-DFILE=<SOURCE_DIR>/tesseract.pc.cmake"
+            "-DMATCH=Requires.private: lept" "-DREPLACE=Requires.private: lept libarchive"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpPatch.cmake"
 )
 
 # configure-time consumers must not race their providers — ninja otherwise
@@ -2018,6 +2037,17 @@ ExternalProject_Add_Step(ffmpeg linkaliases
     WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 ExternalProject_Add_StepDependencies(ffmpeg linkaliases
     vpx openmpt zix lv2spec serd sord sratom lilv opencore-amr davs2 xvidcore flite celt zimg soxr libass aribb24 zlib libjpeg-turbo xevd)
+
+# FFmpeg caches pkg-config's static link flags in ffbuild/config.mak.
+# Refresh them when Tesseract's metadata changes, even for an existing build.
+# copy_if_different keeps no-op installs from forcing another configure.
+set(_tess_pc "${CMAKE_BINARY_DIR}/ep/tesseract.pc")
+ExternalProject_Add_Step(tesseract export_pc
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "<INSTALL_DIR>/lib/pkgconfig/tesseract.pc" "${_tess_pc}"
+    BYPRODUCTS "${_tess_pc}"
+    DEPENDEES install)
+ExternalProject_Add_StepDependencies(ffmpeg configure "${_tess_pc}")
 
 ExternalProject_Add_StepDependencies(ffmpeg configure
     zlib libxml2 x264 x265 lame opus libogg libvorbis libwebp libaom openjpeg freetype fontconfig harfbuzz SDL2 nv-codec-headers
@@ -2219,7 +2249,7 @@ ep_automake(icu
     DIR icu/source
     MAKE ${XER_TOOLCHAINS}/perl/c/bin/gmake.exe
     JOBS 1
-    PATCH PATCH_COMMAND "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpIcuPatch.cmake"
+    PATCH "${CMAKE_COMMAND}" "-DSRC=<SOURCE_DIR>" -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpIcuPatch.cmake"
     PATH_PREPEND "${XER_TOOLCHAINS}/posix" "${XER_TOOLCHAINS}/llvm-project/bin" "${XER_TOOLCHAINS}/gbash/usr/bin"
     ENV "SED='${XER_TOOLCHAINS}/gbash/usr/bin/sed.exe'"
         "AWK='${XER_TOOLCHAINS}/gbash/usr/bin/gawk.exe'"
@@ -2231,9 +2261,9 @@ ep_automake(icu
          --disable-dyload --with-data-packaging=static
 )
 
-# v8 — Chromium V8 JS engine for ServerAudio effect scripts and the v8
-# preset. Heavyweight: gclient sync pulls ~10GB and the monolith ninja
-# build is the longest step in the tree — excluded from `all` on purpose;
+# V8 can also be built explicitly with --target v8. Keep its large first
+# download opt-in for builds that do not use the JavaScript runtime.
+option(XER_FETCH_V8 "Include the V8 monolith in the default dependency build" OFF)
 if(CMAKE_HOST_WIN32)
     set(_gn_exe "${XER_TOOLCHAINS}/gn/gn.exe")
     set(_ninja_exe "${XER_TOOLCHAINS}/ninja/ninja.exe")
@@ -2242,7 +2272,6 @@ else()
     find_program(_ninja_exe ninja REQUIRED)
 endif()
 
-# build it with:  cmake --build third_party/.build-deps --target v8
 set(_v8_work "${CMAKE_BINARY_DIR}/ep/v8/work")
 set(_v8_out "${_v8_work}/v8/out/x64.release")
 ExternalProject_Add(v8
@@ -2283,7 +2312,9 @@ ExternalProject_Add(v8
     USES_TERMINAL_DOWNLOAD TRUE USES_TERMINAL_BUILD TRUE
     BUILD_BYPRODUCTS "${_v8_out}/obj/v8_monolith.lib"
 )
-set_target_properties(v8 PROPERTIES EXCLUDE_FROM_ALL TRUE)
+if(NOT XER_FETCH_V8)
+    set_target_properties(v8 PROPERTIES EXCLUDE_FROM_ALL TRUE)
+endif()
 
 # Header-only C++ ranges library — installed into the shared prefix.
 ep_cmake(range-v3
@@ -2428,6 +2459,8 @@ ep_cmake(libarchive
 # which ones happened to install before libarchive configured.
 ExternalProject_Add_StepDependencies(libarchive configure
     zlib bzip2 lz4 xz zstd libxml2 expat)
+# Tesseract detects libarchive at configure time, including on a clean build.
+ExternalProject_Add_StepDependencies(tesseract configure libarchive)
 
 # pugixml — XML parser for content/s3.
 ep_cmake(pugixml

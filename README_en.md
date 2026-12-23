@@ -58,6 +58,8 @@ itself (llvm-project clang-cl + xwin sysroot, busybox posix) is
 provisioned by `Install.ps1`. No MSYS2, no vcpkg, no pacman/apt for
 project libraries.
 
+CMake uses NASM and Rust for `rav1e` and NASM and Perl for `libaom` and `vpx`. All three tools come from `third_party/toolchains`.
+
 ```bat
 :: 1. Provision the toolchain into third_party/toolchains/
 powershell -ExecutionPolicy Bypass -File Install.ps1
@@ -70,6 +72,16 @@ cmake --build third_party/.build-deps
 cmake --preset windows-deps
 cmake --build --preset windows-deps
 ```
+
+By default, build V8 separately with
+`cmake --build third_party/.build-deps --target v8`.
+To include V8 in the default dependency build, add `-DXER_FETCH_V8=ON`
+to the configure command in step 2. CMake remembers this setting in the
+build directory. The first sync downloads about 10 GB.
+
+To build Tesseract separately after configuring the dependency build, run
+`cmake --build third_party/.build-deps --target tesseract`.
+CMake builds Leptonica and static libarchive first.
 
 Produces `out/build/windows-deps/bin/` — executables that import only
 `YA.*.dll` (project modules) plus Windows system DLLs. Static dependency

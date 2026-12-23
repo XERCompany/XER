@@ -57,6 +57,8 @@ prefix `third_party/prefix`; сам тулчейн (clang-cl + xwin sysroot, bus
 posix) провижинится через `Install.ps1`. Никаких MSYS2, vcpkg, pacman/apt
 для библиотек проекта.
 
+CMake использует инструменты из `third_party/toolchains` — NASM и Rust для `rav1e`, NASM и Perl для `libaom` и `vpx`.
+
 ```bat
 :: 1. Установить тулчейн в third_party/toolchains/
 powershell -ExecutionPolicy Bypass -File Install.ps1
@@ -69,6 +71,16 @@ cmake --build third_party/.build-deps
 cmake --preset windows-deps
 cmake --build --preset windows-deps
 ```
+
+По умолчанию V8 собирается отдельно командой
+`cmake --build third_party/.build-deps --target v8`.
+Чтобы включить V8 в общую сборку зависимостей, добавьте
+`-DXER_FETCH_V8=ON` к команде конфигурации на шаге 2. CMake запомнит этот
+выбор в каталоге сборки. Первая синхронизация загружает около 10 ГБ.
+
+Чтобы собрать только Tesseract и его зависимости, после команды `cmake -S tools/build-deps …` выполните
+`cmake --build third_party/.build-deps --target tesseract`.
+CMake сначала соберёт Leptonica и статическую libarchive.
 
 Результат в `out/build/windows-deps/bin/` — исполняемые файлы
 импортируют только `YA.*.dll` (модули проекта) и системные DLL Windows.

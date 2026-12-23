@@ -1,0 +1,5 @@
+# Both the CLI and the library call libarchive. FindLibArchive omits the
+  # compression and system libraries required by the static Windows build.
+  pkg_check_modules(XER_ARCHIVE REQUIRED libarchive)
+  target_compile_definitions(libtesseract PUBLIC LIBARCHIVE_STATIC)
+  target_link_libraries(libtesseract PUBLIC ${XER_ARCHIVE_STATIC_LIBRARIES})

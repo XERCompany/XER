@@ -79,9 +79,25 @@ set(ENV{MSYS2_ARG_CONV_EXCL} "*")
 set(ENV{TMP} "C:/tmp")
 set(ENV{TEMP} "C:/tmp")
 
-# thirdparty sources (bundled zlib/png/jpeg/webp/expat/etc.) — skia's own
-# sync script, skipped on re-runs.
-if(NOT EXISTS "${SKIA_SRC}/third_party/externals/libpng/CMakeLists.txt")
+# A partial parallel sync can leave libpng present while other checkouts failed.
+file(SHA256 "${SKIA_SRC}/DEPS" _deps_hash)
+set(_sync_stamp "${SKIA_SRC}/third_party/externals/.xer-sync")
+set(_synced_hash "")
+if(EXISTS "${_sync_stamp}")
+    file(READ "${_sync_stamp}" _synced_hash)
+endif()
+if(NOT _synced_hash STREQUAL _deps_hash)
+    if(CMAKE_HOST_WIN32)
+        # Dawn test paths exceed MAX_PATH. Preserve inherited Git options.
+        set(_idx "$ENV{GIT_CONFIG_COUNT}")
+        if(_idx STREQUAL "")
+            set(_idx 0)
+        endif()
+        math(EXPR _count "${_idx} + 1")
+        set(ENV{GIT_CONFIG_KEY_${_idx}} "core.longpaths")
+        set(ENV{GIT_CONFIG_VALUE_${_idx}} "true")
+        set(ENV{GIT_CONFIG_COUNT} "${_count}")
+    endif()
     message(STATUS "EpSkiaGen: git-sync-deps ...")
     execute_process(
         COMMAND "${_python3}" "tools/git-sync-deps"
@@ -90,6 +106,7 @@ if(NOT EXISTS "${SKIA_SRC}/third_party/externals/libpng/CMakeLists.txt")
     if(NOT _sd_rc EQUAL 0)
         message(FATAL_ERROR "EpSkiaGen: git-sync-deps failed (${_sd_rc})")
     endif()
+    file(WRITE "${_sync_stamp}" "${_deps_hash}")
 endif()
 
 if(CMAKE_HOST_UNIX)

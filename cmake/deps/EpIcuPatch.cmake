@@ -83,4 +83,18 @@ icu_replace("${ICU_SOURCE_ROOT}/data/Makefile.in"
 
 #####################################################")
 
+# Windows hosts may not grant symlink privileges. Keep both ICU lookup
+# layouts and propagate any failed copy to make.
+if(CMAKE_HOST_WIN32)
+    icu_replace("${ICU_SOURCE_ROOT}/Makefile.in"
+[=[	cd $(DESTDIR)$(pkglibdir)/..; \
+	    $(RMV) current && ln -s $(VERSION) current; \
+	    $(RM) Makefile.inc && ln -s current/Makefile.inc Makefile.inc; \
+	    $(RM) pkgdata.inc && ln -s current/pkgdata.inc pkgdata.inc]=]
+[=[	cd $(DESTDIR)$(pkglibdir)/.. && \
+	    $(RMV) current && cp -R $(VERSION) current && \
+	    $(RM) Makefile.inc && cp current/Makefile.inc Makefile.inc && \
+	    $(RM) pkgdata.inc && cp current/pkgdata.inc pkgdata.inc]=])
+endif()
+
 message(STATUS "EpIcuPatch: patched")
