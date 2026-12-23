@@ -69,7 +69,8 @@ if(TARGET CEF::libcef)
         xer_browser_shell.cc)
     target_link_libraries(xer_browser_shell PRIVATE
         XER_Cef
-        XER_Helper)      # String helpers needed by XER_Network
+        XER_Helper       # String helpers needed by XER_Network
+        XER_UI_Core)     # anime companion overlay (widgets + software raster)
     set_target_properties(xer_browser_shell PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 else()

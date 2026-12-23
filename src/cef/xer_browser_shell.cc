@@ -35,6 +35,7 @@
 #include "cef_runtime.h"
 #include "shell_commands.h"
 #include "shell_render.h"
+#include "overlays/anime_overlay.h"
 
 namespace {
 
@@ -307,7 +308,12 @@ int RunShell(HINSTANCE instance) {
                                   CefString(UrlFromCommandLine()), bs,
                                   nullptr, nullptr);
 
+    // The anime companion docks to the shell window — transparent,
+    // click-through, following the cursor with her gaze.
+    XER::UI::Overlays::ShowAnimeCompanion(hwnd);
+
     CefRunMessageLoop();
+    XER::UI::Overlays::HideAnimeCompanion();
     g_client = nullptr;
     CefShutdown();
     return 0;
