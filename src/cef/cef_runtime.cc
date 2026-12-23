@@ -39,11 +39,19 @@ public:
         const CefString&, CefRefPtr<CefCommandLine> cl) override {
         for (const auto& s : switches_) {
             const auto eq = s.find('=');
+            const std::string key = s.substr(0, eq);
+            // XBrowser has no chrome://flags surface, so the feature-flag
+            // backdoor switches are dead weight with real security cost —
+            // drop them even when a host config or extension tries one.
+            if (key == "enable-features" || key == "disable-features" ||
+                key == "enable-blink-features" || key == "disable-blink-features" ||
+                key == "flag-switches-begin" || key == "flag-switches-end") {
+                continue;
+            }
             if (eq == std::string::npos) {
                 cl->AppendSwitch(s);
             } else {
-                cl->AppendSwitchWithValue(s.substr(0, eq),
-                                          s.substr(eq + 1));
+                cl->AppendSwitchWithValue(key, s.substr(eq + 1));
             }
         }
     }
@@ -120,6 +128,11 @@ bool Initialize(const RuntimeOptions& options, std::string* error_out) {
 
     CefSettings settings;
     settings.no_sandbox = true;   // we do not build libcef_dll_sandbox
+    // XBrowser is a locked-down browser: Chromium must never inherit the
+    // host process command line, or any launcher could re-enable the
+    // experimental feature surface chrome://flags exposes in stock Chrome.
+    // Only the curated RuntimeOptions switches apply.
+    settings.command_line_args_disabled = true;
     // CEF runs its own UI thread — our Win32 loop stays untouched.
     settings.multi_threaded_message_loop = true;
     settings.windowless_rendering_enabled = options.headless;
@@ -225,5 +238,23 @@ void Shutdown() {}
 bool Available() { return false; }
 
 #endif  // XER_HAS_CEF
+
+bool IsBlockedInternalPage(const std::string& url) {
+    // The experimental surface stays shut: no flags, no raw internals.
+    // Compare scheme + host precisely so query/hash variants cannot slip by,
+    // while unrelated chrome-scheme extension pages keep working.
+    static const char* const kBlocked[] = {
+        "chrome://flags", "chrome://settings", "chrome://internals",
+        "chrome://gpu", "chrome://net-internals", "chrome://serviceworker-internals",
+        "chrome://version", "chrome://chrome-urls", "edge://flags",
+    };
+    for (const char* prefix : kBlocked) {
+        if (url.rfind(prefix, 0) != 0) continue;
+        const size_t len = std::char_traits<char>::length(prefix);
+        const char next = url.size() > len ? url[len] : '\0';
+        if (next == '\0' || next == '/' || next == '?' || next == '#') return true;
+    }
+    return false;
+}
 
 }  // namespace XER::Cef

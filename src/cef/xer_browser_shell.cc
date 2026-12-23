@@ -29,6 +29,7 @@
 #include "include/cef_client.h"
 #include "include/wrapper/cef_closure_task.h"
 
+#include "cef_runtime.h"
 #include "shell_commands.h"
 #include "shell_render.h"
 
@@ -39,7 +40,8 @@ namespace {
 // command dispatcher so xer.call works in standalone pages too.
 class XERShellClient final : public CefClient,
                              public CefDisplayHandler,
-                             public CefLifeSpanHandler {
+                             public CefLifeSpanHandler,
+                             public CefRequestHandler {
 public:
     explicit XERShellClient(HWND hwnd) : hwnd_(hwnd) {}
 
@@ -48,6 +50,17 @@ public:
     }
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override {
         return this;
+    }
+    CefRefPtr<CefRequestHandler> GetRequestHandler() override {
+        return this;
+    }
+
+    // XBrowser ships without the experimental browser surface — no flags,
+    // no internals — so every navigation to one is cancelled here.
+    bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
+                        CefRefPtr<CefRequest> request, bool,
+                        bool) override {
+        return XER::Cef::IsBlockedInternalPage(request->GetURL().ToString());
     }
 
     void OnTitleChange(CefRefPtr<CefBrowser>,

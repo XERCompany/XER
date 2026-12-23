@@ -60,4 +60,10 @@ void Shutdown();
 // True when the module was compiled with real CEF support.
 bool Available();
 
+// XBrowser has no internal browser-configuration surface: chrome://flags
+// and the raw internals pages stay unreachable no matter how a page or a
+// command line asks for them. Clients check this in OnBeforeBrowse and
+// cancel matching navigations. Pure string logic — valid in stub builds.
+bool IsBlockedInternalPage(const std::string& url);
+
 }  // namespace XER::Cef
