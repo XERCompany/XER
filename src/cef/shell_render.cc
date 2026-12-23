@@ -7,7 +7,9 @@
 
 #if defined(XER_HAS_CEF)
 #include <map>
+#include <memory>
 
+#include "cef_media.h"
 #include "include/cef_browser.h"
 #include "include/cef_process_message.h"
 #include "include/cef_render_process_handler.h"
@@ -25,6 +27,33 @@ struct PendingCall {
 };
 std::map<int, PendingCall> g_pending;
 int g_next_call_id = 0;
+
+// Video-scanning state. One VideoScanner per V8 context — frames arrive
+// through xer.scanFrame from the injected capture loop and hits travel
+// renderer -> browser as tiny xer_scan_hit messages; pixel data never
+// crosses the process boundary. g_scan_enabled mirrors the browser
+// settings toggle (xer_scan_config broadcast); disabled renderers skip
+// the capture loop entirely, so the feature costs nothing when off.
+bool g_scan_enabled = true;
+
+struct ScanState {
+    CefRefPtr<CefFrame> frame;
+    std::unique_ptr<VideoScanner> scanner;
+};
+std::map<CefRefPtr<CefV8Context>, ScanState> g_scans;
+
+void SendScanHit(CefRefPtr<CefFrame> frame, const ScannedCode& code) {
+    CefRefPtr<CefProcessMessage> msg =
+        CefProcessMessage::Create("xer_scan_hit");
+    CefRefPtr<CefListValue> a = msg->GetArgumentList();
+    a->SetString(0, code.text);
+    a->SetString(1, code.format);
+    a->SetDouble(2, code.corners[0][0]);
+    a->SetDouble(3, code.corners[0][1]);
+    a->SetDouble(4, code.corners[2][0]);
+    a->SetDouble(5, code.corners[2][1]);
+    frame->SendProcessMessage(PID_BROWSER, msg);
+}
 
 void SendCallToBrowser(CefRefPtr<CefFrame> frame, int id,
                        const CefString& command,
@@ -84,6 +113,39 @@ public:
             SendCallToBrowser(frame_, id,
                               arguments[0]->GetStringValue(), payload);
             retval = promise;
+            return true;
+        }
+        if (name == "scanEnabled") {
+            retval = CefV8Value::CreateBool(g_scan_enabled);
+            return true;
+        }
+        if (name == "scanFrame") {
+            // xer.scanFrame(arrayBuffer, width, height) — RGBA pixels out
+            // of a canvas capture. Binary data stays inside the renderer;
+            // only detection hits cross to the browser process.
+            if (!g_scan_enabled) {
+                return true;   // settings toggle off — frames dropped free
+            }
+            if (arguments.size() < 3 || !arguments[0]->IsArrayBuffer() ||
+                !arguments[1]->IsInt() || !arguments[2]->IsInt()) {
+                exception = "xer.scanFrame(buffer, width, height) — "
+                            "ArrayBuffer plus dimensions expected";
+                return true;
+            }
+            const int w = arguments[1]->GetIntValue();
+            const int h = arguments[2]->GetIntValue();
+            CefRefPtr<CefV8Value> buf = arguments[0];
+            const size_t need = static_cast<size_t>(w) * h * 4;
+            if (w < 8 || h < 8 || buf->GetArrayBufferByteLength() < need) {
+                return true;   // malformed capture — skip silently
+            }
+            auto it = g_scans.find(context_);
+            if (it == g_scans.end()) {
+                return true;   // context not registered (released)
+            }
+            it->second.scanner->PushFrameRGBA(
+                static_cast<const uint8_t*>(buf->GetArrayBufferData()),
+                w, h);
             return true;
         }
         return false;
@@ -153,16 +215,58 @@ public:
         xer->SetValue("log",
                       CefV8Value::CreateFunction("log", handler),
                       V8_PROPERTY_ATTRIBUTE_NONE);
+        xer->SetValue("scanFrame",
+                      CefV8Value::CreateFunction("scanFrame", handler),
+                      V8_PROPERTY_ATTRIBUTE_NONE);
+        xer->SetValue("scanEnabled",
+                      CefV8Value::CreateFunction("scanEnabled", handler),
+                      V8_PROPERTY_ATTRIBUTE_NONE);
         context->GetGlobal()->SetValue("xer", xer,
                                        V8_PROPERTY_ATTRIBUTE_NONE);
-        // Convenience wrapper: xer.callJson resolves with the result
-        // already JSON.parse'd (pages get objects, not strings).
+
+        // Per-context scanner: hits travel to the browser process with
+        // the frame identity this context belongs to.
+        ScanState scan;
+        scan.frame = frame;
+        CefRefPtr<CefFrame> hit_frame = frame;
+        scan.scanner = std::make_unique<VideoScanner>(
+            [hit_frame](const ScannedCode& code) {
+                SendScanHit(hit_frame, code);
+            });
+        scan.scanner->SetEnabled(g_scan_enabled);
+        g_scans[context] = std::move(scan);
+
+        // Convenience wrapper plus the video capture loop. The loop runs
+        // at 2fps — plenty for codes that persist across frames — draws
+        // the first playing video into a capped canvas and ships raw RGBA
+        // straight into the native scanFrame binding. Everything is gated
+        // on xer.scanEnabled() so the browser settings toggle costs zero
+        // CPU when the feature is off.
         CefRefPtr<CefV8Value> eval_ret;
         CefRefPtr<CefV8Exception> eval_exc;
         context->Eval(
             "xer.callJson=function(c,a){return xer.call(c,a).then("
             "function(s){try{return JSON.parse(s)}catch(e){return "
-            "{ok:false,error:'invalid result json',raw:s}}})};",
+            "{ok:false,error:'invalid result json',raw:s}}})};"
+            "(function(){"
+            "var cv=null,cx=null;"
+            "function scan(){"
+            "if(!xer.scanEnabled())return;"
+            "var vs=document.querySelectorAll('video');"
+            "for(var i=0;i<vs.length;i++){var v=vs[i];"
+            "if(v.readyState<2||v.paused||v.videoWidth<64)continue;"
+            "var w=Math.min(480,v.videoWidth);"
+            "var h=Math.round(w*v.videoHeight/v.videoWidth);"
+            "if(!cv){cv=document.createElement('canvas');"
+            "cx=cv.getContext('2d',{willReadFrequently:true});}"
+            "cv.width=w;cv.height=h;"
+            "try{cx.drawImage(v,0,0,w,h);"
+            "var d=cx.getImageData(0,0,w,h);"
+            "xer.scanFrame(d.data.buffer,w,h);}catch(e){}"
+            "break;}"
+            "}"
+            "setInterval(scan,500);"
+            "})();",
             "xer://shell", 0, eval_ret, eval_exc);
     }
 
@@ -176,11 +280,29 @@ public:
                 ++it;
             }
         }
+        for (auto it = g_scans.begin(); it != g_scans.end();) {
+            if (it->first->IsSame(context)) {
+                it = g_scans.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
 
     bool OnProcessMessageReceived(
         CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>,
         CefProcessId, CefRefPtr<CefProcessMessage> message) override {
+        if (message->GetName() == "xer_scan_config") {
+            // Browser settings broadcast: flip every live scanner and the
+            // flag future contexts inherit. The capture loop in the page
+            // self-skips on the next tick.
+            CefRefPtr<CefListValue> a = message->GetArgumentList();
+            g_scan_enabled = a && a->GetSize() >= 1 && a->GetBool(0);
+            for (auto& [ctx, scan] : g_scans) {
+                scan.scanner->SetEnabled(g_scan_enabled);
+            }
+            return true;
+        }
         if (message->GetName() != "xer_result") {
             return false;
         }

@@ -10,20 +10,32 @@ VideoScanner::VideoScanner(std::function<void(const ScannedCode&)> on_code)
     : on_code_(std::move(on_code)) {}
 
 void VideoScanner::PushFrame(const uint8_t* bgra, int width, int height) {
+    ScanFrame(bgra, width, height, false);
+}
+
+void VideoScanner::PushFrameRGBA(const uint8_t* rgba, int width, int height) {
+    ScanFrame(rgba, width, height, true);
+}
+
+void VideoScanner::ScanFrame(const uint8_t* frame, int width, int height,
+                             bool rgba_order) {
     ++frame_index_;
-    if (!enabled_ || !bgra || width < 8 || height < 8) {
+    if (!enabled_ || !frame || width < 8 || height < 8) {
         ++frames_dropped_;
         return;
     }
     ++frames_scanned_;
 
-    // BT.601 luma straight from BGRA — one pass, no intermediate image.
+    // BT.601 luma straight from the packed pixel — one pass, no
+    // intermediate image. Byte order picks which channel sits where.
     XER::MVE::GrayImage gray(width, height);
     const size_t px = static_cast<size_t>(width) * height;
+    const int ro = rgba_order ? 0 : 2;   // red channel offset
+    const int bo = rgba_order ? 2 : 0;   // blue channel offset
     for (size_t i = 0; i < px; ++i) {
-        const uint8_t b = bgra[i * 4 + 0];
-        const uint8_t g = bgra[i * 4 + 1];
-        const uint8_t r = bgra[i * 4 + 2];
+        const uint8_t r = frame[i * 4 + ro];
+        const uint8_t g = frame[i * 4 + 1];
+        const uint8_t b = frame[i * 4 + bo];
         gray.pixels[i] = static_cast<uint8_t>((77 * r + 150 * g + 29 * b) >> 8);
     }
 

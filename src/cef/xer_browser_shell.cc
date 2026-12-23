@@ -21,7 +21,10 @@
 
 #if defined(XER_HAS_CEF)
 #include <filesystem>
+#include <fstream>
 #include <string>
+
+#include <shlobj.h>
 
 #include "include/base/cef_bind.h"
 #include "include/base/cef_callback.h"
@@ -38,6 +41,10 @@ namespace {
 // Minimal browser-process client for standalone mode: lifespan (quit
 // when the last browser closes), title propagation, and the shell
 // command dispatcher so xer.call works in standalone pages too.
+// Settings helpers defined below in this namespace.
+bool VideoScanEnabled();
+void SetVideoScanEnabled(bool enabled);
+
 class XERShellClient final : public CefClient,
                              public CefDisplayHandler,
                              public CefLifeSpanHandler,
@@ -69,6 +76,12 @@ public:
     }
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
         browser_ = browser;
+        // Sync the video-scan settings toggle into the fresh renderer —
+        // the capture loop self-gates on it.
+        CefRefPtr<CefProcessMessage> msg =
+            CefProcessMessage::Create("xer_scan_config");
+        msg->GetArgumentList()->SetBool(0, VideoScanEnabled());
+        browser->GetMainFrame()->SendProcessMessage(PID_RENDERER, msg);
     }
     void OnBeforeClose(CefRefPtr<CefBrowser>) override {
         browser_ = nullptr;
@@ -78,6 +91,22 @@ public:
         CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
         CefProcessId,
         CefRefPtr<CefProcessMessage> message) override {
+        if (message->GetName() == "xer_scan_hit") {
+            // A video-frame scan hit: surface it in the title bar and the
+            // debug log. Overlay/callback UX is a host-app concern — the
+            // shell demonstrates the minimal honest surface.
+            CefRefPtr<CefListValue> a = message->GetArgumentList();
+            if (a && a->GetSize() >= 2) {
+                const std::string text = a->GetString(0).ToString();
+                const std::string format = a->GetString(1).ToString();
+                const std::string note = "scan [" + format + "]: " + text;
+                OutputDebugStringA(("XERBrowser " + note + "\n").c_str());
+                const std::wstring title =
+                    L"XER Browser — " + std::wstring(note.begin(), note.end());
+                SetWindowTextW(hwnd_, title.c_str());
+            }
+            return true;
+        }
         return XER::Cef::HandleShellMessage(browser, frame, message);
     }
 
@@ -137,6 +166,70 @@ std::string UrlFromCommandLine() {
     return url.empty() ? "about:blank" : url;
 }
 
+// ---- video-scan browser settings -----------------------------------------
+// Persisted in %APPDATA%/XERBrowser/settings.json as a single-bool document
+// � the browser-settings toggle the capture loop honors in every renderer.
+// --video-scan=off on the command line overrides the stored value for the
+// run without rewriting the file (kiosk-style forced-off).
+
+std::filesystem::path SettingsPath() {
+    wchar_t* roaming = nullptr;
+    std::filesystem::path base;
+    if (SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr,
+                             &roaming) == S_OK && roaming != nullptr) {
+        base = roaming;
+        CoTaskMemFree(roaming);
+    }
+    if (base.empty()) {
+        base = std::filesystem::temp_directory_path();
+    }
+    return base / "XERBrowser" / "settings.json";
+}
+
+bool VideoScanEnabled() {
+    static const bool enabled = [] {
+        // Command line first � explicit operator intent beats storage.
+        int argc = 0;
+        LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &argc);
+        bool forced_off = false;
+        if (wargv != nullptr) {
+            for (int i = 1; i < argc; ++i) {
+                if (wcscmp(wargv[i], L"--video-scan=off") == 0) {
+                    forced_off = true;
+                }
+            }
+            LocalFree(wargv);
+        }
+        if (forced_off) {
+            return false;
+        }
+        std::ifstream in(SettingsPath());
+        if (!in) {
+            return true;   // feature on by default
+        }
+        std::string json((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+        return json.find("\"video_scan\":false") == std::string::npos &&
+               json.find("\"video_scan\": false") == std::string::npos;
+    }();
+    return enabled;
+}
+
+void SetVideoScanEnabled(bool enabled) {
+    std::error_code ec;
+    std::filesystem::create_directories(SettingsPath().parent_path(), ec);
+    std::ofstream out(SettingsPath(), std::ios::trunc);
+    out << "{\"video_scan\":" << (enabled ? "true" : "false") << "}\n";
+    // Broadcast into every live renderer through the main browser.
+    if (g_client != nullptr && g_client->Browser()) {
+        CefRefPtr<CefProcessMessage> msg =
+            CefProcessMessage::Create("xer_scan_config");
+        msg->GetArgumentList()->SetBool(0, enabled);
+        g_client->Browser()->GetMainFrame()->SendProcessMessage(
+            PID_RENDERER, msg);
+    }
+}
+
 }  // namespace
 
 int RunShell(HINSTANCE instance) {
@@ -184,6 +277,23 @@ int RunShell(HINSTANCE instance) {
         return 1;
     }
     ShowWindow(hwnd, SW_SHOW);
+
+    // Browser-settings command surface: pages (and the future settings
+    // UI) flip the video scanner through xer.call � persists to disk and
+    // broadcasts into every renderer.
+    XER::Cef::RegisterShellCommand(
+        "browser.setVideoScan", [](const std::string& args) -> std::string {
+            const bool enabled =
+                args.find("false") == std::string::npos;
+            SetVideoScanEnabled(enabled);
+            return std::string("{\"ok\":true,\"video_scan\":") +
+                   (enabled ? "true" : "false") + "}";
+        });
+    XER::Cef::RegisterShellCommand(
+        "browser.getVideoScan", [](const std::string&) -> std::string {
+            return std::string("{\"ok\":true,\"video_scan\":") +
+                   (VideoScanEnabled() ? "true" : "false") + "}";
+        });
 
     CefRefPtr<XERShellClient> client = new XERShellClient(hwnd);
     g_client = client.get();

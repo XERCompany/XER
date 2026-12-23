@@ -48,6 +48,11 @@ public:
     // stride width*4. Frames arriving while disabled are dropped (counted).
     void PushFrame(const uint8_t* bgra, int width, int height);
 
+    // Same frame in RGBA byte order — what HTML canvas getImageData()
+    // produces inside the renderer. The luma pass reads the correct
+    // channels; scanning is identical otherwise.
+    void PushFrameRGBA(const uint8_t* rgba, int width, int height);
+
     // Everything currently visible — for "copy link" UX without waiting
     // for a fresh detection edge.
     std::vector<ScannedCode> Visible() const;
@@ -58,6 +63,7 @@ public:
     static constexpr int kRearmFrames = 30;  // ~1s of video at 30fps
 
 private:
+    void ScanFrame(const uint8_t* px, int width, int height, bool rgba_order);
     std::function<void(const ScannedCode&)> on_code_;
     bool enabled_ = true;
     int frames_scanned_ = 0;
