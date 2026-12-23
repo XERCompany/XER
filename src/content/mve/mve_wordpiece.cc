@@ -80,7 +80,8 @@ bool WordPieceTokenizer::Load(const std::string& path, std::string* error) {
     int64_t index = 0;
     for (size_t pos = 0; pos <= data.size(); ++index) {
         const size_t end = data.find('\n', pos);
-        std::string_view line = data.substr(pos, end == std::string::npos ? data.size() - pos : end - pos);
+        const std::string_view view(data);
+        std::string_view line = view.substr(pos, end == std::string::npos ? data.size() - pos : end - pos);
         if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
         pos = end == std::string::npos ? data.size() + 1 : end + 1;
         if (line.empty()) {

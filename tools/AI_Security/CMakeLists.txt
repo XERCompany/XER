@@ -26,6 +26,8 @@ else()
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different ${XER_ORT_RUNTIME_DLLS}
                     "$<TARGET_FILE_DIR:AI_Security>" VERBATIM)
     endif()
-    add_test(NAME AI_Security_Preview COMMAND AI_Security --self-test)
-    set_tests_properties(AI_Security_Preview PROPERTIES TIMEOUT 45)
 endif()
+# The self-test renders both themes headlessly and validates pixels; register
+# it in unified and standalone builds alike.
+add_test(NAME AI_Security_Preview COMMAND AI_Security --self-test)
+set_tests_properties(AI_Security_Preview PROPERTIES TIMEOUT 45)
