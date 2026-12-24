@@ -62,6 +62,10 @@ add_executable(XER_Mve_Smoke mve_smoke.cc)
 target_link_libraries(XER_Mve_Smoke PRIVATE XER_ContentMve)
 add_test(NAME XER_Mve_Smoke COMMAND XER_Mve_Smoke)
 
+add_executable(XER_Mve_DataMatrix mve_datamatrix_test.cc)
+target_link_libraries(XER_Mve_DataMatrix PRIVATE XER_ContentMve)
+add_test(NAME XER_Mve_DataMatrix COMMAND XER_Mve_DataMatrix)
+
 function(mve_link_images target)
     if(TARGET XER_Image)
         target_link_libraries(${target} PRIVATE XER_Image)

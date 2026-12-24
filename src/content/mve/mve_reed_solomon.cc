@@ -5,15 +5,15 @@
 
 namespace XER::MVE {
 
-GaloisField256::GaloisField256() {
-    // Tables for polynomial 0x11D, generator alpha = 2.
+GaloisField256::GaloisField256(uint32_t primitive) {
+    // Tables for the given primitive polynomial, generator alpha = 2.
     uint16_t x = 1;
     for (int i = 0; i < 255; ++i) {
         exp_table[i] = static_cast<uint8_t>(x);
         log_table[x] = static_cast<uint8_t>(i);
         x <<= 1;
         if (x & 0x100) {
-            x ^= 0x11D;
+            x ^= static_cast<uint16_t>(primitive);
         }
     }
     for (int i = 255; i < 512; ++i) {
@@ -151,7 +151,8 @@ struct Poly {
 
 }  // namespace
 
-bool ReedSolomonCorrect(const GaloisField256& gf, uint8_t* data, int block_size, int ecc_bytes) {
+bool ReedSolomonCorrect(const GaloisField256& gf, uint8_t* data, int block_size, int ecc_bytes,
+                        int gen_base) {
     // 1. Syndromes: evaluate the received polynomial at alpha^i for
     //    i in [0, ecc_bytes) (QR generator base 0). The syndrome polynomial
     //    stores S_0 in the highest degree position.
@@ -160,7 +161,7 @@ bool ReedSolomonCorrect(const GaloisField256& gf, uint8_t* data, int block_size,
     for (int i = 0; i < ecc_bytes; ++i) {
         // Evaluate the received block as a high-degree-first polynomial.
         uint8_t y = data[0];
-        const uint8_t x = gf.Exp(i);
+        const uint8_t x = gf.Exp(i + gen_base);
         for (int k = 1; k < block_size; ++k) {
             y = (y == 0 ? 0 : gf.exp_table[gf.log_table[y] + gf.log_table[x]]) ^ data[k];
         }
@@ -256,15 +257,23 @@ bool ReedSolomonCorrect(const GaloisField256& gf, uint8_t* data, int block_size,
         if (denominator == 0) {
             return false;
         }
-        const uint8_t magnitude =
+        uint8_t magnitude =
             gf.Multiply(omega.EvaluateAtExp(gf, gf.Log(xi_inverse)), gf.Divide(1, denominator));
+        // Generator-base correction (zxing findErrorMagnitudes): for base b
+        // the magnitude scales by Xi^(-b). Trivial for QR's base 0; Data
+        // Matrix base 1 multiplies by xi_inverse.
+        if (gen_base != 0) {
+            const int factor_exp =
+                static_cast<int>((static_cast<long>(gf.Log(xi_inverse)) * gen_base) % 255);
+            magnitude = gf.Multiply(magnitude, gf.Exp(factor_exp));
+        }
         data[positions[i]] ^= magnitude;
     }
 
     // Verify: syndromes must now vanish.
     for (int i = 0; i < ecc_bytes; ++i) {
         uint8_t y = data[0];
-        const uint8_t x = gf.Exp(i);
+        const uint8_t x = gf.Exp(i + gen_base);
         for (int k = 1; k < block_size; ++k) {
             y = (y == 0 ? 0 : gf.exp_table[gf.log_table[y] + gf.log_table[x]]) ^ data[k];
         }
