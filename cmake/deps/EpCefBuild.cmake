@@ -28,6 +28,19 @@ set(ENV{CEF_USE_GN} "1")
 set(ENV{GN_DEFINES} "is_official_build=true use_thin_lto=false chrome_pgo_phase=0 symbol_level=0 is_debug=false target_cpu=\"x64\"")
 set(ENV{GYP_MSVS_VERSION} "2022")
 
+# Localized-windows repair: cef's exec_util decodes subprocess output as
+# strict utf-8, but clang diagnostics carry cp1252 smart quotes (0x91/0x92).
+# Patch to errors='replace' — idempotent, applies to fresh checkouts too.
+set(exec_util "${WORK}/chromium_git/chromium/src/cef/tools/exec_util.py")
+if(EXISTS "${exec_util}")
+    file(READ "${exec_util}" exec_util_src)
+    string(REPLACE "err.decode('utf-8')" "err.decode('utf-8', errors='replace')"
+        exec_util_src "${exec_util_src}")
+    string(REPLACE "out.decode('utf-8')" "out.decode('utf-8', errors='replace')"
+        exec_util_src "${exec_util_src}")
+    file(WRITE "${exec_util}" "${exec_util_src}")
+endif()
+
 set(automate "${WORK}/cef-src/tools/automate/automate-git.py")
 message(STATUS "[cef] building chromium+cef (hours on a cold build)")
 execute_process(

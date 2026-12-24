@@ -42,6 +42,21 @@ set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "1")
 # Skip depot_tools self-update noise mid-build; the checkout is the pin.
 set(ENV{DEPOT_TOOLS_UPDATE} "0")
 
+# Version-skew repair: the pinned depot_tools moved the python wrapper into
+# python-bin/ and no longer ships root python3.bat, while cef 8078's
+# automate-git still invokes exactly that path. Recreate the bootstrap
+# pieces the root wrapper needs: the reldir pointer at the cipd python and
+# a root forwarder bat. Idempotent - skipped when upstream ships the file.
+if(CMAKE_HOST_WIN32 AND EXISTS "${WORK}/depot_tools/python-bin/python3.bat"
+   AND NOT EXISTS "${WORK}/depot_tools/python3.bat")
+    message(STATUS "[cef] shimming depot_tools python3.bat (version skew)")
+    if(EXISTS "${WORK}/depot_tools/.cipd_bin/3.11/bin/python3.exe")
+        file(WRITE "${WORK}/depot_tools/python3_bin_reldir.txt" ".cipd_bin\3.11\bin\r\n")
+    endif()
+    file(WRITE "${WORK}/depot_tools/python3.bat"
+        "@echo off\r\ncall \"%~dp0python-bin\python3.bat\" %*\r\n")
+endif()
+
 if(NOT EXISTS "${WORK}/cef-src/tools/automate/automate-git.py")
     # Pinned shallow fetch (same pattern as the skia EP): the full cef
     # history is ~1GB and worthless here — automate-git only needs the
