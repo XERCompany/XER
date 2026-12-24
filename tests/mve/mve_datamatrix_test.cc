@@ -5,11 +5,13 @@
 #include "../../src/content/mve/mve_datamatrix.h"
 #include "../../src/content/mve/mve_datamatrix_encode.h"
 #include "../../src/content/mve/mve_reed_solomon.h"
+#include "../../src/content/mve/mve_image.h"
 
 #include <cstdio>
 #include <string>
 #include <vector>
 #include <cstring>
+#include <algorithm>
 
 static int failures = 0;
 #define CHECK(cond) do { if (!(cond)) { \
@@ -37,6 +39,27 @@ bool RoundTrip(const std::string& text, int expected_dim = 0) {
         return false;
     }
     return true;
+}
+
+// Render a module grid into a scaled grayscale image with quiet zone,
+// mirroring RenderQrImage — dark modules on white.
+XER::MVE::GrayImage RenderDm(const std::vector<uint8_t>& modules, int dim,
+                             int scale = 5, int quiet = 2) {
+    const int total = dim + quiet * 2;
+    XER::MVE::GrayImage img(total * scale, total * scale);
+    std::fill(img.pixels.begin(), img.pixels.end(), 255);
+    for (int y = 0; y < dim; ++y) {
+        for (int x = 0; x < dim; ++x) {
+            if (!modules[static_cast<size_t>(y) * dim + x]) continue;
+            for (int dy = 0; dy < scale; ++dy) {
+                for (int dx = 0; dx < scale; ++dx) {
+                    img.pixels[static_cast<size_t>((y + quiet) * scale + dy) * img.width +
+                               (x + quiet) * scale + dx] = 0;
+                }
+            }
+        }
+    }
+    return img;
 }
 
 }  // namespace
