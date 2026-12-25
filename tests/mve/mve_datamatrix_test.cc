@@ -159,6 +159,43 @@ int main() {
         CHECK(!unsized.valid);
     }
 
+    // Image-space end-to-end: render at scale with quiet zone, run the full
+    // finder detection + grid sampling pipeline.
+    {
+        std::vector<uint8_t> modules;
+        int dim = 0;
+        CHECK(XER::MVE::EncodeDataMatrix("SCREEN-CAPTURE", &modules, &dim));
+        const auto img = RenderDm(modules, dim, 5);
+        const auto r = XER::MVE::DecodeDataMatrix(img);
+        CHECK(r.valid);
+        CHECK(r.text == "SCREEN-CAPTURE");
+    }
+    {
+        std::vector<uint8_t> modules;
+        int dim = 0;
+        CHECK(XER::MVE::EncodeDataMatrix("dm-in-video", &modules, &dim));
+        const auto img = RenderDm(modules, dim, 5);
+        const auto r = XER::MVE::DecodeDataMatrix(img);
+        CHECK(r.valid);
+        CHECK(r.text == "dm-in-video");
+    }
+    {
+        // Smaller pitch (3px modules) and digit-pair compression.
+        std::vector<uint8_t> modules;
+        int dim = 0;
+        CHECK(XER::MVE::EncodeDataMatrix("SN-2024-0042-XR", &modules, &dim));
+        const auto img = RenderDm(modules, dim, 3);
+        const auto r = XER::MVE::DecodeDataMatrix(img);
+        CHECK(r.valid);
+        CHECK(r.text == "SN-2024-0042-XR");
+    }
+    {
+        // Blank frames must not produce hits.
+        XER::MVE::GrayImage blank(120, 120);
+        std::fill(blank.pixels.begin(), blank.pixels.end(), 255);
+        CHECK(!XER::MVE::DecodeDataMatrix(blank).valid);
+    }
+
     // Mixed content: letters, digits, punctuation typical of URLs and
     // serial numbers seen in video frames.
     CHECK(RoundTrip("SN-2024-0042-XR", 16));

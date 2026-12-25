@@ -1,6 +1,8 @@
 #include "mve_datamatrix.h"
 
 #include "mve_preprocess.h"
+
+#include <cmath>
 #include "mve_reed_solomon.h"
 
 #include <algorithm>
@@ -331,72 +333,72 @@ namespace {
 // timing edges give the module count and pitch. Rotation/perspective
 // recovery is a documented follow-up — the grid path is perspective-free.
 struct Candidate {
-    int x0, y0;      // pixel origin of module (0,0) — the top-left corner
-    int modules;     // symbol dimension in modules
-    float pitch;     // pixels per module
+    int x0 = 0;        // left edge column of the symbol grid
+    int ytop = 0;      // top row of the symbol grid
+    int height = 0;    // exact pixel height from the solid left edge
+    int width = 0;     // solid bottom edge run length in pixels
+    int transitions = 0;   // timing alternations counted on the right edge
 };
 
-// Long solid dark horizontal runs mark candidate bottom edges.
+// Locate ECC200 L-shaped finder patterns: a solid horizontal dark edge with
+// a solid vertical dark edge rising from its left end. The solid edges give
+// exact geometry; the dashed timing edge on the right only needs to yield
+// the approximate module count, refined by decode attempts in the caller.
 std::vector<Candidate> FindCandidates(const GrayImage& binary) {
     std::vector<Candidate> out;
     const int w = binary.width, h = binary.height;
     auto dark = [&](int x, int y) {
-        return binary.pixels[static_cast<size_t>(y) * w + x] != 0;
+        return binary.pixels[static_cast<size_t>(y) * w + x] == 0;
     };
-    for (int y = 4; y < h - 4; ++y) {
+    const int step = std::max(1, h / 720);
+    for (int y = 2; y < h - 2; y += step) {
         int x = 0;
         while (x < w) {
             while (x < w && !dark(x, y)) ++x;
-            int run_start = x;
+            const int run_start = x;
             while (x < w && dark(x, y)) ++x;
             const int run = x - run_start;
-            // Solid edge candidates span at least 10 modules at 2px each.
-            if (run < 20) continue;
-            // The solid bottom edge has a solid vertical edge rising from
-            // its left end — verify before spending sampling effort.
+            if (run < 20) continue;   // at least 10 modules at 2px each
             const int lx = run_start;
-            int rise = 0;
-            for (int yy = y - 1; yy >= 0 && dark(lx, yy); --yy) ++rise;
-            if (rise < run / 3) continue;   // L corner must be square-ish
-            // Module pitch from the vertical timing on the right column:
-            // walk the alternation at the right end of the horizontal run.
+            // The vertical edge must rise square-ish from the left end.
+            int up = 0;
+            for (int yy = y - 1; yy >= 0 && dark(lx, yy); --yy) ++up;
+            int down = 0;
+            for (int yy = y + 1; yy < h && dark(lx, yy); ++yy) ++down;
+            const int height = up + down + 1;
+            if (height < run / 2) continue;      // L corner must be square-ish
+            if (run > height * 2) continue;      // and not a thin horizontal line
+            // Timing alternations on the right edge over the exact height.
+            const int ytop = y - up;
+            const int ybot = y + down;
             const int rx = run_start + run - 1;
             int transitions = 0;
-            bool prev = dark(rx, y);
-            int extent = 0;
-            for (int yy = y - 1; yy >= 0 && extent < rise + 4; --yy, ++extent) {
+            bool prev = dark(rx, ybot);
+            for (int yy = ybot - 1; yy >= ytop; --yy) {
                 const bool cur = dark(rx, yy);
                 if (cur != prev) ++transitions;
-                else if (extent < rise) break;   // timing must alternate every module
                 prev = cur;
             }
-            // transitions+1 approximates the module count on the timing edge;
-            // valid ECC200 square sizes are even.
-            int modules = transitions + 1;
-            modules += modules & 1;
-            if (modules < 10 || modules > 144 || (modules % 2) != 0) continue;
-            const float pitch = static_cast<float>(run) / modules;
-            if (pitch < 1.5f) continue;
-            const int top = y - static_cast<int>(pitch * modules) + 1;
-            if (top < 0) continue;
-            out.push_back({lx, top, modules, pitch});
-            x = run_start + run;   // skip past this run
+            if (transitions < 7) continue;   // smallest symbol is 10x10
+            out.push_back({lx, ytop, height, run, transitions});
+            x = run_start + run;
         }
     }
     return out;
 }
 
-// Sample the full module grid (finder included) at a candidate.
-std::vector<uint8_t> SampleGrid(const GrayImage& binary, const Candidate& c) {
-    std::vector<uint8_t> grid(static_cast<size_t>(c.modules) * c.modules, 0);
+// Sample the full module grid (finder included) for a module count guess.
+std::vector<uint8_t> SampleGrid(const GrayImage& binary, const Candidate& c,
+                                int modules, float pitch) {
+    std::vector<uint8_t> grid(static_cast<size_t>(modules) * modules, 0);
     const int w = binary.width, h = binary.height;
-    for (int gy = 0; gy < c.modules; ++gy) {
-        for (int gx = 0; gx < c.modules; ++gx) {
-            const int px = c.x0 + static_cast<int>((gx + 0.5f) * c.pitch);
-            const int py = c.y0 + static_cast<int>((gy + 0.5f) * c.pitch);
+    for (int gy = 0; gy < modules; ++gy) {
+        for (int gx = 0; gx < modules; ++gx) {
+            const int px = c.x0 + static_cast<int>((gx + 0.5f) * pitch);
+            const int py = c.ytop + static_cast<int>((gy + 0.5f) * pitch);
             if (px < 0 || py < 0 || px >= w || py >= h) continue;
-            grid[static_cast<size_t>(gy) * c.modules + gx] =
-                binary.pixels[static_cast<size_t>(py) * w + px] != 0 ? 1 : 0;
+            grid[static_cast<size_t>(gy) * modules + gx] =
+                binary.pixels[static_cast<size_t>(py) * w + px] == 0 ? 1 : 0;
         }
     }
     return grid;
@@ -414,17 +416,40 @@ DataMatrixResult DecodeDataMatrix(const GrayImage& src) {
     int attempts = 0;
     for (const auto& cand : FindCandidates(binary)) {
         if (++attempts > 16) break;
-        auto grid = SampleGrid(binary, cand);
-        for (int polarity = 0; polarity < 2; ++polarity) {
-            result = DecodeDataMatrixGrid(grid, cand.modules, cand.modules);
-            if (result.valid) {
-                for (int k = 0; k < 4; ++k) {
-                    result.corners[k][0] = cand.x0 + (k == 1 || k == 2 ? cand.modules * cand.pitch : 0.f);
-                    result.corners[k][1] = cand.y0 + (k >= 2 ? cand.modules * cand.pitch : 0.f);
-                }
-                return result;
+        // The timing edge alternates once per module row; the solid bottom
+        // row can absorb one boundary, so the true module count is within a
+        // small window of the transition count. Try the even counts near it
+        // — a wrong guess fails decode cheaply, the right one verifies.
+        int guesses[5];
+        int n_guesses = 0;
+        for (int delta = 1; delta <= 3 && n_guesses < 5; ++delta) {
+            for (int sign = 0; sign < 2 && n_guesses < 5; ++sign) {
+                int m = cand.transitions + 1 + (sign == 0 ? delta - 1 : -delta);
+                m += m & 1;   // ECC200 square sizes are even
+                if (m < 10 || m > 144) continue;
+                bool dup = false;
+                for (int k = 0; k < n_guesses; ++k) dup |= guesses[k] == m;
+                if (!dup) guesses[n_guesses++] = m;
             }
-            for (auto& bit : grid) bit = !bit;   // retry inverted
+        }
+        for (int gi = 0; gi < n_guesses; ++gi) {
+            const int m = guesses[gi];
+            const float pitch = static_cast<float>(cand.height) / m;
+            if (pitch < 1.5f) continue;
+            // Width/height must agree for a square symbol within a module.
+            if (std::abs(cand.width - cand.height) > pitch * 1.5f) continue;
+            auto grid = SampleGrid(binary, cand, m, pitch);
+            for (int polarity = 0; polarity < 2; ++polarity) {
+                result = DecodeDataMatrixGrid(grid, m, m);
+                if (result.valid) {
+                    for (int k = 0; k < 4; ++k) {
+                        result.corners[k][0] = cand.x0 + (k == 1 || k == 2 ? m * pitch : 0.f);
+                        result.corners[k][1] = cand.ytop + (k >= 2 ? m * pitch : 0.f);
+                    }
+                    return result;
+                }
+                for (auto& bit : grid) bit = !bit;   // retry inverted
+            }
         }
     }
     result.valid = false;

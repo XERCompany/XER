@@ -3,6 +3,7 @@
 #include "../content/mve/mve_barcode.h"
 #include "../content/mve/mve_image.h"
 #include "../content/mve/mve_qr.h"
+#include "../content/mve/mve_datamatrix.h"
 
 namespace XER::Cef {
 
@@ -68,6 +69,18 @@ void VideoScanner::ScanFrame(const uint8_t* frame, int width, int height,
             code.corners[1][0] = cx + hw; code.corners[1][1] = cy - 6;
             code.corners[2][0] = cx + hw; code.corners[2][1] = cy + 6;
             code.corners[3][0] = cx - hw; code.corners[3][1] = cy + 6;
+        }
+        code.frame_index = frame_index_;
+        now.push_back(std::move(code));
+    }
+    const auto dm = XER::MVE::DecodeDataMatrix(gray);
+    if (dm.valid && !dm.text.empty()) {
+        ScannedCode code;
+        code.text = dm.text;
+        code.format = "DataMatrix";
+        for (int c = 0; c < 4; ++c) {
+            code.corners[c][0] = dm.corners[c][0];
+            code.corners[c][1] = dm.corners[c][1];
         }
         code.frame_index = frame_index_;
         now.push_back(std::move(code));

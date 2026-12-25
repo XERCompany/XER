@@ -3,11 +3,14 @@
 // the same encode/render/decode pipeline the mve suite round-trips.
 #include "../../src/cef/cef_media.h"
 #include "../../src/content/mve/mve_qr_encode.h"
+#include "../../src/content/mve/mve_datamatrix_encode.h"
+#include "../../src/content/mve/mve_datamatrix.h"
 #include "../../src/content/mve/mve_image.h"
 
 #include <cstdio>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 static int failures = 0;
 #define CHECK(cond) do { if (!(cond)) { \
@@ -32,6 +35,28 @@ XER::MVE::GrayImage MakeQr(const std::string& text, int scale = 6) {
     int dimension = 0;
     if (!XER::MVE::EncodeQr(text, {}, &modules, &dimension)) return {};
     return XER::MVE::RenderQrImage(modules, dimension, scale);
+}
+
+// Render a data matrix module grid into a gray image (quiet zone + scale).
+XER::MVE::GrayImage MakeDm(const std::string& text, int scale = 5) {
+    std::vector<uint8_t> modules;
+    int dim = 0;
+    if (!XER::MVE::EncodeDataMatrix(text, &modules, &dim)) return {};
+    const int quiet = 2, total = dim + quiet * 2;
+    XER::MVE::GrayImage img(total * scale, total * scale);
+    std::fill(img.pixels.begin(), img.pixels.end(), 255);
+    for (int y = 0; y < dim; ++y) {
+        for (int x = 0; x < dim; ++x) {
+            if (!modules[static_cast<size_t>(y) * dim + x]) continue;
+            for (int dy = 0; dy < scale; ++dy) {
+                for (int dx = 0; dx < scale; ++dx) {
+                    img.pixels[static_cast<size_t>((y + quiet) * scale + dy) * img.width +
+                               (x + quiet) * scale + dx] = 0;
+                }
+            }
+        }
+    }
+    return img;
 }
 
 }  // namespace
@@ -90,6 +115,22 @@ int main() {
         CHECK(texts.size() == 2);
         CHECK(texts[0] == "first");
         CHECK(texts[1] == "second");
+    }
+
+    // Data matrix in video: screen-rendered symbol reports as DataMatrix.
+    {
+        std::vector<XER::Cef::ScannedCode> hits;
+        XER::Cef::VideoScanner scanner([&](const XER::Cef::ScannedCode& c) { hits.push_back(c); });
+        const auto gray = MakeDm("dm-in-video");
+        CHECK(gray.Valid());
+        const auto bgra = ToBgra(gray);
+        scanner.PushFrame(bgra.data(), gray.width, gray.height);
+        
+        CHECK(hits.size() == 1);
+        if (!hits.empty()) {
+            CHECK(hits[0].text == "dm-in-video");
+            CHECK(hits[0].format == "DataMatrix");
+        }
     }
 
     // Blank frames detect nothing and report no false positives.
