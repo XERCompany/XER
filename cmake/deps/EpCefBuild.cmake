@@ -40,7 +40,7 @@ execute_process(
         "--checkout=${CEF_COMMIT}"
         "--chromium-checkout=${CHROMIUM_COMMIT}"
         --no-chromium-history
-        --no-update --force-build --force-distrib
+        --no-update --fast-update --force-build --force-distrib
         --no-debug-build --x64-build --minimal-distrib
         "--build-target=cefsimple"
     RESULT_VARIABLE rc)
