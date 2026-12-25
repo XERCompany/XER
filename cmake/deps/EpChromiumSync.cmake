@@ -60,10 +60,9 @@ if(CMAKE_HOST_WIN32 AND EXISTS "${dt}/python-bin/python3.bat"
    AND NOT EXISTS "${dt}/python3.bat")
     message(STATUS "[chromium] shimming depot_tools python3.bat (version skew)")
     if(EXISTS "${dt}/.cipd_bin/3.11/bin/python3.exe")
-        file(WRITE "${dt}/python3_bin_reldir.txt" ".cipd_bin\3.11\bin\r\n")
+        file(WRITE "${dt}/python3_bin_reldir.txt" ".cipd_bin\\3.11\\bin\r\n")
     endif()
-    file(WRITE "${dt}/python3.bat"
-        "@echo off\r\ncall \"%~dp0python-bin\python3.bat\" %*\r\n")
+    file(WRITE "${dt}/python3.bat" "@echo off\r\ncall \"%~dp0python-bin\\python3.bat\" %*\r\n")
 endif()
 
 # -- 2. chromium main repo: shallow pinned fetch -----------------------------
