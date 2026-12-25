@@ -1,0 +1,39 @@
+# XER prefix unbundle shim for harfbuzz-ng — original vendored file at
+# BUILD.gn.xer_orig. Prefix harfbuzz is a unified static build including
+# subset support (harfbuzz.lib + harfbuzz-subset.lib shipped separately).
+
+config("xer_harfbuzz_config") {
+  include_dirs = [
+    "@XER_PREFIX@/include/harfbuzz",
+    "@XER_PREFIX@/include",
+  ]
+  libs = [
+    "@XER_PREFIX@/lib/harfbuzz.lib",
+    "@XER_PREFIX@/lib/harfbuzz-subset.lib",
+  ]
+}
+
+source_set("harfbuzz") {
+  public_configs = [ ":xer_harfbuzz_config" ]
+}
+
+source_set("harfbuzz-subset") {
+  public_configs = [ ":xer_harfbuzz_config" ]
+}
+
+# Bare-label resolution: //third_party/harfbuzz-ng -> :harfbuzz-ng
+group("harfbuzz-ng") {
+  public_configs = [ ":xer_harfbuzz_config" ]
+}
+
+# Internal-style aliases referenced across the tree in some milestones.
+foreach(alias,
+        [
+          "harfbuzz_source",
+          "harfbuzz_core",
+          "subset",
+        ]) {
+  source_set(alias) {
+    public_configs = [ ":xer_harfbuzz_config" ]
+  }
+}

@@ -1,0 +1,50 @@
+# XER prefix unbundle shim for libjpeg_turbo — original vendored file at
+# BUILD.gn.xer_orig. Prefix ships libjpeg-turbo as jpeg-static.lib (static,
+# no dll defines needed). simd/16/12 bit variants fold into the same binary —
+# turbo builds carry all bit-width support in one archive.
+
+config("libjpeg_config") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+}
+
+config("xer_libjpeg_link") {
+  libs = [ "@XER_PREFIX@/lib/jpeg-static.lib" ]
+}
+
+source_set("libjpeg") {
+  public_configs = [
+    ":libjpeg_config",
+    ":xer_libjpeg_link",
+  ]
+}
+
+# Bare-label resolution target: //third_party/libjpeg_turbo ->
+# //third_party/libjpeg_turbo:libjpeg_turbo
+group("libjpeg_turbo") {
+  public_configs = [
+    ":libjpeg_config",
+    ":xer_libjpeg_link",
+  ]
+}
+
+group("libjpeg_headers") {
+  public_configs = [ ":libjpeg_config" ]
+}
+
+# simd/simd_asm/12/16-bit variants and turbojpeg: the prefix archive is one
+# unified binary, so every alias resolves to the same link input.
+foreach(alias,
+        [
+          "simd",
+          "simd_asm",
+          "libjpeg12",
+          "libjpeg16",
+          "turbojpeg",
+        ]) {
+  source_set(alias) {
+    public_configs = [
+      ":libjpeg_config",
+      ":xer_libjpeg_link",
+    ]
+  }
+}

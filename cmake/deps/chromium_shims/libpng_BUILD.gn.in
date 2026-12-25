@@ -1,0 +1,22 @@
+# XER prefix unbundle shim for libpng — original vendored file at BUILD.gn.xer_orig
+# Mirrors //build/linux/unbundle/libpng.gn. Static prefix libpng: no PNG_USE_DLL.
+
+config("libpng_config") {
+  include_dirs = [
+    "@XER_PREFIX@/include",
+    "@XER_PREFIX@/include/libpng16",
+  ]
+  libs = [
+    "@XER_PREFIX@/lib/libpng16_static.lib",
+    "@XER_PREFIX@/lib/zlibstatic.lib",
+  ]
+}
+
+source_set("libpng") {
+  public_configs = [ ":libpng_config" ]
+}
+
+group("libpng_for_testonly") {
+  testonly = true
+  public_deps = [ ":libpng" ]
+}

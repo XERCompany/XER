@@ -1,0 +1,63 @@
+# XER prefix unbundle shim for zlib — original vendored file at BUILD.gn.xer_orig
+# Structure mirrors //build/linux/unbundle/zlib.gn with pkg-config replaced by
+# direct prefix paths. minizip/zip/compression_utils compile vendored wrapper
+# sources against prefix zlib headers (prefix ships no minizip).
+
+config("system_zlib") {
+  defines = [
+    "CHROMIUM_ZLIB_NO_CHROMECONF=1",
+    "USE_SYSTEM_ZLIB=1",
+  ]
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  libs = [ "@XER_PREFIX@/lib/zlibstatic.lib" ]
+}
+
+config("zlib_config") {
+  configs = [ ":system_zlib" ]
+}
+
+source_set("zlib") {
+  public_configs = [ ":system_zlib" ]
+}
+
+static_library("minizip") {
+  include_dirs = [
+    ".",
+    "@XER_PREFIX@/include",
+  ]
+  sources = [
+    "contrib/minizip/ioapi.c",
+    "contrib/minizip/ioapi.h",
+    "contrib/minizip/iowin32.c",
+    "contrib/minizip/iowin32.h",
+    "contrib/minizip/unzip.c",
+    "contrib/minizip/unzip.h",
+    "contrib/minizip/zip.c",
+    "contrib/minizip/zip.h",
+  ]
+  deps = [ ":zlib" ]
+}
+
+static_library("zip") {
+  sources = [
+    "google/zip.cc",
+    "google/zip.h",
+    "google/zip_internal.cc",
+    "google/zip_internal.h",
+    "google/zip_reader.cc",
+    "google/zip_reader.h",
+  ]
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  deps = [
+    ":minizip",
+    "//base",
+  ]
+}
+
+static_library("compression_utils") {
+  sources = [
+    "google/compression_utils.cc",
+    "google/compression_utils.h",
+  ]
+  deps = [ ":zlib" ]
+}

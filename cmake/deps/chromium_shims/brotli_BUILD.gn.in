@@ -1,0 +1,41 @@
+# XER prefix unbundle shim for brotli — original vendored file at BUILD.gn.xer_orig
+# Mirrors //build/linux/unbundle/brotli.gn; the linux binary-copy target is
+# replaced with an empty aggregate group (the brotli tool is unused by the
+# cefsimple build graph).
+
+config("system_brotli_dec") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  libs = [
+    "@XER_PREFIX@/lib/brotlidec.lib",
+    "@XER_PREFIX@/lib/brotlicommon.lib",
+  ]
+}
+
+config("system_brotli_enc") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  libs = [
+    "@XER_PREFIX@/lib/brotlienc.lib",
+    "@XER_PREFIX@/lib/brotlicommon.lib",
+  ]
+}
+
+source_set("dec") {
+  public_configs = [ ":system_brotli_dec" ]
+}
+
+source_set("enc") {
+  public_configs = [ ":system_brotli_enc" ]
+}
+
+group("headers") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  public_configs = [ ":system_brotli_dec" ]
+}
+
+group("brotli") {
+  public_configs = [ ":system_brotli_dec" ]
+  deps = [
+    ":dec",
+    ":enc",
+  ]
+}

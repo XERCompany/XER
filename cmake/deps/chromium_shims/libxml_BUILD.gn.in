@@ -1,0 +1,52 @@
+# XER prefix unbundle shim for libxml — original vendored file at BUILD.gn.xer_orig
+# Mirrors //build/linux/unbundle/libxml.gn with pkg-config replaced by direct
+# prefix paths. xml2.lib is static: LIBXML_STATIC define matches upstream
+# libxml_config semantics; ws2_32/bcrypt are the windows system deps of libxml2.
+
+config("libxml_config") {
+  cflags = [ "-DLIBXML_STATIC=" ]
+  include_dirs = [
+    "@XER_PREFIX@/include/libxml2",
+    "@XER_PREFIX@/include",
+  ]
+}
+
+config("system_libxml") {
+  configs = [ ":libxml_config" ]
+  libs = [
+    "@XER_PREFIX@/lib/xml2.lib",
+    "ws2_32.lib",
+    "bcrypt.lib",
+  ]
+}
+
+source_set("libxml") {
+  public_configs = [ ":system_libxml" ]
+}
+
+static_library("libxml_utils") {
+  sources = [
+    "chromium/libxml_utils.cc",
+    "chromium/libxml_utils.h",
+  ]
+  configs += [ ":libxml_config" ]
+  public_configs = [ ":system_libxml" ]
+}
+
+static_library("xml_reader") {
+  sources = [
+    "chromium/xml_reader.cc",
+    "chromium/xml_reader.h",
+  ]
+  configs += [ ":libxml_config" ]
+  deps = [ ":libxml_utils" ]
+}
+
+static_library("xml_writer") {
+  sources = [
+    "chromium/xml_writer.cc",
+    "chromium/xml_writer.h",
+  ]
+  configs += [ ":libxml_config" ]
+  deps = [ ":libxml_utils" ]
+}

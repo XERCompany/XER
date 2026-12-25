@@ -27,7 +27,7 @@ endif()
 set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{DEPOT_TOOLS_UPDATE} "0")
 set(ENV{CEF_USE_GN} "1")
-set(ENV{GN_DEFINES} "is_official_build=true use_thin_lto=false chrome_pgo_phase=0 symbol_level=0 is_debug=false is_component_build=true target_cpu=\"x64\"")
+set(ENV{GN_DEFINES} "is_official_build=true use_thin_lto=false chrome_pgo_phase=0 symbol_level=0 is_debug=false is_component_build=true use_system_freetype=true use_system_harfbuzz=true use_system_libjpeg=true target_cpu=\"x64\"")
 set(ENV{GYP_MSVS_VERSION} "2022")
 
 set(automate "${CHROMIUM_WORK}/chromium/src/cef/tools/automate/automate-git.py")

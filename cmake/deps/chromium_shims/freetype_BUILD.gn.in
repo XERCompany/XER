@@ -1,0 +1,27 @@
+# XER prefix unbundle shim for freetype — original vendored file at
+# BUILD.gn.xer_orig. Prefix freetype.pc requires: zlib, libpng, brotlidec and
+# links bz2 — all carried here so final links resolve transitively.
+
+config("xer_freetype_config") {
+  include_dirs = [
+    "@XER_PREFIX@/include/freetype2",
+    "@XER_PREFIX@/include",
+  ]
+  libs = [
+    "@XER_PREFIX@/lib/freetype.lib",
+    "@XER_PREFIX@/lib/bz2.lib",
+    "@XER_PREFIX@/lib/zlibstatic.lib",
+    "@XER_PREFIX@/lib/libpng16_static.lib",
+    "@XER_PREFIX@/lib/brotlidec.lib",
+    "@XER_PREFIX@/lib/brotlicommon.lib",
+  ]
+}
+
+source_set("freetype") {
+  public_configs = [ ":xer_freetype_config" ]
+}
+
+# Some fontation/skia glue references the config-style label directly.
+group("ft_config") {
+  public_configs = [ ":xer_freetype_config" ]
+}

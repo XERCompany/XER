@@ -38,72 +38,47 @@ else()
     set(gclient_cmd "${dt}/gclient")
 endif()
 
-# --- unbundle table ---------------------------------------------------------
-#   name          gn dir under third_party      gn targets            prefix lib (in lib/)         extra include subdir
-# Targets are best-effort for the pinned milestone; a build failure naming a
-# missing //third_party/<dir>:<target> means the shim needs that target added.
-set(XER_UNBUNDLE_LIBS
-    "zlib|zlib|zlib,zlib_x86_simd|zlibstatic.lib|"
-    "libpng|libpng|libpng|libpng16_static.lib|"
-    "libjpeg_turbo|libjpeg_turbo|libjpeg,jpeg,turbojpeg|jpeg-static.lib|"
-    "libwebp|libwebp|webp,libwebp,webpdecoder,webpdemux,webpmux|libwebp.lib,libwebpdecoder.lib,libwebpdemux.lib,libwebpmux.lib|"
-    "libxml|libxml|libxml,xml2|xml2.lib|libxml2"
-    "brotli|brotli|brotli|brotlicommon.lib,brotlidec.lib,brotlienc.lib|"
-    "freetype|freetype|freetype,freetype2|freetype.lib|freetype2"
-    "harfbuzz-ng|harfbuzz-ng|harfbuzz,harfbuzz-subset|harfbuzz.lib,harfbuzz-subset.lib|harfbuzz"
+# --- unbundle shims ---------------------------------------------------------
+# Per-library shim templates live in cmake/deps/chromium_shims/<dir>_BUILD.gn.in
+# and mirror the structure of chromium's own //build/linux/unbundle/*.gn files
+# (exact upstream target names, configs and compiled chromium wrapper sources)
+# with pkg-config substituted by direct prefix paths. Templates use @XER_PREFIX@
+# substituted below. XER_CHROMIUM_SYSTEM_<LIB>=OFF keeps the vendored build.
+set(XER_UNBUNDLE_DIRS
+    zlib
+    libpng
+    libjpeg_turbo
+    libwebp
+    libxml
+    brotli
+    freetype
+    harfbuzz-ng
 )
 
-foreach(spec ${XER_UNBUNDLE_LIBS})
-    string(REPLACE "|" ";" parts "${spec}")
-    list(GET parts 0 libname)
-    list(GET parts 1 gndir)
-    list(GET parts 2 targets)
-    list(GET parts 3 libfiles)
-    list(GET parts 4 incsub)
-    string(TOUPPER "${libname}" LIBUP)
+set(shim_dir "${CMAKE_CURRENT_LIST_DIR}/chromium_shims")
+foreach(gndir ${XER_UNBUNDLE_DIRS})
+    string(TOUPPER "${gndir}" LIBUP)
     string(REPLACE "-" "_" LIBUP "${LIBUP}")
     if(DEFINED XER_CHROMIUM_SYSTEM_${LIBUP} AND NOT XER_CHROMIUM_SYSTEM_${LIBUP})
-        message(STATUS "[chromium] ${libname}: keeping vendored build (disabled)")
+        message(STATUS "[chromium] ${gndir}: keeping vendored build (disabled)")
         continue()
     endif()
     set(gnfile "${src}/third_party/${gndir}/BUILD.gn")
+    set(template "${shim_dir}/${gndir}_BUILD.gn.in")
     if(NOT EXISTS "${gnfile}")
-        message(STATUS "[chromium] ${libname}: no vendored BUILD.gn — skipping")
+        message(STATUS "[chromium] ${gndir}: no vendored BUILD.gn — skipping")
         continue()
     endif()
-    # verify every prefix lib exists before rewriting anything
-    set(libs_ok TRUE)
-    string(REPLACE "," ";" liblist "${libfiles}")
-    string(REPLACE "," ";" targets "${targets}")
-    foreach(lf ${liblist})
-        if(NOT EXISTS "${prefix}/lib/${lf}")
-            message(STATUS "[chromium] ${libname}: missing prefix/lib/${lf} — skipping")
-            set(libs_ok FALSE)
-        endif()
-    endforeach()
-    if(NOT libs_ok)
+    if(NOT EXISTS "${template}")
+        message(STATUS "[chromium] ${gndir}: no shim template — skipping")
         continue()
     endif()
     if(NOT EXISTS "${gnfile}.xer_orig")
         file(COPY_FILE "${gnfile}" "${gnfile}.xer_orig")
     endif()
-    # emit the shim
-    set(shim "# XER prefix unbundle shim — original at BUILD.gn.xer_orig\n")
-    set(incs "\"${prefix}/include\"")
-    if(NOT incsub STREQUAL "")
-        set(incs "${incs}, \"${prefix}/include/${incsub}\"")
-    endif()
-    string(APPEND shim "config(\"xer_prefix_config\") {\n  include_dirs = [ ${incs} ]\n}\n\n")
-    string(REPLACE ";" "," tgtlist "${targets}")
-    foreach(tgt ${targets})
-        string(APPEND shim "source_set(\"${tgt}\") {\n  public_configs = [ \":xer_prefix_config\" ]\n  libs = [\n")
-        foreach(lf ${liblist})
-            string(APPEND shim "    \"${prefix}/lib/${lf}\",\n")
-        endforeach()
-        string(APPEND shim "  ]\n}\n\n")
-    endforeach()
-    file(WRITE "${gnfile}" "${shim}")
-    message(STATUS "[chromium] ${libname}: unbundled -> prefix")
+    set(XER_PREFIX "${prefix}")
+    configure_file("${template}" "${gnfile}" @ONLY)
+    message(STATUS "[chromium] ${gndir}: unbundled -> prefix")
 endforeach()
 
 # --- gclient runhooks --------------------------------------------------------

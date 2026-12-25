@@ -1,0 +1,45 @@
+# XER prefix unbundle shim for libwebp — original vendored file at BUILD.gn.xer_orig
+# Mirrors //build/linux/unbundle/libwebp.gn. Prefix libwebp.lib carries enc+dec;
+# demux/mux/sharpyuv are separate prefix libs, all linked through every alias.
+
+config("system_libwebp") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  libs = [
+    "@XER_PREFIX@/lib/libwebp.lib",
+    "@XER_PREFIX@/lib/libwebpdemux.lib",
+    "@XER_PREFIX@/lib/libwebpmux.lib",
+    "@XER_PREFIX@/lib/libsharpyuv.lib",
+  ]
+}
+
+config("system_libsharpyuv") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  libs = [ "@XER_PREFIX@/lib/libsharpyuv.lib" ]
+}
+
+source_set("libwebp_webp") {
+  public_configs = [ ":system_libwebp" ]
+}
+
+source_set("libwebp_sharpyuv") {
+  public_configs = [ ":system_libsharpyuv" ]
+}
+
+group("libwebp") {
+  deps = [ ":libwebp_webp" ]
+}
+
+# Aliases for targets referenced by a handful of chromium consumers. All of
+# them resolve to the same prefix binaries — the full lib carries every symbol.
+foreach(alias,
+        [
+          "libwebp_dec",
+          "libwebp_enc",
+          "libwebp_dsp",
+          "libwebp_demux",
+          "libwebp_mux",
+        ]) {
+  source_set(alias) {
+    public_configs = [ ":system_libwebp" ]
+  }
+}
