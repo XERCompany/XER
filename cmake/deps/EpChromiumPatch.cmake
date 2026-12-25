@@ -32,6 +32,11 @@ endif()
 set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{DEPOT_TOOLS_UPDATE} "0")
 set(ENV{CHROME_HEADLESS} "1")
+if(CMAKE_HOST_WIN32)
+    set(gclient_cmd "${dt}/gclient.bat")
+else()
+    set(gclient_cmd "${dt}/gclient")
+endif()
 
 # --- unbundle table ---------------------------------------------------------
 #   name          gn dir under third_party      gn targets            prefix lib (in lib/)         extra include subdir
@@ -105,7 +110,7 @@ endforeach()
 if(NOT EXISTS "${WORK}/chromium/.xer_hooks_done")
     message(STATUS "[chromium] gclient runhooks (llvm-build + hermetic toolchain)")
     execute_process(
-        COMMAND gclient runhooks
+        COMMAND "${gclient_cmd}" runhooks
         WORKING_DIRECTORY "${WORK}/chromium"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out ERROR_VARIABLE err)

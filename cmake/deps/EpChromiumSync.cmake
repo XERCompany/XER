@@ -52,6 +52,11 @@ set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{DEPOT_TOOLS_UPDATE} "0")
 # cipd/vpython need to know windows is fine without a domain controller.
 set(ENV{CHROME_HEADLESS} "1")
+if(CMAKE_HOST_WIN32)
+    set(gclient_cmd "${dt}/gclient.bat")
+else()
+    set(gclient_cmd "${dt}/gclient")
+endif()
 
 # Version-skew repair: newer depot_tools moved the python wrapper into
 # python-bin/ and dropped the root python3.bat that chromium-era scripts
@@ -110,7 +115,7 @@ endif()
 if(NOT EXISTS "${WORK}/chromium/.xer_sync_done")
     message(STATUS "[chromium] gclient sync of DEPS subrepos (~28GB, resumable)")
     execute_process(
-        COMMAND gclient sync --nohooks --no-history -j8
+        COMMAND "${gclient_cmd}" sync --nohooks --no-history -j8
         WORKING_DIRECTORY "${WORK}/chromium"
         RESULT_VARIABLE rc
         OUTPUT_VARIABLE out ERROR_VARIABLE err)
