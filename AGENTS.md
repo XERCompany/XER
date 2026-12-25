@@ -266,20 +266,35 @@ Before marking a task complete:
 - [ ] Performance not degraded
 - [ ] Code follows project conventions
 
-## Chromium/CEF superbuild EP — autonomous pipeline notes
+## Chromium/CEF superbuild EPs — autonomous pipeline notes
 
-The `cef` EP in tools/build-deps builds the browser engine from source.
-Phases (each re-entrant, resume = re-run `cmake --build third_party/.build-deps --target cef`):
-1. **sync** (EpCefSync.cmake): depot_tools full clone (NEVER shallow — cef
-   pins an exact depot_tools commit), pinned cef fetch, then automate-git
-   fetches chromium at `refs/tags/156.0.8078.96` (~30GB, NO bare hash —
-   automate-git crashes parsing the version out of it with IndexError).
-2. **build** (EpCefBuild.cmake): gn+ninja release, hours on cold checkout.
-3. **install** (EpCefInstall.cmake): headers → prefix/include/chromium,
-   full distro layout → prefix/opt/cef. FindCEF is prefix-first.
+Two separate EPs in tools/build-deps (committed ac8500e82..): `chromium`
+(source provisioning) and `cef` (overlay+build+install, DEPENDS chromium).
+Resume = re-run `cmake --build third_party/.build-deps --target cef` — the
+chromium target runs first automatically. Phases, each idempotent:
+1. **EpChromiumSync** (configure): depot_tools full clone pinned to
+   132599ebbd (NEVER shallow), shallow fetch of `refs/tags/156.0.8078.96`
+   (NEVER a bare hash), checkout ~450k files (30-60min on NTFS, lock
+   cleanup built in), then `gclient sync --nohooks --no-history` of all
+   DEPS subrepos (~28GB — v8/skia/angle/dawn are SEPARATE repos, a plain
+   git checkout of src is NOT a complete tree).
+2. **EpChromiumPatch** (build): prefix-unbundle shims — vendored
+   third_party BUILD.gn backed up to .xer_orig and replaced with
+   source_set shims linking prefix libs (zlib/png/jpeg/webp/xml/brotli/
+   freetype/harfbuzz). Kill switch per lib: XER_CHROMIUM_SYSTEM_<LIB>=OFF.
+   Target names in the shims are best-effort — a gn error naming a missing
+   //third_party/<dir>:<target> means add that target to the shim table.
+   Then `gclient runhooks` (llvm-build + hermetic msvc/sdk).
+3. **EpCefOverlay** (cef configure): pinned cef shallow-fetched into
+   src/cef, exec_util cp1252 decode fix.
+4. **EpCefBuild**: automate-git --no-update (patchset+gn+ninja) with
+   is_component_build=true — split dlls. cefsimple target, minimal distrib.
+5. **EpCefInstall**: headers -> prefix/include/chromium, distro -> opt/cef.
 
-Progress check: `du -sh third_party/.build-deps/ep/cef/work/chromium_git`
-grows to ~40GB during sync; logs at
-`third_party/.build-deps/cef-prefix/src/cef-stamp/cef-configure-*.log`.
-Gotchas already fixed: shallow depot_tools (git exit 128), bare chromium
-hash (IndexError). network drops are safe — gclient/ninja resume.
+Work root: `third_party/.build-deps/ep/chromium/work` (depot_tools/,
+chromium/ with .gclient + src/). Progress: `du -sh .../work/chromium`
+grows to ~35GB; stamps .xer_checkout_done/.xer_sync_done/.xer_hooks_done
+mark completed phases (delete to force re-run). Logs at
+third_party/.build-deps/{chromium,cef}-prefix/src/*-stamp/.
+Gotchas already fixed in-tree: python3.bat version-skew shim, cp1251/cp1252
+decode, depot_tools must be full clone, chromium ref must have slashes.
