@@ -9,11 +9,11 @@
 #                              the old third_party/cef manual provision
 #   lib/cmake/cef/cef-version.cmake   pin provenance
 #
-# Expected -D vars: WORK, PREFIX, CEF_COMMIT, CEF_BRANCH
+# Expected -D vars: CHROMIUM_WORK, PREFIX, CEF_COMMIT, CEF_BRANCH
 
-file(GLOB distribs "${WORK}/chromium_git/chromium/src/cef/binary_distrib/cef_binary_*_windows64_minimal")
+file(GLOB distribs "${CHROMIUM_WORK}/chromium/src/cef/binary_distrib/cef_binary_*_windows64_minimal")
 if(NOT distribs)
-    message(FATAL_ERROR "no cef binary_distrib found under ${WORK}/chromium_git — build phase incomplete")
+    message(FATAL_ERROR "no cef binary_distrib found under ${CHROMIUM_WORK} — build phase incomplete")
 endif()
 list(GET distribs 0 distrib)
 message(STATUS "[cef] installing from ${distrib}")

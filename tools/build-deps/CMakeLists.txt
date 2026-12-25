@@ -2569,24 +2569,49 @@ ExternalProject_Add(skia
 ExternalProject_Add_StepDependencies(skia configure
     zlib libpng libjpeg-turbo libwebp expat freetype harfbuzz bzip2 brotli)
 
-# ---- Chromium / CEF (from source, pinned) ----------------------------------
-# The browser engine is built fully from open-source — no prebuilt cef binary
-# distribution. Three scripted phases mirror the skia pattern:
-#   sync    clone depot_tools + cef@pin, fetch chromium@pin, apply cef patches
-#   build   gn gen + ninja (hours cold, incremental on resume)
-#   install headers -> include/chromium, import lib -> lib, runtime -> opt/cef
-# Chromium vendor-builds its own third_party internally; the XER prefix
-# library contract applies to the outer wrapper (libcef_dll_wrapper +
-# XER_Cef*) compiled with the project toolchain against these artifacts.
-# First full sync downloads ~30GB and the cold build needs ~100GB scratch —
-# both phases resume cleanly, so a network drop never restarts from zero.
+# ---- Chromium / CEF (from source, pinned, split EPs) ----------------------
+# Two separate ExternalProjects mirroring how the pieces actually layer:
+#   chromium  source provisioning — depot_tools, shallow pinned chromium,
+#             gclient DEPS sync, prefix-library unbundle shims, hooks.
+#             Chromium links the XER prefix libraries (zlib/png/jpeg/webp/
+#             xml/brotli/freetype/harfbuzz) instead of vendored copies where
+#             the shims apply; the remainder self-hosts inside the tree.
+#   cef       pinned cef overlaid into the tree, patchset + gn + ninja with
+#             is_component_build=true so base/media/blink/content ship as
+#             split dlls under libcef, then minimal distrib + install:
+#             headers -> include/chromium, runtime -> opt/cef.
+# First sync downloads ~30GB and the cold build needs ~100GB scratch — every
+# phase resumes cleanly, so a network drop never restarts from zero.
 if(WIN32)
     set(XER_CEF_BRANCH "8078")
     set(XER_CEF_COMMIT "6028375a4532fb89d23b58635f5c0d3a82c93959")
     set(XER_CHROMIUM_COMMIT "refs/tags/156.0.8078.96")
+    set(XER_DEPOT_TOOLS_PIN "132599ebbd8d22d1b1bd5ea703a6d3bc493edd71")
+
+    set(_chromium_work "${CMAKE_BINARY_DIR}/ep/chromium/work")
+    set(_chromium_env
+        "-DWORK=${_chromium_work}"
+        "-DCHROMIUM_TAG=${XER_CHROMIUM_COMMIT}"
+        "-DDEPOT_TOOLS_PIN=${XER_DEPOT_TOOLS_PIN}"
+        "-DPREFIX=${XER_PREFIX}")
+    ExternalProject_Add(chromium
+        SOURCE_DIR "${_chromium_work}"
+        DOWNLOAD_COMMAND "${CMAKE_COMMAND}" -E make_directory "${_chromium_work}"
+        UPDATE_COMMAND ""
+        PATCH_COMMAND ""
+        CONFIGURE_COMMAND "${CMAKE_COMMAND}" ${_chromium_env}
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpChromiumSync.cmake"
+        BUILD_COMMAND "${CMAKE_COMMAND}" ${_chromium_env}
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpChromiumPatch.cmake"
+        INSTALL_COMMAND ""
+        LOG_CONFIGURE TRUE LOG_BUILD TRUE
+        USES_TERMINAL_CONFIGURE TRUE USES_TERMINAL_BUILD TRUE
+    )
+
     set(_cef_work "${CMAKE_BINARY_DIR}/ep/cef/work")
     set(_cef_env
         "-DWORK=${_cef_work}"
+        "-DCHROMIUM_WORK=${_chromium_work}"
         "-DCEF_BRANCH=${XER_CEF_BRANCH}"
         "-DCEF_COMMIT=${XER_CEF_COMMIT}"
         "-DCHROMIUM_COMMIT=${XER_CHROMIUM_COMMIT}"
@@ -2598,11 +2623,12 @@ if(WIN32)
         UPDATE_COMMAND ""
         PATCH_COMMAND ""
         CONFIGURE_COMMAND "${CMAKE_COMMAND}" ${_cef_env}
-            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefSync.cmake"
+            -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefOverlay.cmake"
         BUILD_COMMAND "${CMAKE_COMMAND}" ${_cef_env}
             -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefBuild.cmake"
         INSTALL_COMMAND "${CMAKE_COMMAND}" ${_cef_env}
             -P "${CMAKE_SOURCE_DIR}/../../cmake/deps/EpCefInstall.cmake"
+        DEPENDS chromium
         LOG_CONFIGURE TRUE LOG_BUILD TRUE LOG_INSTALL TRUE
         USES_TERMINAL_CONFIGURE TRUE USES_TERMINAL_BUILD TRUE
     )
