@@ -422,9 +422,9 @@ bool RasterizeSvgIcon(const std::string& svg_utf8, int out_size,
             const char* c = vb.c_str();
             const char* e = c + vb.size();
             double a, b, cw, ch;
-            if (ReadNum(c, e, &a) && ReadNum(c, e, &b) &&
-                ReadNum(c, e, &cw) && ReadNum(c, e, &ch) && cw > 0 &&
-                ch > 0) {
+            if ((c = ReadNum(c, e, &a)) && (c = ReadNum(c, e, &b)) &&
+                (c = ReadNum(c, e, &cw)) && (c = ReadNum(c, e, &ch)) &&
+                cw > 0 && ch > 0) {
                 vx = a;
                 vy = b;
                 vw = cw;
