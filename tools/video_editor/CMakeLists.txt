@@ -19,6 +19,7 @@ file(GLOB VIDEO_EDITOR_CORE_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/io/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/extensions/*.cc"
     "${CMAKE_CURRENT_SOURCE_DIR}/photo/*.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/audio_edit/*.cc"
 )
 # Exclude the exe's main() from the core lib glob (it must not be
 # compiled into XER_VideoEditor_Core).
@@ -60,6 +61,7 @@ set(_ve_core_deps
     XER_Helper         # Path/env/jsoncpp helpers
     XER_JsonCpp        # project_store (.xerproj)
     XER_AudioCore      # VST3 host (plugin_wrappers) + DSP
+    XER_ContentVAC     # WASAPI capture (audio_edit recorder)
 )
 
 # Photo workspace core (photo/: TiledDevice/Document/brush/history).

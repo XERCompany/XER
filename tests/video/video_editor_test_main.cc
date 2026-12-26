@@ -26,6 +26,7 @@ int XER_VideoEditor_RunOpsTests();
 int XER_VideoEditor_RunGeneratedExportTests();
 int XER_VideoEditor_RunModel2Tests();
 int XER_VideoEditor_RunTimecodeTests();
+int XER_VideoEditor_RunAudioEditTests();
 int XER_VideoEditor_RunAutosaveTests();
 int XER_VideoEditor_RunMediaPrepTests();
 int XER_VideoEditor_RunSourceEditTests();
@@ -59,6 +60,7 @@ static bool XER_VideoEditor_RunSuiteByName(std::string_view suite) {
     if (suite == "generatedexport") { XER_VideoEditor_RunGeneratedExportTests(); return true; }
     if (suite == "model2") { XER_VideoEditor_RunModel2Tests(); return true; }
     if (suite == "timecode") { XER_VideoEditor_RunTimecodeTests(); return true; }
+    if (suite == "audio_edit") { XER_VideoEditor_RunAudioEditTests(); return true; }
     if (suite == "autosave") { XER_VideoEditor_RunAutosaveTests(); return true; }
     if (suite == "mediaprep") { XER_VideoEditor_RunMediaPrepTests(); return true; }
     if (suite == "sourceedit") { XER_VideoEditor_RunSourceEditTests(); return true; }
@@ -158,6 +160,8 @@ int main(int argc, char** argv) {
     XER_VideoEditor_RunModel2Tests();
     std::fprintf(stderr, "suite: Timecode\n");
     XER_VideoEditor_RunTimecodeTests();
+    std::fprintf(stderr, "suite: AudioEdit\n");
+    XER_VideoEditor_RunAudioEditTests();
     std::fprintf(stderr, "suite: Autosave\n");
     XER_VideoEditor_RunAutosaveTests();
     std::fprintf(stderr, "suite: MediaPrep\n");

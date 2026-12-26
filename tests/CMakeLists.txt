@@ -125,6 +125,7 @@ add_executable(XER_VideoEditor_Tests
     video/video_editor_export_tests.cc
     video/video_editor_export_preset_tests.cc
     video/video_editor_vst3_tests.cc
+    video/video_editor_audio_edit_tests.cc
     video/video_editor_lab_tests.cc
     video/video_editor_lab2_tests.cc
     video/video_editor_playback_tests.cc
