@@ -172,16 +172,26 @@ bool AudioDocument::ReplaceAll(const std::string& label, Pcm with) {
 bool AudioDocument::Process(const std::string& label, Range range,
                             ChannelMask mask, const ProcessFn& fn,
                             std::string* error) {
+    const Range r = Clamp(range, Frames());
+    if (r.Empty()) {
+        if (error != nullptr) *error = "nothing selected";
+        return false;
+    }
+    Pcm part = Slice(*pcm_, r);
+    return ProcessPart(part, mask, fn, error) &&
+           Replace(label, r, std::move(part));
+}
+
+bool AudioDocument::ProcessPart(Pcm& part, ChannelMask mask,
+                                const ProcessFn& fn, std::string* error) {
     const auto fail = [error](const char* text) {
         if (error != nullptr) *error = text;
         return false;
     };
-    const Range r = Clamp(range, Frames());
-    if (r.Empty()) return fail("nothing selected");
-    Pcm part = Slice(*pcm_, r);
-    if (mask == ChannelMask::All || Channels() < 2) {
+    const int channels = part.Channels();
+    if (mask == ChannelMask::All || channels < 2) {
         if (!fn(part, error)) return false;
-        if (part.Channels() != Channels()) {
+        if (part.Channels() != channels) {
             return fail("effect changed the channel count");
         }
     } else {
@@ -196,7 +206,7 @@ bool AudioDocument::Process(const std::string& label, Range range,
         }
         part.ch[c] = std::move(lane.ch[0]);
     }
-    return Replace(label, r, std::move(part));
+    return true;
 }
 
 bool AudioDocument::Delete(Range range) {
@@ -228,14 +238,15 @@ bool AudioDocument::Silence(Range range, ChannelMask mask) {
     });
 }
 
-bool AudioDocument::Paste(Range over, Pcm clip) {
+bool AudioDocument::Paste(Range over, Pcm clip,
+                          const std::string& label) {
     if (clip.Frames() == 0) return false;
     if (clip.sample_rate != SampleRate() &&
         !Resample(clip, SampleRate(), nullptr)) {
         return false;
     }
     SetChannelCount(clip, Channels());
-    return Replace("Paste", over, std::move(clip));
+    return Replace(label, over, std::move(clip));
 }
 
 void AudioDocument::AddMarker(std::int64_t frame, std::string name) {

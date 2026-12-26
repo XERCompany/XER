@@ -38,6 +38,9 @@ const std::vector<WorkspaceLayout>& BuiltinWorkspaces() {
         // own panels.
         {"Photo", false, false, kLeftTabMedia, kRightTabInspector,
          false, 0.0},
+        // Sound editing: the AudioWorkspace band, same arrangement.
+        {"Audio Editor", false, false, kLeftTabMedia, kRightTabInspector,
+         false, 0.0},
     };
     return kWorkspaces;
 }

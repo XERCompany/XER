@@ -217,6 +217,9 @@ struct TimelineHooks {
     // the clip, focuses the Transcript dock and (cache miss)
     // starts the whisper job — media clips only.
     std::function<void(const std::string&)> on_edit_transcript;
+    // Clip context menu "Edit Audio…": opens the clip's sound in the
+    // Audio Editor workspace.
+    std::function<void(const std::string&)> on_edit_audio;
     // Optional gesture bracketing (ui2 addition fulfilling the
     // documented "wrap the burst of same-gesture commits in ONE
     // history macro" requirement above): the surface fires

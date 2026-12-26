@@ -85,6 +85,10 @@ struct Options {
     // (IFileSaveDialog::SetDefaultExtension), no leading dot ("png").
     std::string default_extension;
 
+    // 1-based index into `filters` pre-selected when the dialog opens
+    // (IFileDialog::SetFileTypeIndex). 0 leaves the shell default.
+    int default_filter_index = 0;
+
     CustomControls custom;
 };
 
@@ -103,6 +107,10 @@ struct Result {
     std::vector<std::string> paths;  // UTF-8 absolute paths
     std::string error;               // non-empty on hard failure
     bool used_legacy_fallback = false;  // legacy comdlg32 path ran
+    // 1-based index of the file-type filter the user had selected when
+    // confirming (comdlg nFilterIndex semantics — save dialogs use it to
+    // pick the export format). 0 when unknown or no filters were set.
+    int filter_index = 0;
     CustomResult custom;
 };
 
@@ -129,6 +137,26 @@ std::future<Result> OpenFileReadAsync(Options options);
 std::future<Result> OpenFileWriteAsync(Options options);
 std::future<Result> OpenDirectoryReadAsync(Options options);
 std::future<Result> OpenDirectoryWriteAsync(Options options);
+
+// ---- media filter presets ------------------------------------------------
+// Ready-made filter sets for the XER Studio pickers (video/photo/audio
+// editors). Each set is ordered most-specific first; append "All files"
+// with WithAllFiles() when the picker should still accept anything.
+namespace Presets {
+
+// Video containers the XER FFmpeg build decodes.
+std::vector<Filter> VideoFiles();
+// Audio files the audio editor imports/exports.
+std::vector<Filter> AudioFiles();
+// Still images the photo editor + bin understand (incl. exr/dpx).
+std::vector<Filter> ImageFiles();
+// One combined "Media" entry covering video+audio+image patterns —
+// the bin import dialog uses this so mixed multi-select just works.
+std::vector<Filter> MediaFiles();
+// Returns a copy of `filters` with the "All files" (*.*) entry appended.
+std::vector<Filter> WithAllFiles(std::vector<Filter> filters);
+
+}  // namespace Presets
 
 // ---- non-interactive helpers (CI-testable) -------------------------------
 

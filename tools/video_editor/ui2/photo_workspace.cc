@@ -16,9 +16,9 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
-#include <commdlg.h>
 #endif
 
+#include "content/opendialog/opendialog.h"
 #include "debug/debug_map_ui.h"
 #include "helper/path_utils.h"
 #include "icon_helpers.h"
@@ -183,55 +183,6 @@ private:
     std::unique_ptr<ph::LayerNode> node_;
 };
 
-#ifdef _WIN32
-std::wstring FilterSpec(const wchar_t* name, const wchar_t* pattern) {
-    std::wstring filter = name;
-    filter.push_back(L'\0');
-    filter += pattern;
-    filter.push_back(L'\0');
-    filter += L"All files";
-    filter.push_back(L'\0');
-    filter += L"*.*";
-    filter.push_back(L'\0');
-    filter.push_back(L'\0');
-    return filter;
-}
-
-std::wstring PickOpenFileW(HWND owner, const std::wstring& filter,
-                           const wchar_t* title) {
-    wchar_t file[MAX_PATH] = L"";
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
-    ofn.lpstrFilter = filter.c_str();
-    ofn.lpstrFile = file;
-    ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = title;
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetOpenFileNameW(&ofn)) return {};
-    return file;
-}
-
-std::wstring PickSaveFileW(HWND owner, const std::wstring& filter,
-                           const wchar_t* title, const wchar_t* extension,
-                           const std::wstring& initial_name) {
-    wchar_t file[MAX_PATH] = L"";
-    if (!initial_name.empty()) {
-        wcscpy_s(file, initial_name.c_str());
-    }
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = owner;
-    ofn.lpstrFilter = filter.c_str();
-    ofn.lpstrFile = file;
-    ofn.nMaxFile = MAX_PATH;
-    ofn.lpstrTitle = title;
-    ofn.lpstrDefExt = extension;
-    ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-    if (!GetSaveFileNameW(&ofn)) return {};
-    return file;
-}
-#endif
 
 // "New Photo Document" dialog body: W × H scrub fields the host reads
 // back on confirm.
@@ -1954,19 +1905,17 @@ void PhotoWorkspace::NewDocumentDialog() {
 }
 
 void PhotoWorkspace::OpenDialog() {
-#ifdef _WIN32
-    const std::wstring picked = PickOpenFileW(
-        nullptr,
-        FilterSpec(L"Photo documents and images",
-                   L"*.xerphoto;*.png;*.jpg;*.jpeg;*.jpe;*.bmp;"
-                   L"*.webp;*.tif;*.tiff;*.gif;*.avif;*.psd;*.ora"),
-        L"Open photo document or image");
-    if (picked.empty()) return;
-    OpenPath(XER::Helper::Path::ToUtf8(
-        std::filesystem::path(picked)));
-#else
-    SetStatus("File dialogs are Windows-only", true);
-#endif
+    namespace OD = XER::Content::OpenDialog;
+    OD::Options options;
+    options.title = "Open photo document or image";
+    options.filters = OD::Presets::WithAllFiles(
+        {{"Photo documents and images",
+          "*.xerphoto;*.png;*.jpg;*.jpeg;*.jpe;*.bmp;*.webp;*.tif;*.tiff;"
+          "*.gif;*.avif;*.psd;*.ora"},
+         {"XER Photo Document", "*.xerphoto"}});
+    const OD::Result result = OD::OpenFileRead(options);
+    if (!result.confirmed || result.paths.empty()) return;
+    OpenPath(result.paths.front());
 }
 
 bool PhotoWorkspace::OpenPath(const std::string& utf8_path) {
@@ -2009,21 +1958,18 @@ bool PhotoWorkspace::Save(bool choose_path) {
     }
     std::string path = doc_path_;
     if (choose_path || path.empty()) {
-#ifdef _WIN32
-        const std::wstring initial =
-            XER::Helper::Path::FromUtf8(
-                doc_name_.empty() ? "Untitled.xerphoto"
-                                  : doc_name_ + ".xerphoto")
-                .wstring();
-        const std::wstring picked = PickSaveFileW(
-            nullptr, FilterSpec(L"XER Photo Document", L"*.xerphoto"),
-            L"Save photo document", L"xerphoto", initial);
-        if (picked.empty()) return false;
-        path = XER::Helper::Path::ToUtf8(std::filesystem::path(picked));
-#else
-        SetStatus("Save dialogs are Windows-only", true);
-        return false;
-#endif
+        namespace OD = XER::Content::OpenDialog;
+        OD::Options options;
+        options.title = "Save photo document";
+        options.filters = OD::Presets::WithAllFiles(
+            {{"XER Photo Document", "*.xerphoto"}});
+        options.default_name = doc_name_.empty()
+                                   ? "Untitled.xerphoto"
+                                   : doc_name_ + ".xerphoto";
+        options.default_extension = "xerphoto";
+        const OD::Result result = OD::OpenFileWrite(options);
+        if (!result.confirmed || result.paths.empty()) return false;
+        path = XER::Helper::Path::NormalizeUtf8Path(result.paths.front());
     }
     std::string err;
     if (!ph::SaveDocument(*doc_, path, &err)) {
@@ -2043,16 +1989,18 @@ bool PhotoWorkspace::ExportPng() {
         SetStatus("No document to export", true);
         return false;
     }
-#ifdef _WIN32
-    const std::wstring picked = PickSaveFileW(
-        nullptr, FilterSpec(L"PNG image", L"*.png"), L"Export PNG",
-        L"png",
-        XER::Helper::Path::FromUtf8(
-            doc_name_.empty() ? "Untitled.png" : doc_name_ + ".png")
-            .wstring());
-    if (picked.empty()) return false;
+    namespace OD = XER::Content::OpenDialog;
+    OD::Options options;
+    options.title = "Export PNG";
+    options.filters =
+        OD::Presets::WithAllFiles({{"PNG image", "*.png"}});
+    options.default_name =
+        doc_name_.empty() ? "Untitled.png" : doc_name_ + ".png";
+    options.default_extension = "png";
+    const OD::Result result = OD::OpenFileWrite(options);
+    if (!result.confirmed || result.paths.empty()) return false;
     const std::string path =
-        XER::Helper::Path::ToUtf8(std::filesystem::path(picked));
+        XER::Helper::Path::NormalizeUtf8Path(result.paths.front());
     std::string err;
     if (!doc_->SavePng(path, &err)) {
         SetStatus("Export failed: " + err, true);
@@ -2060,10 +2008,6 @@ bool PhotoWorkspace::ExportPng() {
     }
     SetStatus("Exported " + Basename(path));
     return true;
-#else
-    SetStatus("Export dialogs are Windows-only", true);
-    return false;
-#endif
 }
 
 // ---- undo -------------------------------------------------------------------

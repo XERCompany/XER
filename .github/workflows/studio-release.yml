@@ -97,38 +97,141 @@ jobs:
           $dlls = (Get-ChildItem "$BIN/*.dll" -ErrorAction SilentlyContinue).Count
           Write-Host "deployed dlls: $dlls"
 
-      - name: Package dist zip
+      - name: Package dist zip + ffmpeg bin zip + checksums
         shell: pwsh
         env:
           TAG: ${{ env.RELEASE_TAG }}
         run: |
+          $ErrorActionPreference = 'Stop'
           $TAG = $env:TAG
           $src = 'out/build/windows-deps/dist/video_editor'
           $zip = "xer-studio-windows-x64-$TAG.zip"
           Compress-Archive -Path "$src/*" -DestinationPath $zip -Force
-          Get-Item $zip | Format-List Name, Length
+          # Stable asset name — wget/curl flows and the choco package
+          # resolve releases/latest/download/xer-studio-windows-x64.zip
+          # without knowing the tag.
+          Copy-Item $zip 'xer-studio-windows-x64.zip'
 
-      - name: Publish release asset
+          # FFmpeg companion: the three ff tools out of the deps prefix.
+          # The studio links the same libraries statically, but cli users
+          # want the standalone transcoding binaries beside the editor.
+          New-Item -ItemType Directory -Force 'out/ffmpeg-bin/bin' |
+            Out-Null
+          Copy-Item 'third_party/prefix/bin/ffmpeg.exe',
+            'third_party/prefix/bin/ffplay.exe',
+            'third_party/prefix/bin/ffprobe.exe' 'out/ffmpeg-bin/bin/'
+          Compress-Archive -Path 'out/ffmpeg-bin/bin' `
+            -DestinationPath 'xer-ffmpeg-bin-windows-x64.zip' -Force
+
+          # SHA-256 manifest for the installer scripts / choco verifier.
+          Remove-Item checksums.txt -ErrorAction SilentlyContinue
+          foreach ($f in @($zip, 'xer-studio-windows-x64.zip',
+                           'xer-ffmpeg-bin-windows-x64.zip')) {
+            $h = (Get-FileHash $f -Algorithm SHA256).Hash.ToLower()
+            Add-Content checksums.txt "$h  $f"
+          }
+          Get-Content checksums.txt
+          Get-Item $zip, 'xer-ffmpeg-bin-windows-x64.zip' |
+            Format-List Name, Length
+
+      - name: Publish release assets
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}
         run: |
           set -euo pipefail
-          asset="xer-studio-windows-x64-$TAG.zip"
-          test -f "$asset"
+          assets=(
+            "xer-studio-windows-x64-$TAG.zip"
+            "xer-studio-windows-x64.zip"
+            "xer-ffmpeg-bin-windows-x64.zip"
+            "checksums.txt"
+          )
+          for a in "${assets[@]}"; do test -f "$a"; done
           notes="XER Studio $TAG — portable windows-x64 package \
             (clang-cl + xwin, static /MT, custom XER FFmpeg). \
-            Smoke suite + TZ extension checks passed in CI."
-          gh release create "$TAG" "$asset" \
+            Video editor + photo editor + audio editor; \
+            xer-ffmpeg-bin zip carries ffmpeg/ffplay/ffprobe. \
+            Smoke suite + TZ extension checks passed in CI. \
+            choco: xer-studio / wget: packaging/install scripts."
+          gh release create "$TAG" "${assets[@]}" \
             --title "XER Studio $TAG" \
             --notes "$notes" \
             --target "$GITHUB_SHA" || \
-            gh release upload "$TAG" "$asset" --clobber || {
+            gh release upload "$TAG" "${assets[@]}" --clobber || {
               # Parallel jobs can race the initial release creation.
               for attempt in 1 2 3 4 5; do
                 sleep 2
-                gh release upload "$TAG" "$asset" --clobber && exit 0
+                gh release upload "$TAG" "${assets[@]}" --clobber && \
+                  exit 0
               done
               exit 1
             }
+
+  # ---- distribution channels: chocolatey + nuget -------------------------
+  # Both self-skip when their API-key secrets are absent, so forks and
+  # first-time setups still run the release green. The packages wrap the
+  # release zip published above — see packaging/README.md.
+  publish-choco:
+    name: chocolatey (xer-studio, xer-ffmpeg)
+    needs: windows-x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pack + push chocolatey packages
+        shell: pwsh
+        env:
+          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrEmpty($env:CHOCO_API_KEY)) {
+            Write-Host 'CHOCO_API_KEY secret not set — skipping chocolatey publish'
+            exit 0
+          }
+          choco apikey --api-key $env:CHOCO_API_KEY `
+            --source https://push.chocolatey.org/
+          $version = $env:TAG.TrimStart('v')
+          choco pack packaging/choco/xer-studio/xer-studio.nuspec `
+            --version $version --out-directory out/choco
+          choco push "out/choco/xer-studio.$version.nupkg" `
+            --source https://push.chocolatey.org/
+          # xer-ffmpeg follows the ffmpeg-v* tag — pack it only when the
+          # ffmpeg binaries actually ship on this release.
+          if (Test-Path 'packaging/choco/xer-ffmpeg/xer-ffmpeg.nuspec') {
+            choco pack packaging/choco/xer-ffmpeg/xer-ffmpeg.nuspec `
+              --out-directory out/choco
+          }
+
+  publish-nuget:
+    name: nuget.org (XER.FFmpeg)
+    needs: windows-x64
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Pack + push XER.FFmpeg
+        shell: pwsh
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          TAG: ${{ env.RELEASE_TAG }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrEmpty($env:NUGET_API_KEY)) {
+            Write-Host 'NUGET_API_KEY secret not set — skipping nuget publish'
+            exit 0
+          }
+          # Stage the ffmpeg dev payload straight from the deps prefix:
+          # bin/lib/include mirrors the ffmpeg-release staging.
+          $P = 'third_party/prefix'
+          if (-not (Test-Path "$P/bin/ffmpeg.exe")) {
+            Write-Host 'deps prefix absent in this job — skipping nuget pack'
+            exit 0
+          }
+          pwsh packaging/nuget/pack-nuget.ps1 -StageDir $P -OutDir out/nuget
+          nuget push out/nuget/XER.FFmpeg.*.nupkg `
+            -ApiKey $env:NUGET_API_KEY `
+            -Source https://api.nuget.org/v3/index.json -SkipDuplicate

@@ -317,15 +317,12 @@ void PlaceholderPanel::Render(Rendering::Renderer& renderer,
     renderer.DrawText(title_, title_rect,
                       {tokens.foreground, Theme::kFontBody, 600});
     if (!description_.empty()) {
-        Layout::Rect desc{b.x + pad, title_rect.y + 24.0f,
-                          b.width - pad * 2.0f, 16.0f};
-        renderer.DrawText(description_, desc,
-                          {tokens.muted, Theme::kFontCaption});
+        const float top = title_.empty() ? b.y + pad : title_rect.y + 24.0f;
+        renderer.DrawText(description_,
+                          {b.x + pad, top, b.width - pad * 2.0f,
+                           std::max(0.0f, b.y + b.height - pad - top)},
+                          {tokens.foreground, Theme::kFontBody});
     }
-    Layout::Rect foot{b.x + pad, b.y + b.height - pad - 14.0f,
-                      b.width - pad * 2.0f, 14.0f};
-    renderer.DrawText("M1 placeholder — surface lands in M2/M3", foot,
-                      {tokens.disabled, Theme::kFontCaption});
 }
 
 void PlaceholderPanel::Layout(const Layout::Rect& bounds) {

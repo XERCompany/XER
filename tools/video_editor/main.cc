@@ -67,6 +67,7 @@
 #include "ui2/ui2_color_mixer_smoke.h" // Ui2ColorMixerSmoke hook
 #include "ui2/ui2_lifecycle_smoke.h"   // Ui2LifecycleSmoke hook
 #include "ui2/render_p0_smoke.h"       // RenderP0Smoke hook
+#include "ui2/audio_workspace.h"
 #include "ui2/photo_workspace.h"      // Ui2PhotoWorkspaceSmoke hook
 #include "ui2/ve_app.h"
 #include "ui2/ve_theme.h"
@@ -1745,6 +1746,9 @@ int main(int argc, char** argv) {
         XER::VideoEditor::Smoke::RegisterCheck(
             "photo_workspace",
             &XER::VideoEditor::Ui2::Ui2PhotoWorkspaceSmoke);
+        XER::VideoEditor::Smoke::RegisterCheck(
+            "audio_workspace",
+            &XER::VideoEditor::Ui2::Ui2AudioWorkspaceSmoke);
 #endif
         return XER::VideoEditor::Smoke::RunAll();
     }
@@ -1792,6 +1796,9 @@ int main(int argc, char** argv) {
         XER::VideoEditor::Smoke::RegisterCheck(
             "photo_workspace",
             &XER::VideoEditor::Ui2::Ui2PhotoWorkspaceSmoke);
+        XER::VideoEditor::Smoke::RegisterCheck(
+            "audio_workspace",
+            &XER::VideoEditor::Ui2::Ui2AudioWorkspaceSmoke);
 #endif
         for (const std::string& name :
              XER::VideoEditor::Smoke::CheckNames()) {

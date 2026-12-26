@@ -160,6 +160,10 @@ public:
         bindings_.push_back(std::move(b));
     }
 
+    // A scope in the `shift` slot used to convert to true and bind
+    // Shift+key globally; pass all three modifiers before a scope.
+    void BindChord(KeyCode, Handler, bool, const char*) = delete;
+
     void ClearBindings() {
         bindings_.clear();
         held_keys_.clear();

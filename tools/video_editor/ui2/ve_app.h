@@ -187,6 +187,9 @@ public:
     // Photo workspace — created lazily when the "Photo" preset is
     // applied; replaces the monitor split as the top-split center.
     class PhotoWorkspace* PhotoWorkspaceView() const;
+    class AudioWorkspace* AudioWorkspaceView() const;
+    // Opens the sound of a timeline clip in the Audio Editor.
+    void EditClipAudio(const std::string& clip_id);
     PreviewBinding& ProgramPlayback() { return program_engine_; }
     PreviewBinding& SourcePlayback() { return source_engine_; }
 
@@ -660,6 +663,7 @@ private:
     // Photo workspace band swapped into the top split's center slot
     // while the "Photo" preset is active (photo_mode_).
     std::shared_ptr<class PhotoWorkspace> photo_workspace_;
+    std::shared_ptr<class AudioWorkspace> audio_workspace_;
     std::shared_ptr<TimelineStrip> timeline_;
     std::shared_ptr<StatusStrip> status_;
 
@@ -874,9 +878,15 @@ private:
     bool source_monitor_visible_ = true;
     bool monitors_tabbed_ = false;
     bool photo_mode_ = false;   // "Photo" preset: center = photo band
+    bool audio_mode_ = false;   // "Audio Editor" preset
+    // The user agreed to drop unsaved photo/audio documents on close.
+    bool discard_editors_ = false;
     double timeline_fraction_ = 0.32;
 
     void EnsurePhotoWorkspace();
+    void EnsureAudioWorkspace();
+    void ReceiveAudioEdit(const std::string& path,
+                          const std::string& clip_id);
 };
 
 }  // namespace XER::VideoEditor::Ui2

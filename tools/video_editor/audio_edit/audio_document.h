@@ -73,13 +73,17 @@ public:
     bool ReplaceAll(const std::string& label, Pcm with);
     bool Process(const std::string& label, Range range, ChannelMask mask,
                  const ProcessFn& fn, std::string* error = nullptr);
+    // The masked half of Process() on a detached slice, so a worker thread
+    // can run it and hand the result to Replace().
+    static bool ProcessPart(Pcm& part, ChannelMask mask,
+                            const ProcessFn& fn, std::string* error);
 
     bool Delete(Range range);
     bool Trim(Range range);
     bool Silence(Range range, ChannelMask mask = ChannelMask::All);
     // Converts rate/channels to the document's before inserting. A
     // non-empty `over` is replaced.
-    bool Paste(Range over, Pcm clip);
+    bool Paste(Range over, Pcm clip, const std::string& label = "Paste");
 
     const std::vector<AudioMarker>& Markers() const { return markers_; }
     void AddMarker(std::int64_t frame, std::string name);

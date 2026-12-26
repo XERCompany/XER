@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>xer-ffmpeg</id>
+    <version>7.1.1.1</version>
+    <packageSourceUrl>https://github.com/XERCompany/XER</packageSourceUrl>
+    <owners>XERCompany</owners>
+    <title>XER FFmpeg (ffmpeg/ffplay/ffprobe)</title>
+    <authors>XERCompany</authors>
+    <projectUrl>https://github.com/XERCompany/XER</projectUrl>
+    <licenseUrl>https://github.com/XERCompany/XER/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>XER FFmpeg — upstream FFmpeg n7.1.1 plus the XER ServerAudio
+bridge (libavxersocket, af_xersocket filter, -xer-* ff tool options). Static
+/MT Windows x64 binaries: ffmpeg.exe, ffplay.exe, ffprobe.exe — zero DLL
+dependencies, drop-in ffmpeg replacement.</description>
+    <summary>Static FFmpeg n7.1.1 binaries with the XER audio-socket bridge</summary>
+    <tags>ffmpeg ffprobe ffplay xer audio video transcoding portable static</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

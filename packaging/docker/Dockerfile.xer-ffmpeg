@@ -1,0 +1,24 @@
+# XER FFmpeg container — static ffmpeg/ffprobe/ffplay (n7.1.1 + XER
+# ServerAudio bridge) on a minimal Debian base.
+#
+# The binaries come from the GitHub release of this repository
+# (xer-ffmpeg-linux-x64.tar.gz) — pinned by TAG, verified against the
+# release checksums.txt. To build the binaries from source instead, see
+# Dockerfile.xer-ffmpeg-build.
+#
+#   docker build -f Dockerfile.xer-ffmpeg -t xer-ffmpeg .
+#   docker run --rm -v %cd%:/work xer-ffmpeg -i input.mp4 output.webm
+#   docker run --rm xer-ffmpeg -version
+ARG TAG=ffmpeg-v7.1.1
+FROM debian:bookworm-slim AS fetch
+ARG TAG
+RUN apt-get update && apt-get install -y --no-install-recommends         ca-certificates curl &&     rm -rf /var/lib/apt/lists/*
+WORKDIR /tmp/xer
+RUN set -eux;     asset="xer-ffmpeg-linux-x64.tar.gz";     base="https://github.com/XERCompany/XER/releases/download/${TAG}";     curl -fsSL -o "$asset" "$base/$asset";     curl -fsSL -o checksums.txt "$base/checksums.txt";     grep "$asset" checksums.txt | sha256sum -c -;     mkdir -p /opt/xer-ffmpeg && tar xzf "$asset" -C /opt/xer-ffmpeg;     ls /opt/xer-ffmpeg
+
+FROM debian:bookworm-slim
+COPY --from=fetch /opt/xer-ffmpeg/ /usr/local/bin/
+RUN ffmpeg -version | head -1 && ffprobe -version | head -1
+WORKDIR /work
+ENTRYPOINT ["ffmpeg"]
+CMD ["-h"]

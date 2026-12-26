@@ -3662,7 +3662,17 @@ bool TimelineSurface::ShowContextMenu(
                         hooks_.on_edit_transcript(id);
                     }
                 };
+                const bool media = et.enabled;
                 items.push_back(std::move(et));
+                if (hooks_.on_edit_audio != nullptr) {
+                    Widgets::ContextMenu::Item ea;
+                    ea.label = "Edit Audio…";
+                    ea.enabled = media ||
+                                 (clip.source.kind == SourceKind::Media &&
+                                  !clip.source_path.empty());
+                    ea.action = [this, id] { hooks_.on_edit_audio(id); };
+                    items.push_back(std::move(ea));
+                }
             }
 
             Widgets::ContextMenu::Item del;

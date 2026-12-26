@@ -1,0 +1,19 @@
+# Full from-source build of the XER FFmpeg binaries using this
+# repository's deps superbuild (ep_automake over FFmpeg n7.1.1 with the
+# xersocket patches). Slow on first run; meant for reproducible builds
+# when the release assets are not trusted or not yet published.
+#
+#   docker build -f Dockerfile.xer-ffmpeg-build -t xer-ffmpeg .
+FROM debian:bookworm AS build
+RUN apt-get update && apt-get install -y --no-install-recommends         build-essential cmake ninja-build git curl ca-certificates         nasm pkg-config python3 &&     rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY tools/build-deps tools/build-deps
+COPY cmake cmake
+RUN cmake -S tools/build-deps -B /build/deps -G Ninja &&     cmake --build /build/deps --target ffmpeg
+
+FROM debian:bookworm-slim
+COPY --from=build /src/third_party/prefix/bin/ffmpeg                   /src/third_party/prefix/bin/ffprobe                   /src/third_party/prefix/bin/ffplay /usr/local/bin/
+RUN ffmpeg -version | head -1
+WORKDIR /work
+ENTRYPOINT ["ffmpeg"]
+CMD ["-h"]

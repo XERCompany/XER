@@ -115,6 +115,24 @@ jobs:
           Compress-Archive -Path "$stage/*" `
             -DestinationPath "out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip" `
             -Force
+
+          # bin-only zip (ffmpeg/ffplay/ffprobe) — the choco package and
+          # the wget installers consume this one; the dev zip above
+          # carries the same exes plus headers/libs/pkgconfig.
+          Compress-Archive -Path "$stage/bin" `
+            -DestinationPath "out/ffmpeg-release/xer-ffmpeg-bin-windows-x64.zip" `
+            -Force
+          Copy-Item "out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip" `
+            "out/ffmpeg-release/xer-ffmpeg-windows-x64.zip"
+
+          # SHA-256 manifest for installer verification.
+          Remove-Item 'out/ffmpeg-release/checksums.txt' -ErrorAction SilentlyContinue
+          foreach ($f in @("xer-ffmpeg-windows-x64-$TAG.zip",
+                           'xer-ffmpeg-windows-x64.zip',
+                           'xer-ffmpeg-bin-windows-x64.zip')) {
+            $h = (Get-FileHash "out/ffmpeg-release/$f" -Algorithm SHA256).Hash.ToLower()
+            Add-Content 'out/ffmpeg-release/checksums.txt' "$h  $f"
+          }
           Get-Item "out/ffmpeg-release/xer-ffmpeg-windows-x64-$TAG.zip" |
             Format-List Name, Length
 
@@ -146,8 +164,12 @@ jobs:
             static /MT windows-x64. Includes ff tools, av*/sw*/xersocket \
             static libraries, headers and pkg-config files."
           tp="out/ffmpeg-release/third_party.zip"
+          binzip="out/ffmpeg-release/xer-ffmpeg-bin-windows-x64.zip"
+          stable="out/ffmpeg-release/xer-ffmpeg-windows-x64.zip"
+          sums="out/ffmpeg-release/checksums.txt"
           test -f "$tp"
-          gh release create "$TAG" "$asset" "$tp" \
+          test -f "$binzip"
+          gh release create "$TAG" "$asset" "$tp" "$binzip" "$stable" "$sums" \
             --title "XER FFmpeg $TAG" \
             --notes "$notes" \
             --target "$GITHUB_SHA" || \

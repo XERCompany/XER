@@ -614,6 +614,11 @@ if(WIN32)
     )
     target_sources(video_editor PRIVATE ${VIDEO_EDITOR_GPU_SOURCES})
     target_link_libraries(video_editor PRIVATE XER_UI_Core)
+    # Modern COM file pickers (content/opendialog) back every open/save
+    # dialog in the shell — project, import, export, photo and audio.
+    if(TARGET XER_ContentOpenDialog)
+        target_link_libraries(video_editor PRIVATE XER_ContentOpenDialog)
+    endif()
     # CEF browser embedding — stub lib when the distribution is absent.
     if(TARGET XER_Cef)
         target_link_libraries(video_editor PRIVATE XER_Cef)

@@ -2211,6 +2211,13 @@ PluginDesc Desc(const char* id, const char* name, XER_PluginKind kind,
     return d;
 }
 
+PluginDesc AudioDesc(const char* id, const char* name, XER_ApplyAudioFn fn,
+                     std::vector<XER_ParamDesc> params) {
+    PluginDesc d = Desc(id, name, XER_PLUGIN_AUDIO_FX, nullptr, fn);
+    d.params = std::move(params);
+    return d;
+}
+
 }  // namespace
 
 const std::vector<PluginDesc>& Effects() {
@@ -2480,18 +2487,23 @@ const std::vector<PluginDesc>& Effects() {
             return d;
         }(),
         // ── audio (former xer_audio_fx) ──
-        Desc("xer.af.echo", "Echo", XER_PLUGIN_AUDIO_FX, nullptr,
-             &echo),
-        Desc("xer.af.tremolo", "Tremolo", XER_PLUGIN_AUDIO_FX, nullptr,
-             &tremolo),
-        Desc("xer.af.autopan", "Auto Pan", XER_PLUGIN_AUDIO_FX,
-             nullptr, &autopan),
-        Desc("xer.af.bitcrusher", "Bitcrusher", XER_PLUGIN_AUDIO_FX,
-             nullptr, &bitcrusher),
-        Desc("xer.af.onepole_lp", "Lowpass", XER_PLUGIN_AUDIO_FX,
-             nullptr, &onepole_lp),
-        Desc("xer.af.soft_clip", "Soft Clip", XER_PLUGIN_AUDIO_FX,
-             nullptr, &soft_clip),
+        AudioDesc("xer.af.echo", "Echo", &echo,
+                  {{"delay_ms", 1.f, 2000.f, 350.f},
+                   {"feedback", 0.f, 0.95f, 0.35f},
+                   {"mix", 0.f, 1.f, 0.4f}}),
+        AudioDesc("xer.af.tremolo", "Tremolo", &tremolo,
+                  {{"rate_hz", 0.1f, 20.f, 5.f},
+                   {"depth", 0.f, 1.f, 0.6f}}),
+        AudioDesc("xer.af.autopan", "Auto Pan", &autopan,
+                  {{"rate_hz", 0.1f, 20.f, 1.f},
+                   {"depth", 0.f, 1.f, 0.8f}}),
+        AudioDesc("xer.af.bitcrusher", "Bitcrusher", &bitcrusher,
+                  {{"bits", 1.f, 16.f, 8.f},
+                   {"downsample", 1.f, 64.f, 4.f}}),
+        AudioDesc("xer.af.onepole_lp", "Lowpass", &onepole_lp,
+                  {{"cutoff_hz", 100.f, 18000.f, 4000.f}}),
+        AudioDesc("xer.af.soft_clip", "Soft Clip", &soft_clip,
+                  {{"drive", 1.f, 20.f, 4.f}}),
         // ── audio (AI denoise — GTCRN ONNX, voice_isolate.cc) ──
         [] {
             PluginDesc d =

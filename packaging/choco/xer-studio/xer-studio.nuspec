@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>xer-studio</id>
+    <version>1.0.06</version>
+    <packageSourceUrl>https://github.com/XERCompany/XER</packageSourceUrl>
+    <owners>XERCompany</owners>
+    <title>XER Studio</title>
+    <authors>XERCompany</authors>
+    <projectUrl>https://github.com/XERCompany/XER</projectUrl>
+    <licenseUrl>https://github.com/XERCompany/XER/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>XER Studio — video editor, photo editor and audio editor in one
+portable Windows x64 package. Statically linked (clang-cl + xwin, /MT) with the
+custom XER FFmpeg build inside; no installer, no system dependencies.</description>
+    <summary>Video + photo + audio editor suite (portable, static)</summary>
+    <tags>video-editor photo-editor audio-editor ffmpeg xer portable multimedia</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>

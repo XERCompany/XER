@@ -199,6 +199,13 @@ HRESULT ConfigureDialog(IFileDialog* dialog, const Options& options,
         dialog->SetFileTypes(static_cast<UINT>(filters_w.size()),
                              filters_w.data());
 
+    if (options.default_filter_index >= 1 &&
+        options.default_filter_index <=
+            static_cast<int>(filters_w.size())) {
+        dialog->SetFileTypeIndex(
+            static_cast<UINT>(options.default_filter_index));
+    }
+
     if (!options.default_name.empty())
         dialog->SetFileName(ToWide(options.default_name).c_str());
 
@@ -407,6 +414,9 @@ Result RunOpenFileDialog(const Options& options, bool pick_folders,
         }
     }
 
+    UINT type_index = 0;
+    if (SUCCEEDED(dialog->GetFileTypeIndex(&type_index)))
+        result.filter_index = static_cast<int>(type_index);
     HarvestCustomControls(dialog.Get(), options, result.custom);
     return result;
 }
@@ -451,6 +461,9 @@ Result RunSaveFileDialog(const Options& options) {
         std::string p = ShellItemPath(item.Get());
         if (!p.empty()) result.paths.push_back(std::move(p));
     }
+    UINT type_index = 0;
+    if (SUCCEEDED(dialog->GetFileTypeIndex(&type_index)))
+        result.filter_index = static_cast<int>(type_index);
     HarvestCustomControls(dialog.Get(), options, result.custom);
     return result;
 }
@@ -499,6 +512,7 @@ Result LegacyOpenFile(const Options& options) {
         return result;  // err==0 => user cancelled
     }
     result.confirmed = true;
+    result.filter_index = static_cast<int>(ofn.nFilterIndex);
 
     // Parse the return buffer: either "path\0" (single) or
     // "dir\0file1\0file2\0\0" (multi-select).
@@ -554,6 +568,7 @@ Result LegacySaveFile(const Options& options) {
         return result;
     }
     result.confirmed = true;
+    result.filter_index = static_cast<int>(ofn.nFilterIndex);
     result.paths.push_back(ToUtf8(file_buf.data()));
     return result;
 }
@@ -672,6 +687,41 @@ Result OpenDirectoryWrite(const Options&) { return Unsupported(); }
 // ---- shared, platform-neutral pieces ------------------------------------
 
 namespace XER::Content::OpenDialog {
+
+namespace Presets {
+
+std::vector<Filter> VideoFiles() {
+    return {{"Video", "*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.mxf;*.ts"}};
+}
+
+std::vector<Filter> AudioFiles() {
+    return {{"Audio",
+             "*.wav;*.mp3;*.flac;*.aac;*.ogg;*.m4a;*.opus;*.w64;*.aiff;*.aif"}};
+}
+
+std::vector<Filter> ImageFiles() {
+    return {{"Images",
+             "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.exr;*.dpx"}};
+}
+
+std::vector<Filter> MediaFiles() {
+    return {{"Media",
+             "*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.mxf;*.ts;"
+             "*.mp3;*.wav;*.flac;*.aac;*.ogg;*.m4a;*.opus;*.w64;*.aiff;*.aif;"
+             "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.exr;*.dpx"},
+            {"Video", "*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.mxf;*.ts"},
+            {"Audio",
+             "*.wav;*.mp3;*.flac;*.aac;*.ogg;*.m4a;*.opus;*.w64;*.aiff;*.aif"},
+            {"Images",
+             "*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.exr;*.dpx"}};
+}
+
+std::vector<Filter> WithAllFiles(std::vector<Filter> filters) {
+    filters.push_back({"All files", "*.*"});
+    return filters;
+}
+
+}  // namespace Presets
 
 std::future<Result> OpenFileReadAsync(Options options) {
     return std::async(std::launch::async,
@@ -824,11 +874,26 @@ int RunSelftest(std::string& report) {
               "ValidateOptions: empty filter spec rejected");
     }
 
+    // --- Presets ---
+    {
+        const auto media = Presets::MediaFiles();
+        check(media.size() == 4, "Presets: MediaFiles groups");
+        check(media.front().name == "Media" &&
+                  media.front().spec.find("*.mp4") != std::string::npos &&
+                  media.front().spec.find("*.wav") != std::string::npos &&
+                  media.front().spec.find("*.png") != std::string::npos,
+              "Presets: combined media spec covers av+image");
+        const auto audio = Presets::WithAllFiles(Presets::AudioFiles());
+        check(audio.size() == 2 && audio.back().spec == "*.*",
+              "Presets: WithAllFiles appends wildcard");
+    }
+
     // --- Result plumbing (defaults / confirmed flag contract) ---
     {
         Result r;
         check(!r.confirmed && r.paths.empty() && r.error.empty() &&
-                  !r.used_legacy_fallback && r.custom.combo_index == -1,
+                  !r.used_legacy_fallback && r.custom.combo_index == -1 &&
+                  r.filter_index == 0,
               "Result: zero-init contract");
         r.confirmed = true;
         r.paths.push_back("C:/tmp/a.txt");

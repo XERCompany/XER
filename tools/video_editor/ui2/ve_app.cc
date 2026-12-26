@@ -34,6 +34,7 @@
 #include "media_prep.h"
 #include "monitor_panel.h"
 #include "overlays/toast.h"
+#include "audio_workspace.h"
 #include "photo_workspace.h"
 #include "plugin_host.h"
 #include "project_settings_dialog.h"
@@ -62,13 +63,13 @@
 
 #if defined(_WIN32)
 #include <windows.h>
-// WIN32_LEAN_AND_MEAN keeps these out of <windows.h>:
-#include <commdlg.h>   // GetOpenFileNameW / OPENFILENAMEW
+// WIN32_LEAN_AND_MEAN keeps this out of <windows.h>:
 #include <shellapi.h>  // ShellExecuteW
+#endif
 
+#include "content/opendialog/opendialog.h"
 #include "helper/path_utils.h"
 #include "helper/string_utils.h"
-#endif
 
 namespace XER::VideoEditor::Ui2 {
 namespace {
@@ -92,7 +93,8 @@ std::shared_ptr<PlaceholderPanel> PH(const char* id, const char* title,
 // SetItems list in BuildShell). Used both ways: rail click resolves
 // the name, ApplyWorkspace syncs the rail's active highlight back.
 constexpr std::array<const char*, 7> kRailWorkspaces = {
-    "Editing", "Effects", "Audio", "Color", "Markers", "Photo", "Cut"};
+    "Editing", "Effects", "Audio",  "Color",
+    "Markers", "Photo",   "Audio Editor"};
 
 }  // namespace
 
@@ -112,7 +114,7 @@ VeApp::VeApp(std::string project_path, std::filesystem::path prefs_path)
     if (const WorkspaceLayout* ws = FindWorkspace(prefs_.workspace)) {
         ApplyWorkspace(*ws);   // preset wins over raw fields
     }
-    SetStatus("ui2 shell — M2 monitors + timeline");
+    SetStatus("Ready");
     // `--open <file.xerproj>` + double-click launches: the ctor arg
     // is the real load path now (legacy parity — the arg used to be
     // a display-only prop). Autosave recovery is checked after the
@@ -175,7 +177,7 @@ void VeApp::BuildShell() {
          {"Color", "C", true, false, "fx.color"},
          {"Markers", "M", true, false, "nav.markers"},
          {"Photo", "P", true, false, "bin.kind.image"},
-         {"Lab", "L", true, false, "tab.lab"}});
+         {"Sound", "S", true, false, "audio.waveform"}});
     nav_rail_->SetOnSelect([this](int index) {
         // Rail presets — same WorkspaceLayout data as the switcher.
         if (index >= 0 &&
@@ -367,6 +369,8 @@ void VeApp::RebuildOuterSplit() {
         // "Photo" preset: the photo workspace band takes the center
         // slot the monitor pair otherwise fills.
         top_split_->AddPanel(RP(photo_workspace_, c, 320.0f));
+    } else if (audio_mode_ && audio_workspace_ != nullptr) {
+        top_split_->AddPanel(RP(audio_workspace_, c, 320.0f));
     } else {
         top_split_->AddPanel(RP(monitor_split_, c, 320.0f));
     }
@@ -386,6 +390,83 @@ void VeApp::EnsurePhotoWorkspace() {
     };
     photo_workspace_ = PhotoWorkspace::Create(std::move(hooks));
     photo_workspace_->EnsureDocument();
+}
+
+class AudioWorkspace* VeApp::AudioWorkspaceView() const {
+    return audio_workspace_.get();
+}
+
+void VeApp::EnsureAudioWorkspace() {
+    if (audio_workspace_ != nullptr) return;
+    AudioWorkspace::Hooks hooks;
+    hooks.on_status = [this](const std::string& text, bool is_error) {
+        SetStatus(text, is_error);
+    };
+    hooks.on_send_to_timeline = [this](const std::string& path,
+                                       const std::string& clip_id) {
+        ReceiveAudioEdit(path, clip_id);
+    };
+    audio_workspace_ = AudioWorkspace::Create(std::move(hooks));
+}
+
+void VeApp::EditClipAudio(const std::string& clip_id) {
+    const Clip* clip = FindClip(project_, clip_id);
+    if (clip == nullptr || clip->source_path.empty()) {
+        SetStatus("Select a clip with sound", true);
+        return;
+    }
+    // The edit lands on the audio half of a linked pair; a lone video
+    // clip gets its sound back as a new audio clip.
+    std::string target;
+    for (const Clip& c : project_.clips) {
+        const bool audio =
+            c.track >= 0 &&
+            c.track < static_cast<int>(project_.tracks.size()) &&
+            project_.tracks[static_cast<std::size_t>(c.track)].kind ==
+                TrackKind::Audio;
+        if (audio && (c.id == clip_id ||
+                      (!c.link_group.empty() &&
+                       c.link_group == clip->link_group))) {
+            target = c.id;
+            break;
+        }
+    }
+    const std::string path = clip->source_path;
+    const double begin = clip->in_point;
+    const double end = begin + clip->duration * clip->playback_rate;
+    ApplyWorkspaceByName("Audio Editor");
+    audio_workspace_->GuardUnsaved([this, path, target, begin, end] {
+        audio_workspace_->OpenPath(path, target, begin, end);
+    });
+}
+
+void VeApp::ReceiveAudioEdit(const std::string& path,
+                             const std::string& clip_id) {
+    ImportMediaFiles({path});
+    const CatalogEntry* entry = FindCatalogEntry(path);
+    if (entry == nullptr) return;   // the import reported why
+    ApplyWorkspaceByName("Editing");
+    const Clip* clip = FindClip(project_, clip_id);
+    if (clip == nullptr) {
+        AddMediaToTimelineAt(path, playhead_);
+        return;
+    }
+    Clip updated = *clip;
+    updated.source_path = path;
+    MediaBounds bounds;
+    bounds.duration_seconds = entry->duration_seconds;
+    // The edit may be shorter than the span the clip used.
+    if (updated.in_point >= bounds.duration_seconds) updated.in_point = 0.0;
+    updated.duration = std::min(
+        updated.duration, (bounds.duration_seconds - updated.in_point) /
+                              updated.playback_rate);
+    std::string error;
+    if (!history_->ReplaceClip(clip_id, updated, bounds, &error)) {
+        SetStatus("Could not update the clip: " + error, true);
+        return;
+    }
+    NotifyTimelineChanged();
+    SetStatus("Clip now uses the edited sound");
 }
 
 void VeApp::SyncDockCollapsed() {
@@ -732,6 +813,9 @@ void VeApp::WireTimelineBridge() {
     };
     host.clear_mask = [this](const std::string& clip_id) {
         ClearMaskTrack(clip_id);
+    };
+    host.edit_audio = [this](const std::string& clip_id) {
+        EditClipAudio(clip_id);
     };
     host.ai_slowmo = [this](const std::string& clip_id) {
         StartAiSlowmo(clip_id);
@@ -2097,7 +2181,20 @@ void VeApp::InstallShortcutRouter() {
     if (shortcuts_installed_ || GetTree() == nullptr) return;
     shortcuts_installed_ = true;
     GetTree()->SetKeyHandler(
-        [this](const W::Event& e) { return shortcuts_.HandleEvent(e); });
+        [this](const W::Event& e) {
+            // The photo and audio editors own the keyboard while they are
+            // up; only app-wide Ctrl chords they decline fall through.
+            W::Widget* editor =
+                photo_mode_ ? static_cast<W::Widget*>(photo_workspace_.get())
+                : audio_mode_
+                    ? static_cast<W::Widget*>(audio_workspace_.get())
+                    : nullptr;
+            if (editor != nullptr) {
+                if (editor->HandleEvent(e)) return true;
+                if (!e.is_ctrl) return false;
+            }
+            return shortcuts_.HandleEvent(e);
+        });
 }
 
 void VeApp::BindShellShortcuts() {
@@ -2316,61 +2413,61 @@ void VeApp::BindShellShortcuts() {
                              SourceTogglePlay();
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeSource);
+                         /*ctrl=*/false, false, false, R::kScopeSource);
     shortcuts_.BindChord(W::KeyCode::Space,
                          [this] {
                              ProgramTogglePlay();
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeProgram);
+                         /*ctrl=*/false, false, false, R::kScopeProgram);
     shortcuts_.BindChord(W::KeyCode::ArrowLeft,
                          [this] {
                              SourceStepFrame(-1);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeSource);
+                         /*ctrl=*/false, false, false, R::kScopeSource);
     shortcuts_.BindChord(W::KeyCode::ArrowRight,
                          [this] {
                              SourceStepFrame(1);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeSource);
+                         /*ctrl=*/false, false, false, R::kScopeSource);
     shortcuts_.BindChord(W::KeyCode::ArrowLeft,
                          [this] {
                              ProgramStepFrame(-1);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeProgram);
+                         /*ctrl=*/false, false, false, R::kScopeProgram);
     shortcuts_.BindChord(W::KeyCode::ArrowRight,
                          [this] {
                              ProgramStepFrame(1);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeProgram);
+                         /*ctrl=*/false, false, false, R::kScopeProgram);
     shortcuts_.BindChord(W::KeyCode::Home,
                          [this] {
                              SourceSeek(0.0);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeSource);
+                         /*ctrl=*/false, false, false, R::kScopeSource);
     shortcuts_.BindChord(W::KeyCode::End,
                          [this] {
                              SourceSeek(source_duration_);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeSource);
+                         /*ctrl=*/false, false, false, R::kScopeSource);
     shortcuts_.BindChord(W::KeyCode::Home,
                          [this] {
                              Seek(0.0);
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeProgram);
+                         /*ctrl=*/false, false, false, R::kScopeProgram);
     shortcuts_.BindChord(W::KeyCode::End,
                          [this] {
                              Seek(project_.duration());
                              return true;
                          },
-                         /*ctrl=*/false, R::kScopeProgram);
+                         /*ctrl=*/false, false, false, R::kScopeProgram);
     // Tool letters → the strip's Tabs row (Premiere letters).
     static const struct { char key; int tool; } kToolKeys[] = {
         {'v', 0}, {'c', 1}, {'b', 2}, {'n', 3}, {'y', 4},
@@ -2560,6 +2657,16 @@ void VeApp::ApplyWorkspace(const WorkspaceLayout& ws) {
     // same slot the monitor pair fills in every other preset.
     photo_mode_ = ws.name == "Photo";
     if (photo_mode_) EnsurePhotoWorkspace();
+    if (audio_mode_ && ws.name != "Audio Editor" &&
+        audio_workspace_ != nullptr) {
+        audio_workspace_->StopTransport();
+    }
+    audio_mode_ = ws.name == "Audio Editor";
+    if (audio_mode_) EnsureAudioWorkspace();
+    if (photo_mode_ || audio_mode_) {
+        StopProgramTransport();
+        StopSourceTransport();
+    }
     RebuildOuterSplit();
     // Rebuild the outer split so the preset's timeline share applies.
     // Resizable has no post-hoc size setter; ClearPanels + AddPanel
@@ -3037,45 +3144,24 @@ void VeApp::ImportMediaFiles(const std::vector<std::string>& paths) {
 }
 
 void VeApp::ImportMediaInteractive() {
-#if defined(_WIN32)
-    // Minimal GetOpenFileNameW multi-select picker — the legacy
-    // IFileOpenDialog path ported to the shell (no parent_hwnd_ seam
-    // here; nullptr owner is acceptable for the bin's import).
-    wchar_t buffer[32768] = {};
-    OPENFILENAMEW ofn{};
-    ofn.lStructSize = sizeof(ofn);
-    ofn.lpstrFile = buffer;
-    ofn.nMaxFile = static_cast<DWORD>(std::size(buffer));
-    ofn.lpstrFilter =
-        L"Media\0*.mp4;*.mov;*.mkv;*.avi;*.webm;*.m4v;*.mp3;*.wav;"
-        L"*.flac;*.aac;*.ogg;*.m4a;*.png;*.jpg;*.jpeg;*.bmp;*.gif;"
-        L"*.tif;*.tiff;*.webp;*.exr;*.dpx\0All files\0*.*\0";
-    ofn.lpstrTitle = L"Import media";
-    ofn.Flags = OFN_FILEMUSTEXIST | OFN_ALLOWMULTISELECT |
-                OFN_EXPLORER | OFN_HIDEREADONLY;
-    if (!::GetOpenFileNameW(&ofn)) return;
+    // Modern COM item dialog via content/opendialog — multi-select,
+    // media presets, legacy comdlg32 fallback inside the module.
+    namespace OD = XER::Content::OpenDialog;
+    OD::Options options;
+    options.title = "Import media";
+    options.filters = OD::Presets::WithAllFiles(OD::Presets::MediaFiles());
+    options.multi_select = true;
+    const OD::Result result = OD::OpenFileRead(options);
+    if (!result.confirmed || result.paths.empty()) {
+        if (!result.error.empty()) SetStatus(result.error, true);
+        return;
+    }
     std::vector<std::string> paths;
-    std::wstring dir = buffer;
-    const wchar_t* p = buffer + dir.size() + 1;
-    if (*p == L'\0') {
-        paths.push_back(
-            XER::Helper::Path::NormalizeUtf8Path(
-                XER::Helper::String::WideToUtf8(dir)));
-    } else {
-        while (*p != L'\0') {
-            const std::wstring file = p;
-            const std::filesystem::path full =
-                std::filesystem::path(dir) / file;
-            paths.push_back(
-                XER::Helper::Path::NormalizeUtf8Path(
-                    XER::Helper::String::WideToUtf8(full.wstring())));
-            p += file.size() + 1;
-        }
+    paths.reserve(result.paths.size());
+    for (const std::string& p : result.paths) {
+        paths.push_back(XER::Helper::Path::NormalizeUtf8Path(p));
     }
     ImportMediaFiles(paths);
-#else
-    SetStatus("Import dialog is Windows-only", true);
-#endif
 }
 
 // ---- bin -> timeline ----------------------------------------------------
@@ -4273,6 +4359,32 @@ bool VeApp::RequestClose() {
         close_approved_ = false;
         return true;
     }
+    std::string unsaved;
+    if (photo_workspace_ != nullptr && photo_workspace_->IsDirty()) {
+        unsaved = "the photo \"" + photo_workspace_->DocumentName() + "\"";
+    }
+    if (audio_workspace_ != nullptr && audio_workspace_->IsDirty()) {
+        unsaved += (unsaved.empty() ? "the sound \"" : " and the sound \"") +
+                   audio_workspace_->Doc()->Name() + "\"";
+    }
+    if (!unsaved.empty() && !discard_editors_) {
+        auto body = PlaceholderPanel::Create(
+            "close.editors", "", "Unsaved changes in " + unsaved + ".");
+        auto dialog = W::Dialog::Create("Close without saving?", body,
+                                        "Close", "Cancel");
+        std::weak_ptr<W::Dialog> weak = dialog;
+        dialog->SetOnClosed([this, weak] {
+            const auto d = weak.lock();
+            HideOverlay();
+            if (d == nullptr || !d->WasConfirmed()) return;
+            discard_editors_ = true;
+            if (RequestClose() && on_close_approved_ != nullptr) {
+                on_close_approved_();
+            }
+        });
+        ShowOverlay(dialog);
+        return false;
+    }
     if (!project_dirty_) return true;
     RunCloseGuard([] {}, /*for_window_close=*/true);
     return false;
@@ -4351,52 +4463,33 @@ void VeApp::OpenProjectInteractive() {
     // an op the user just aborted (legacy OpenProject parity).
     RunCloseGuard(
         [this] {
-#if defined(_WIN32)
-            wchar_t buffer[1024] = {};
-            OPENFILENAMEW ofn{};
-            ofn.lStructSize = sizeof(ofn);
-            ofn.lpstrFile = buffer;
-            ofn.nMaxFile = static_cast<DWORD>(std::size(buffer));
-            ofn.lpstrFilter =
-                L"XER project\0*.xerproj\0All files\0*.*\0";
-            ofn.lpstrTitle = L"Open project";
-            ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST |
-                        OFN_NOCHANGEDIR;
-            if (!::GetOpenFileNameW(&ofn)) return;
-            LoadProject(
-                XER::Helper::String::WideToUtf8(buffer));
-#else
-            SetStatus("Open dialog is Windows-only", true);
-#endif
+            namespace OD = XER::Content::OpenDialog;
+            OD::Options options;
+            options.title = "Open project";
+            options.filters = OD::Presets::WithAllFiles(
+                {{"XER project", "*.xerproj"}});
+            const OD::Result result = OD::OpenFileRead(options);
+            if (!result.confirmed || result.paths.empty()) return;
+            LoadProject(result.paths.front());
         },
         /*for_window_close=*/false);
 }
 
 bool VeApp::SaveProject(bool choose_path) {
     if (project_path_.empty() || choose_path) {
-#if defined(_WIN32)
-        const std::wstring suggested = XER::Helper::String::Utf8ToWide(
-            project_name_.empty() ? "untitled.xerproj"
-                                  : project_name_ + ".xerproj");
-        wchar_t buffer[1024] = {};
-        wcsncpy_s(buffer, suggested.c_str(), _TRUNCATE);
-        OPENFILENAMEW ofn{};
-        ofn.lStructSize = sizeof(ofn);
-        ofn.lpstrFile = buffer;
-        ofn.nMaxFile = static_cast<DWORD>(std::size(buffer));
-        ofn.lpstrFilter =
-            L"XER project\0*.xerproj\0All files\0*.*\0";
-        ofn.lpstrTitle = L"Save project";
-        ofn.lpstrDefExt = L"xerproj";
-        ofn.Flags =
-            OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
-        if (!::GetSaveFileNameW(&ofn)) return false;
-        project_path_ = XER::Helper::Path::NormalizeUtf8Path(
-            XER::Helper::String::WideToUtf8(buffer));
-#else
-        SetStatus("Save dialog is Windows-only", true);
-        return false;
-#endif
+        namespace OD = XER::Content::OpenDialog;
+        OD::Options options;
+        options.title = "Save project";
+        options.filters = OD::Presets::WithAllFiles(
+            {{"XER project", "*.xerproj"}});
+        options.default_name = project_name_.empty()
+                                   ? "untitled.xerproj"
+                                   : project_name_ + ".xerproj";
+        options.default_extension = "xerproj";
+        const OD::Result result = OD::OpenFileWrite(options);
+        if (!result.confirmed || result.paths.empty()) return false;
+        project_path_ =
+            XER::Helper::Path::NormalizeUtf8Path(result.paths.front());
     }
     std::string error;
     if (!XER::VideoEditor::ProjectStore::Save(project_, project_path_,
@@ -4460,39 +4553,19 @@ void VeApp::ShowExportDialog() {
     export_form_->SetBrowseHandler(
         [](const std::string& extension,
            const std::string& suggested) -> std::string {
-#if defined(_WIN32)
-            const std::wstring filter =
-                std::wstring(L"Export (*.") +
-                XER::Helper::String::Utf8ToWide(extension) +
-                L")\0*." +
-                XER::Helper::String::Utf8ToWide(extension) +
-                L"\0All files\0*.*\0";
-            wchar_t buffer[1024] = {};
-            const std::wstring wide =
-                XER::Helper::String::Utf8ToWide(
-                    suggested.empty() ? std::string("export.") +
-                                            extension
-                                      : suggested);
-            wcsncpy_s(buffer, wide.c_str(), _TRUNCATE);
-            OPENFILENAMEW ofn{};
-            ofn.lStructSize = sizeof(ofn);
-            ofn.lpstrFile = buffer;
-            ofn.nMaxFile = static_cast<DWORD>(std::size(buffer));
-            ofn.lpstrFilter = filter.c_str();
-            ofn.lpstrTitle = L"Export media";
-            const std::wstring wide_ext =
-                XER::Helper::String::Utf8ToWide(extension);
-            ofn.lpstrDefExt = wide_ext.c_str();
-            ofn.Flags = OFN_OVERWRITEPROMPT | OFN_PATHMUSTEXIST |
-                        OFN_NOCHANGEDIR;
-            if (!::GetSaveFileNameW(&ofn)) return {};
+            namespace OD = XER::Content::OpenDialog;
+            OD::Options options;
+            options.title = "Export media";
+            options.filters = OD::Presets::WithAllFiles(
+                {{"Export (*." + extension + ")", "*." + extension}});
+            options.default_name = suggested.empty()
+                                       ? "export." + extension
+                                       : suggested;
+            options.default_extension = extension;
+            const OD::Result result = OD::OpenFileWrite(options);
+            if (!result.confirmed || result.paths.empty()) return {};
             return XER::Helper::Path::NormalizeUtf8Path(
-                XER::Helper::String::WideToUtf8(buffer));
-#else
-            (void)extension;
-            (void)suggested;
-            return {};
-#endif
+                result.paths.front());
         });
     export_dialog_ =
         W::Dialog::Create("Export", export_form_, "Export", "Cancel");
