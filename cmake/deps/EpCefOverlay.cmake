@@ -17,7 +17,7 @@ if(NOT EXISTS "${src}/BUILD.gn")
 endif()
 
 # Pinned shallow cef fetch straight into the chromium tree.
-if(NOT EXISTS "${src}/cef/patch/patch.py")
+if(NOT EXISTS "${src}/cef/tools/patcher.py")
     message(STATUS "[cef] fetching pinned cef ${CEF_COMMIT} into chromium tree")
     if(EXISTS "${src}/cef")
         file(REMOVE_RECURSE "${src}/cef")

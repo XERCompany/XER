@@ -81,6 +81,25 @@ foreach(gndir ${XER_UNBUNDLE_DIRS})
     message(STATUS "[chromium] ${gndir}: unbundled -> prefix")
 endforeach()
 
+# ffmpeg is opt-in, inverted default: static prefix archives cannot dedupe
+# against a static chromium link anyway, and the chromium fork carries
+# patches a vanilla build lacks. Enable explicitly with
+# -DXER_CHROMIUM_SYSTEM_FFMPEG=ON to experiment.
+if(XER_CHROMIUM_SYSTEM_FFMPEG)
+    set(gnfile "${src}/third_party/ffmpeg/BUILD.gn")
+    set(template "${shim_dir}/ffmpeg_BUILD.gn.in")
+    if(EXISTS "${gnfile}" AND EXISTS "${template}")
+        if(NOT EXISTS "${gnfile}.xer_orig")
+            file(COPY_FILE "${gnfile}" "${gnfile}.xer_orig")
+        endif()
+        set(XER_PREFIX "${prefix}")
+        configure_file("${template}" "${gnfile}" @ONLY)
+        message(STATUS "[chromium] ffmpeg: unbundled -> prefix (opt-in)")
+    endif()
+else()
+    message(STATUS "[chromium] ffmpeg: vendored build (default — opt in via XER_CHROMIUM_SYSTEM_FFMPEG=ON)")
+endif()
+
 # --- gclient runhooks --------------------------------------------------------
 if(NOT EXISTS "${WORK}/chromium/.xer_hooks_done")
     message(STATUS "[chromium] gclient runhooks (llvm-build + hermetic toolchain)")

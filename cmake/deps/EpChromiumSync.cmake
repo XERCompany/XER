@@ -52,6 +52,11 @@ set(ENV{DEPOT_TOOLS_WIN_TOOLCHAIN} "0")
 set(ENV{DEPOT_TOOLS_UPDATE} "0")
 # cipd/vpython need to know windows is fine without a domain controller.
 set(ENV{CHROME_HEADLESS} "1")
+# Chromium paths exceed windows MAX_PATH deep in third_party; inject
+# core.longpaths into every git child without touching any config file.
+set(ENV{GIT_CONFIG_COUNT} "1")
+set(ENV{GIT_CONFIG_KEY_0} "core.longpaths")
+set(ENV{GIT_CONFIG_VALUE_0} "true")
 if(CMAKE_HOST_WIN32)
     set(gclient_cmd "${dt}/gclient.bat")
 else()
@@ -103,7 +108,9 @@ endif()
 # -- 4. .gclient solution file: managed=False so gclient never moves the -----
 # pinned src checkout, but still parses DEPS and syncs all subrepos.
 set(gclient_file "${WORK}/chromium/.gclient")
-file(WRITE "${gclient_file}" "solutions = [\n  {\n    'name': 'src',\n    'url': 'https://chromium.googlesource.com/chromium/src.git',\n    'managed': False,\n    'custom_deps': {},\n    'custom_vars': {\n      'checkout_nacl': False,\n      'checkout_oculus_sdk': False,\n      'checkout_openxr': False,\n      'checkout_libaom': True,\n      'checkout_re2': True,\n      'checkout_instrumented_libraries': False,\n    },\n    'safesync_url': '',\n  },\n]\ntarget_os = []\n")
+file(WRITE "${gclient_file}" "solutions = [\n  {\n    'name': 'src',\n    'url': 'https://chromium.googlesource.com/chromium/src.git',\n    'managed': False,\n    'custom_deps': {
+        'src/docs/website': None,
+    },\n    'custom_vars': {\n      'checkout_nacl': False,\n      'checkout_oculus_sdk': False,\n      'checkout_openxr': False,\n      'checkout_libaom': True,\n      'checkout_re2': True,\n      'checkout_instrumented_libraries': False,\n    },\n    'safesync_url': '',\n  },\n]\ntarget_os = []\n")
 if(CMAKE_HOST_WIN32)
     # newline convention for the gclient parser on windows is lenient, but
     # the file above is written with \n — python accepts both.

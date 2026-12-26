@@ -279,11 +279,18 @@ chromium target runs first automatically. Phases, each idempotent:
    DEPS subrepos (~28GB — v8/skia/angle/dawn are SEPARATE repos, a plain
    git checkout of src is NOT a complete tree).
 2. **EpChromiumPatch** (build): prefix-unbundle shims — vendored
-   third_party BUILD.gn backed up to .xer_orig and replaced with
-   source_set shims linking prefix libs (zlib/png/jpeg/webp/xml/brotli/
-   freetype/harfbuzz). Kill switch per lib: XER_CHROMIUM_SYSTEM_<LIB>=OFF.
-   Target names in the shims are best-effort — a gn error naming a missing
-   //third_party/<dir>:<target> means add that target to the shim table.
+   third_party BUILD.gn backed up to .xer_orig and replaced with shim
+   templates from cmake/deps/chromium_shims/*.gn.in mirroring chromium's
+   own //build/linux/unbundle/*.gn structure (validated against grepped
+   consumer refs: bare //third_party/<dir> labels dominate, GN resolves
+   them to dir-named targets; configs like zlib_config/libjpeg_config
+   must exist; wrapper sources minizip/zip/xml_reader/writer compile in
+   the shim). Wired: zlib/png/jpeg/webp/xml/brotli/freetype/harfbuzz.
+   Kill switch per lib: XER_CHROMIUM_SYSTEM_<LIB>=OFF.
+   Kept vendored: v8 + skia (blink builds against the internal API of
+   the pinned revisions and upstream ships no unbundle file for either);
+   ffmpeg is opt-in through XER_CHROMIUM_SYSTEM_FFMPEG=ON and has never
+   been build-tested — it needs the chromium fork's API and patches.
    Then `gclient runhooks` (llvm-build + hermetic msvc/sdk).
 3. **EpCefOverlay** (cef configure): pinned cef shallow-fetched into
    src/cef, exec_util cp1252 decode fix.

@@ -1,0 +1,31 @@
+# XER prefix unbundle shim for ffmpeg — original vendored file at
+# BUILD.gn.xer_orig. Mirrors //build/linux/unbundle/ffmpeg.gn. OPT-IN ONLY:
+# disabled by default (EpChromiumPatch applies it only when
+# XER_CHROMIUM_SYSTEM_FFMPEG=ON) because the prefix ffmpeg is static-only —
+# static linking copies the objects into libcef either way, so there is no
+# size dedup win, while chromium builds against its own patched fork.
+# Never build-tested — treat it as a starting point.
+
+import("//build/buildflag_header.gni")
+
+buildflag_header("ffmpeg_features") {
+  header = "ffmpeg_features.h"
+  flags = [ "USE_SYSTEM_FFMPEG=true" ]
+}
+
+config("system_ffmpeg") {
+  include_dirs = [ "@XER_PREFIX@/include" ]
+  libs = [
+    "@XER_PREFIX@/lib/libavformat.a",
+    "@XER_PREFIX@/lib/libavcodec.a",
+    "@XER_PREFIX@/lib/libavutil.a",
+    "ws2_32.lib",
+    "bcrypt.lib",
+    "secur32.lib",
+  ]
+}
+
+source_set("ffmpeg") {
+  deps = [ ":ffmpeg_features" ]
+  public_configs = [ ":system_ffmpeg" ]
+}
