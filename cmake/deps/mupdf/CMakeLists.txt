@@ -29,6 +29,12 @@ add_compile_definitions(
     FZ_ENABLE_HTML_ENGINE=0 FZ_ENABLE_HTML=0 FZ_ENABLE_EPUB=0
     FZ_ENABLE_MOBI=0 FZ_ENABLE_FB2=0 FZ_ENABLE_TXT=0 FZ_ENABLE_OFFICE=0)
 
+# fitz/time.c exports its own gettimeofday, and so does librist (pulled in
+# by ffmpeg) — keep mupdf's copy private or both can't link into one exe.
+if(WIN32)
+    add_compile_definitions(gettimeofday=fz_gettimeofday)
+endif()
+
 # deskew_sse.h uses SSE4.1 intrinsics (_mm_cvtepu8_epi32/_mm_mullo_epi32);
 # x64 baseline is SSE2 so the target feature must be enabled explicitly.
 if(WIN32)

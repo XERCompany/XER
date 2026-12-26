@@ -2594,7 +2594,10 @@ if(WIN32)
         "-DCHROMIUM_TAG=${XER_CHROMIUM_COMMIT}"
         "-DDEPOT_TOOLS_PIN=${XER_DEPOT_TOOLS_PIN}"
         "-DPREFIX=${XER_PREFIX}")
+    # Out of ALL, like v8: a plain superbuild (CI, releases) must not pull a
+    # 30 GB checkout. Build with --target chromium / --target cef.
     ExternalProject_Add(chromium
+        EXCLUDE_FROM_ALL TRUE
         SOURCE_DIR "${_chromium_work}"
         DOWNLOAD_COMMAND "${CMAKE_COMMAND}" -E make_directory "${_chromium_work}"
         UPDATE_COMMAND ""
@@ -2618,6 +2621,7 @@ if(WIN32)
         "-DPYTHON=${XER_TOOLCHAINS}/python/tools/python.exe"
         "-DPREFIX=${XER_PREFIX}")
     ExternalProject_Add(cef
+        EXCLUDE_FROM_ALL TRUE
         SOURCE_DIR "${_cef_work}"
         DOWNLOAD_COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cef_work}"
         UPDATE_COMMAND ""
