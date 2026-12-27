@@ -41,9 +41,15 @@ public:
     std::future<AnalysisResult> AnalyzeAudioAsync(const float* audio, size_t frames);
 
     // Async effect processing
+    // Legacy overload uses mono, 48 kHz. The input is copied on submission.
+    // Keep output (frames * channels floats) alive until the future is ready.
     std::future<void> ProcessEffectAsync(const std::string& effect_name,
                                          float* input, float* output,
                                          size_t frames);
+
+    std::future<void> ProcessEffectAsync(const std::string& effect_name,
+                                         const float* input, float* output,
+                                         size_t frames, int channels, int sample_rate);
 
     // Thread pool control
     void Start();

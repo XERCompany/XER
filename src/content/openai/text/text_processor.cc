@@ -47,7 +47,7 @@ std::future<TextAnalysisResult> OpenAITextProcessor::ProcessText(
 
         auto response = client_->CreateChatCompletion(messages, options).get();
 
-        if (!response.choices.empty()) {
+        if (!response.choices.empty() && !response.choices.front().content.empty()) {
             result.processed_text = response.choices[0].content[0].text;
         }
 
@@ -133,7 +133,7 @@ std::future<std::vector<std::string>> OpenAITextProcessor::ExtractEntities(
         auto response = client_->CreateChatCompletion(messages, options).get();
 
         std::vector<std::string> entities;
-        if (!response.choices.empty()) {
+        if (!response.choices.empty() && !response.choices.front().content.empty()) {
             // Parse entities from response
             std::string result = response.choices[0].content[0].text;
             // TODO: Parse entities properly
@@ -196,7 +196,7 @@ std::future<std::pair<float, std::string>> OpenAITextProcessor::AnalyzeSentiment
         float score = 0.0f;
         std::string label = "neutral";
 
-        if (!response.choices.empty()) {
+        if (!response.choices.empty() && !response.choices.front().content.empty()) {
             std::string result = response.choices[0].content[0].text;
             // TODO: Parse sentiment properly
             label = result;

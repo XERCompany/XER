@@ -117,7 +117,7 @@ H::HttpHandler OpenAIServer::WrapRoute(H::HttpHandler handler) {
                const std::map<std::string, std::string>& params)
                -> H::HttpResponse {
         const bool cors = impl_->config_.enable_cors;
-        auto add_cors = [&req, cors](H::HttpResponse& r) {
+        auto add_cors = [cors](H::HttpResponse& r) {
             if (!cors) return;
             r.headers.Set("Access-Control-Allow-Origin", "*");
             r.headers.Set("Access-Control-Allow-Methods",
@@ -174,7 +174,7 @@ H::HttpResponse OpenAIServer::DispatchHttp(
     sreq.client_id = req.remote;
     sreq.headers = FlattenHeaders(req.headers);
     sreq.body = req.body;
-    sreq.parameters = ParseParameters(req.body);
+    if (type != RequestType::kChatCompletion) sreq.parameters = ParseParameters(req.body);
 
     ServerResponse sresp = HandleRequest(sreq).get();
 
@@ -388,6 +388,7 @@ std::future<ServerResponse> OpenAIServer::HandleRequest(const ServerRequest& req
             impl_->stats_.failed_requests++;
         }
 
+        response.request_id = request.request_id;
         impl_->stats_.active_connections--;
         promise.set_value(response);
     });
@@ -395,38 +396,137 @@ std::future<ServerResponse> OpenAIServer::HandleRequest(const ServerRequest& req
     return future;
 }
 
-ServerResponse OpenAIServer::HandleChatCompletion(const ServerRequest& request) {
-    (void)request;
+namespace {
+ServerResponse ChatError(int status, const std::string& message) {
     ServerResponse response;
+    response.status_code = status;
+    response.success = false;
+    response.error_message = message;
+    Json::Value body;
+    body["error"]["message"] = message;
+    body["error"]["type"] = status == 400 ? "invalid_request_error" : "server_error";
+    response.body = Utils::JsonUtils::ToString(body, false);
+    return response;
+}
 
-    if (!impl_->client_) {
-        response.status_code = 503;
-        response.success = false;
-        response.error_message = "OpenAI client not configured";
-        return response;
+// Only accept the non-streaming text subset the client can forward.
+bool ParseChat(const Json::Value& root, std::vector<ChatMessage>& messages,
+               CompletionOptions& options) {
+    if (!root.isObject() || !root["model"].isString() || root["model"].asString().empty() ||
+        !root["messages"].isArray() || root["messages"].empty()) return false;
+    options.model = root["model"].asString();
+    for (const auto& item : root["messages"]) {
+        if (!item.isObject() || !item["role"].isString()) return false;
+        ChatMessage msg{};
+        const auto role = item["role"].asString();
+        if (role == "user") msg.role = MessageRole::kUser;
+        else if (role == "assistant") msg.role = MessageRole::kAssistant;
+        else if (role == "system") msg.role = MessageRole::kSystem;
+        else if (role == "tool" && item["tool_call_id"].isString() &&
+                 !item["tool_call_id"].asString().empty()) {
+            msg.role = MessageRole::kTool;
+            msg.tool_call_id = item["tool_call_id"].asString();
+        } else return false;
+        if (item.isMember("tool_calls")) return false;
+        if (item.isMember("name")) {
+            if (!item["name"].isString()) return false;
+            msg.name = item["name"].asString();
+        }
+        const auto& content = item["content"];
+        if (content.isString()) {
+            msg.content.push_back({ContentType::kText, content.asString(), {}, {}, {}});
+        } else if (content.isArray() && !content.empty()) {
+            for (const auto& part : content) {
+                if (!part.isObject() || part["type"] != "text" || !part["text"].isString())
+                    return false;
+                msg.content.push_back({ContentType::kText, part["text"].asString(), {}, {}, {}});
+            }
+        } else return false;
+        messages.push_back(std::move(msg));
     }
+    for (const auto& key : root.getMemberNames()) {
+        const auto& value = root[key];
+        if (key == "model" || key == "messages") continue;
+        if (key == "stream") {
+            if (!value.isBool() || value.asBool()) return false;
+        } else if (key == "user" && value.isString()) {
+            options.user = value.asString();
+        } else if (key == "stop") {
+            if (value.isString()) options.stop.push_back(value.asString());
+            else if (value.isArray() && !value.empty() && value.size() <= 4) {
+                for (const auto& stop : value) {
+                    if (!stop.isString()) return false;
+                    options.stop.push_back(stop.asString());
+                }
+            } else return false;
+        } else if (key == "n" || key == "max_tokens" || key == "max_completion_tokens") {
+            if (!value.isInt() || value.asInt() <= 0) return false;
+            if (key == "n") options.n = value.asInt();
+            else if (key == "max_tokens") options.max_tokens = value.asInt();
+            else options.max_completion_tokens = value.asInt();
+        } else if (value.isNumeric()) {
+            const double x = value.asDouble();
+            if (key == "temperature" && x >= 0 && x <= 2) options.temperature = value.asFloat();
+            else if (key == "top_p" && x >= 0 && x <= 1) options.top_p = value.asFloat();
+            else if (key == "presence_penalty" && x >= -2 && x <= 2)
+                options.presence_penalty = value.asFloat();
+            else if (key == "frequency_penalty" && x >= -2 && x <= 2)
+                options.frequency_penalty = value.asFloat();
+            else return false;
+        } else return false;
+    }
+    return !(options.max_tokens && options.max_completion_tokens);
+}
+}  // namespace
 
-    // TODO: Parse request body for messages and options
+ServerResponse OpenAIServer::HandleChatCompletion(const ServerRequest& request) {
+    Json::CharReaderBuilder builder;
+    Json::CharReaderBuilder::strictMode(&builder.settings_);
+    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
+    Json::Value root;
+    std::string errors;
     std::vector<ChatMessage> messages;
     CompletionOptions options;
+    try {
+        if (!reader->parse(request.body.data(), request.body.data() + request.body.size(),
+                           &root, &errors) || !ParseChat(root, messages, options)) {
+            return ChatError(400, "Invalid or unsupported non-streaming text chat request");
+        }
+    } catch (const Json::Exception&) {
+        return ChatError(400, "Invalid chat JSON");
+    }
+    if (!impl_->client_) return ChatError(503, "OpenAI client not configured");
 
-    auto completion = impl_->client_->CreateChatCompletion(messages, options).get();
+    CompletionResponse completion;
+    try {
+        completion = impl_->client_->CreateChatCompletion(messages, options).get();
+    } catch (const std::exception&) {
+        return ChatError(502, "Chat provider request failed");
+    }
+    if (completion.id == "error" || completion.choices.empty())
+        return ChatError(502, "Invalid chat provider response");
 
-    std::stringstream ss;
-    ss << "{\"id\":\"" << completion.id << "\","
-       << "\"model\":\"" << completion.model << "\","
-       << "\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\""
-       << (completion.choices.empty() ? "" : completion.choices[0].content[0].text)
-       << "\"}}],"
-       << "\"usage\":{\"prompt_tokens\":" << completion.usage.prompt_tokens
-       << ",\"completion_tokens\":" << completion.usage.completion_tokens
-       << ",\"total_tokens\":" << completion.usage.total_tokens << "}}";
-
-    response.body = ss.str();
-    response.content_type = "application/json";
-    response.status_code = 200;
-    response.success = true;
-
+    Json::Value body;
+    body["id"] = completion.id;
+    body["model"] = completion.model;
+    body["object"] = completion.object;
+    body["created"] = completion.created;
+    for (size_t i = 0; i < completion.choices.size(); ++i) {
+        Json::Value choice;
+        choice["index"] = static_cast<Json::ArrayIndex>(i);
+        choice["message"]["role"] = "assistant";
+        std::string text;
+        for (const auto& part : completion.choices[i].content) text += part.text;
+        choice["message"]["content"] = text;
+        choice["finish_reason"] = i < completion.finish_reasons.size()
+            ? completion.finish_reasons[i] : completion.finish_reason;
+        body["choices"].append(std::move(choice));
+    }
+    body["usage"]["prompt_tokens"] = completion.usage.prompt_tokens;
+    body["usage"]["completion_tokens"] = completion.usage.completion_tokens;
+    body["usage"]["total_tokens"] = completion.usage.total_tokens;
+    ServerResponse response;
+    response.body = Utils::JsonUtils::ToString(body, false);
     return response;
 }
 

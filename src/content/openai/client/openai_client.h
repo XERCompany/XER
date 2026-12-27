@@ -89,7 +89,7 @@ public:
 private:
     Config config_;
     class Impl;
-    std::unique_ptr<Impl> impl_;
+    std::shared_ptr<Impl> impl_;
 };
 
 // Factory for creating clients

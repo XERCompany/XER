@@ -790,9 +790,9 @@ bool AudioSourceLoader::Load(
 	if (options.strict_mp3_input && !IsStrictMp3Input(options.input_path, error_out)) {
 		return false;
 	}
-	if (options.target_sample_rate <= 0 || options.raw_sample_rate <= 0) {
+	if (options.target_sample_rate < 0 || options.raw_sample_rate <= 0) {
 		if (error_out != nullptr) {
-			*error_out = "audio normalization sample rate must be positive";
+			*error_out = "invalid audio normalization sample rate";
 		}
 		return false;
 	}
@@ -821,6 +821,8 @@ bool AudioSourceLoader::Load(
 		}
 	}
 
+	const int target_rate = options.target_sample_rate == 0
+		? decoded_audio.sample_rate : options.target_sample_rate;
 	const int target_channels = options.target_channels <= 0
 		? static_cast<int>(decoded_audio.channels.size())
 		: options.target_channels;
@@ -835,7 +837,7 @@ bool AudioSourceLoader::Load(
 	if (!ResamplePlanar(
 			decoded_audio.channels,
 			decoded_audio.sample_rate,
-			options.target_sample_rate,
+			target_rate,
 			options.resample_quality,
 			&resampled_channels,
 			error_out)) {
@@ -853,7 +855,7 @@ bool AudioSourceLoader::Load(
 	}
 
 	output->samples = std::move(normalized_audio);
-	output->sample_rate = options.target_sample_rate;
+	output->sample_rate = target_rate;
 	output->channels = target_channels;
 	output->original_sample_rate = decoded_audio.sample_rate;
 	output->original_channels = static_cast<int>(decoded_audio.channels.size());

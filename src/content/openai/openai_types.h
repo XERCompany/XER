@@ -120,13 +120,14 @@ struct CompletionOptions {
     std::vector<Tool> tools;
     std::string tool_choice = "auto";
     int seed = -1;
+    int max_completion_tokens = 0;
 };
 
 // Response structure
 struct CompletionResponse {
     std::string id;
     std::string object;
-    int created;
+    int created = 0;
     std::string model;
     std::vector<ChatMessage> choices;
     struct Usage {
@@ -134,8 +135,9 @@ struct CompletionResponse {
         int completion_tokens;
         int total_tokens;
     };
-    Usage usage;
+    Usage usage{};
     std::string finish_reason;
+    std::vector<std::string> finish_reasons;
 };
 
 // Image generation response

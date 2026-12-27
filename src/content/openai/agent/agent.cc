@@ -68,7 +68,7 @@ void BaseAgent::ProcessAsync(
             }
 
             // Add to memory if enabled
-            if (config_.enable_memory && !response.choices.empty()) {
+            if (config_.enable_memory && !response.choices.empty() && !response.choices.front().content.empty()) {
                 MemoryEntry memory;
                 memory.content = response.choices[0].content[0].text;
                 memory.timestamp = std::to_string(std::time(nullptr));

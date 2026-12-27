@@ -4,12 +4,12 @@
 # check. Agents and humans use this after any merge or refactor;
 # exit code is non-zero when any check fails.
 #
-#   pwsh tools/check_all.ps1 [-Preset windows-clang-msys2] [-Quick]
+#   pwsh tools/check_all.ps1 [-Preset windows-deps] [-Quick]
 #
 # -Quick skips the slow binaries (video_editor --smoke, scanner).
 
 param(
-    [string]$Preset = "windows-clang-msys2",
+    [string]$Preset = "windows-deps",
     [switch]$Quick
 )
 
@@ -25,20 +25,40 @@ if (-not (Test-Path $bin)) {
 $failed = 0
 $results = @()
 
-function Invoke-Check([string]$name, [string]$exe, [string[]]$args_, [int]$timeoutSec = 120) {
+function Invoke-Check([string]$name, [string]$exe, [string[]]$args_, [int]$timeoutSec = 120, [switch]$Required) {
     $path = Join-Path $bin $exe
     if (-not (Test-Path $path)) {
-        $script:results += "SKIP  $name  (no $exe)"
+        if ($Required) {
+            $script:results += "FAIL  $name  (missing $exe)"
+            $script:failed = 1
+        } else {
+            $script:results += "SKIP  $name  (no $exe)"
+        }
         return
     }
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $path
+    $psi.WorkingDirectory = $bin
+    if ($name -eq "XER_Media_Smoke") {
+        $prefixBin = Join-Path $root "third_party/prefix/bin"
+        if (Test-Path -LiteralPath (Join-Path $prefixBin "ffmpeg.exe")) {
+            $psi.EnvironmentVariables["PATH"] = "$prefixBin;$env:PATH"
+        }
+    }
     $psi.Arguments = ($args_ -join ' ')
     $psi.UseShellExecute = $false
     $psi.CreateNoWindow = $true
+    if ($name -eq "XER_AsyncIO_Regression") { $psi.EnvironmentVariables["ENGINE_ASYNC_IO_WORKERS"] = "2" }
+    if ($name -eq "XER_Chat_Loopback") { $psi.EnvironmentVariables["ENGINE_ASYNC_IO_WORKERS"] = "1" }
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    $proc = [System.Diagnostics.Process]::Start($psi)
+    try {
+        $proc = [System.Diagnostics.Process]::Start($psi)
+    } catch {
+        $script:results += "FAIL  $name  ($($_.Exception.Message))"
+        $script:failed = 1
+        return
+    }
     # Drain pipes asynchronously BEFORE waiting — a child that fills
     # the 4KB pipe buffer blocks on write and deadlocks a parent that
     # is only waiting for exit.
@@ -57,6 +77,11 @@ function Invoke-Check([string]$name, [string]$exe, [string[]]$args_, [int]$timeo
     $proc.Dispose()
     if ($code -eq 0) {
         $script:results += "PASS  $name"
+        foreach ($line in ($out -split "`n")) {
+            if ($line -match "^SKIP[: ]") {
+                $script:results += "      $($line.Trim())"
+            }
+        }
     } else {
         $script:results += "FAIL  $name  exit=$code"
         $script:failed = 1
@@ -68,10 +93,12 @@ function Invoke-Check([string]$name, [string]$exe, [string[]]$args_, [int]$timeo
 
 Write-Host "== check_all [$Preset] =="
 
-Invoke-Check "XER_UI_Tests"      "XER_UI_Tests.exe"      @()
-Invoke-Check "XER_Media_Smoke"   "XER_Media_Smoke.exe"   @()
-Invoke-Check "EngineScanVST3"    "EngineScanVST3.exe"    @()
+Invoke-Check "XER_UI_Tests"      "XER_UI_Tests.exe"      @() -Required
+Invoke-Check "XER_Media_Smoke"   "XER_Media_Smoke.exe"   @() -Required
+Invoke-Check "XER_AsyncIO_Regression" "XER_AsyncIO_Regression.exe" @() 45 -Required
+Invoke-Check "XER_Chat_Loopback" "XER_Chat_Loopback.exe" @() 30 -Required
 if (-not $Quick) {
+    Invoke-Check "EngineScanVST3"    "EngineScanVST3.exe"    @()
     Invoke-Check "video_editor --smoke" "video_editor.exe" @("--smoke") 30
     Invoke-Check "sd --help"            "sd.exe"           @("--help") 30
     Invoke-Check "preview"              "preview.exe"      @("--help") 15
@@ -82,4 +109,5 @@ $pass = ($results | Where-Object { $_ -like "PASS*" }).Count
 $fail = ($results | Where-Object { $_ -like "FAIL*" }).Count
 $skip = ($results | Where-Object { $_ -like "SKIP*" }).Count
 Write-Host "== $pass passed, $fail failed, $skip skipped =="
+if (($pass + $fail) -eq 0) { exit 1 }
 exit $failed

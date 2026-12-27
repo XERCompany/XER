@@ -15,7 +15,7 @@ namespace Core {
 struct AudioSourceLoadOptions {
 	std::filesystem::path input_path;
 	int raw_sample_rate = 44100;
-	int target_sample_rate = 44100;
+	int target_sample_rate = 44100;  // 0 preserves the decoded sample rate.
 	int target_channels = 1;
 	ResampleQuality resample_quality = ResampleQuality::HIGH;
 	bool strict_mp3_input = false;

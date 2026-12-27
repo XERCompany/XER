@@ -163,3 +163,30 @@ target_link_libraries(XER_OpenDialog_Smoke PRIVATE
 target_include_directories(XER_OpenDialog_Smoke PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_compile_features(XER_OpenDialog_Smoke PRIVATE cxx_std_23)
 add_test(NAME XER_OpenDialog_Smoke COMMAND XER_OpenDialog_Smoke)
+
+# Exercise the same process-wide pool across media and conversion, even in YA builds.
+add_executable(XER_AsyncIO_Regression
+    async_io_regression.cc
+    ../src/media/demuxer/async_data_source.cc
+    ../src/media/demuxer/file_data_source.cc
+    ../src/video/frame.cc
+    ../src/video/clip_frame_cache.cc
+    ../tools/video_editor/l2_frame_cache.cc)
+target_compile_features(XER_AsyncIO_Regression PRIVATE cxx_std_23)
+target_include_directories(XER_AsyncIO_Regression PRIVATE
+    ../src ../src/video ../tools/video_editor)
+target_link_libraries(XER_AsyncIO_Regression PRIVATE XER_AsyncIO XER_Cache XER_Helper XER_AudioCore)
+if(TARGET XER_ContentFormatConv)
+    target_link_libraries(XER_AsyncIO_Regression PRIVATE XER_ContentFormatConv)
+    target_compile_definitions(XER_AsyncIO_Regression PRIVATE XER_TEST_FORMATCONV=1)
+endif()
+add_test(NAME XER_AsyncIO_Regression COMMAND XER_AsyncIO_Regression)
+set_tests_properties(XER_AsyncIO_Regression PROPERTIES TIMEOUT 45
+    ENVIRONMENT "ENGINE_ASYNC_IO_WORKERS=2")
+
+add_executable(XER_Chat_Loopback chat_loopback.cc)
+target_compile_features(XER_Chat_Loopback PRIVATE cxx_std_23)
+target_link_libraries(XER_Chat_Loopback PRIVATE XER_OpenAI)
+add_test(NAME XER_Chat_Loopback COMMAND XER_Chat_Loopback)
+set_tests_properties(XER_Chat_Loopback PROPERTIES TIMEOUT 30
+    ENVIRONMENT "ENGINE_ASYNC_IO_WORKERS=1")

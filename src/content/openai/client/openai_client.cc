@@ -40,7 +40,7 @@ public:
 
 OpenAIClient::OpenAIClient(const Config& config)
     : config_(config),
-      impl_(std::make_unique<Impl>(config)) {
+      impl_(std::make_shared<Impl>(config)) {
 }
 
 OpenAIClient::~OpenAIClient() = default;
@@ -49,26 +49,7 @@ std::future<CompletionResponse> OpenAIClient::CreateChatCompletion(
     const std::vector<ChatMessage>& messages,
     const CompletionOptions& options) {
 
-    std::promise<CompletionResponse> promise;
-    auto future = promise.get_future();
-
-    CreateChatCompletionAsync(
-        messages,
-        options,
-        [&promise](const CompletionResponse& response) {
-            promise.set_value(response);
-        },
-        [&promise](const APIError& error) {
-            // Convert error to response with error info
-            CompletionResponse response;
-            response.id = "error";
-            response.choices.push_back({MessageRole::kAssistant,
-                {{ContentType::kText, error.message}}, "", {}, ""});
-            promise.set_value(response);
-        }
-    );
-
-    return future;
+    return CreateChatCompletionAsync(messages, options);
 }
 
 std::future<CompletionResponse> OpenAIClient::CreateChatCompletionAsync(
@@ -77,33 +58,30 @@ std::future<CompletionResponse> OpenAIClient::CreateChatCompletionAsync(
     CompletionCallback on_complete,
     ErrorCallback on_error) {
 
-    std::promise<CompletionResponse> promise;
-    auto future = promise.get_future();
-
-    impl_->thread_pool_.Enqueue([this, messages, options, on_complete, on_error, promise = std::move(promise)]() mutable {
+    auto execute = [impl = impl_, messages, options, on_complete, on_error]() {
         // Rate limiting check
-        if (impl_->rate_limit_ > 0) {
-            int current = impl_->request_count_.fetch_add(1);
-            if (current >= impl_->rate_limit_) {
+        if (impl->rate_limit_ > 0) {
+            int current = impl->request_count_.fetch_add(1);
+            if (current >= impl->rate_limit_) {
                 // Wait for rate limit reset (simplified)
                 std::this_thread::sleep_for(std::chrono::seconds(60));
-                impl_->request_count_.store(0);
+                impl->request_count_.store(0);
             }
         }
 
         // Build HTTP request using XER network subsystem
         XER::Network::Url::URLRequest request;
-        request.url = impl_->config_.base_url + "/chat/completions";
+        request.url = impl->config_.base_url + "/chat/completions";
         request.method = "POST";
         
         // Build JSON body from messages and options
-        std::string body = impl_->BuildChatCompletionBody(messages, options);
+        std::string body = impl->BuildChatCompletionBody(messages, options);
         request.body.assign(body.begin(), body.end());
         
         // Set headers
-        request.headers["Authorization"] = "Bearer " + impl_->config_.api_key;
+        request.headers["Authorization"] = "Bearer " + impl->config_.api_key;
         request.headers["Content-Type"] = "application/json";
-        request.headers["User-Agent"] = impl_->config_.user_agent;
+        request.headers["User-Agent"] = impl->config_.user_agent;
 
         // Execute HTTP transaction
         XER::Network::Http::HttpTransaction transaction;
@@ -111,13 +89,15 @@ std::future<CompletionResponse> OpenAIClient::CreateChatCompletionAsync(
 
         CompletionResponse response;
 
-        if (result.ok) {
+        if (result.ok && result.status_code >= 200 && result.status_code < 300) {
             // Parse response
             const std::string resp_body(result.response.body.begin(),
                                         result.response.body.end());
-            response = impl_->ParseChatCompletionResponse(resp_body);
+            response = impl->ParseChatCompletionResponse(resp_body);
         } else {
-            // Handle error
+            if (result.error.empty()) {
+                result.error = "Chat HTTP status " + std::to_string(result.status_code);
+            }
             response.id = "error";
             response.object = "chat.completion";
             response.created = static_cast<int>(std::time(nullptr));
@@ -129,25 +109,31 @@ std::future<CompletionResponse> OpenAIClient::CreateChatCompletionAsync(
             
             ChatMessage error_msg;
             error_msg.role = MessageRole::kAssistant;
-            error_msg.content.push_back({ContentType::kText, result.error});
+            error_msg.content.push_back({ContentType::kText, result.error, {}, {}, {}});
             response.choices.push_back(error_msg);
         }
 
         // Update usage stats
         {
-            std::lock_guard<std::mutex> lock(impl_->usage_mutex_);
-            impl_->usage_stats_.total_requests++;
-            impl_->usage_stats_.total_tokens += response.usage.total_tokens;
-            impl_->usage_stats_.total_prompt_tokens += response.usage.prompt_tokens;
-            impl_->usage_stats_.total_completion_tokens += response.usage.completion_tokens;
+            std::lock_guard<std::mutex> lock(impl->usage_mutex_);
+            impl->usage_stats_.total_requests++;
+            impl->usage_stats_.total_tokens += response.usage.total_tokens;
+            impl->usage_stats_.total_prompt_tokens += response.usage.prompt_tokens;
+            impl->usage_stats_.total_completion_tokens += response.usage.completion_tokens;
         }
 
-        if (on_complete) {
+        if (response.id == "error" && on_error) {
+            on_error(APIError{result.error, "http_error", "", std::to_string(result.status_code)});
+        } else if (on_complete) {
             on_complete(response);
         }
-        promise.set_value(response);
-    });
-
+        return response;
+    };
+    std::packaged_task<CompletionResponse()> task(std::move(execute));
+    auto future = task.get_future();
+    // A server worker waits for this result on the very same pool.
+    if (impl_->thread_pool_.IsWorkerThread()) task();
+    else impl_->thread_pool_.Enqueue(std::move(task));
     return future;
 }
 
@@ -346,6 +332,8 @@ std::string OpenAIClient::Impl::BuildChatCompletionBody(
             case MessageRole::kTool: role_str = "tool"; break;
         }
         JsonUtils::AddToObject(msg_obj, "role", role_str);
+        if (!msg.name.empty()) msg_obj["name"] = msg.name;
+        if (!msg.tool_call_id.empty()) msg_obj["tool_call_id"] = msg.tool_call_id;
         
         // Content
         Json::Value content_array = JsonUtils::CreateArray();
@@ -363,6 +351,8 @@ std::string OpenAIClient::Impl::BuildChatCompletionBody(
     JsonUtils::AddToObject(root, "messages", messages_array);
     
     // Add options
+    if (options.max_completion_tokens > 0) root["max_completion_tokens"] = options.max_completion_tokens;
+    if (!options.user.empty()) root["user"] = options.user;
     if (options.temperature != 1.0f) {
         JsonUtils::AddToObject(root, "temperature", options.temperature);
     }
@@ -501,13 +491,19 @@ CompletionResponse OpenAIClient::Impl::ParseChatCompletionResponse(
         assistant_msg.role = MessageRole::kAssistant;
         
         Json::Value message = JsonUtils::GetObject(choice, "message");
-        Json::Value content = JsonUtils::GetArray(message, "content");
-        
-        for (const auto& content_item : content) {
-            std::string text = JsonUtils::GetString(content_item, "text", "");
-            assistant_msg.content.push_back({ContentType::kText, text});
+        const auto& content = message["content"];
+        if (content.isString()) {
+            assistant_msg.content.push_back({ContentType::kText, content.asString(), {}, {}, {}});
+        } else if (content.isArray()) {
+            for (const auto& part : content) {
+                if (part.isObject() && part["text"].isString()) {
+                    assistant_msg.content.push_back({ContentType::kText, part["text"].asString(), {}, {}, {}});
+                }
+            }
         }
-        
+        response.finish_reasons.push_back(
+            JsonUtils::GetString(choice, "finish_reason", response.finish_reason));
+        if (response.choices.empty()) response.finish_reason = response.finish_reasons.front();
         response.choices.push_back(assistant_msg);
     }
     
