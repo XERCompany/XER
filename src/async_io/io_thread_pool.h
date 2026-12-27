@@ -25,7 +25,10 @@ public:
     IOThreadPool &operator=(const IOThreadPool &) = delete;
 
     void Start();
+    // Drains accepted work. Must be called outside this pool.
     void Stop();
+    bool IsWorkerThread() const;
+    // Throws std::runtime_error on shutdown. Use TryEnqueue for status.
     void Enqueue(std::function<void()> task);
     // Move-only task overload: the queue stores std::function, which requires
     // copyable targets, so the callable is heap-held via shared_ptr and

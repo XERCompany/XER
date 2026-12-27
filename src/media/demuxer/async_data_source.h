@@ -37,12 +37,13 @@ public:
     std::future<std::vector<std::uint8_t>> ReadAtAsync(
         std::uint64_t offset, std::size_t size);
 
-    std::size_t pending_reads() const { return pending_; }
+    std::size_t pending_reads() const { return pending_->load(); }
 
 private:
     AsyncDataSource() = default;
     std::unique_ptr<XER::AsyncIO::IO::Async::AsyncFileReader> reader_;
-    std::atomic<std::size_t> pending_{0};
+    std::shared_ptr<std::atomic<std::size_t>> pending_ =
+        std::make_shared<std::atomic<std::size_t>>(0);
 };
 
 }  // namespace XER::Media

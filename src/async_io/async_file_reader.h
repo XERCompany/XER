@@ -68,7 +68,8 @@ private:
     std::string filepath_;             // empty => no file open
     int64_t file_size_;
     int64_t current_position_;          // advanced by ReadAsync/ReadSync only
-    std::atomic<int> pending_ops_;
+    std::shared_ptr<std::atomic<int>> pending_ops_ = std::make_shared<std::atomic<int>>(0);
+    bool QueueReadLocked(int64_t offset, size_t count, ReadCallback callback);
     std::string last_error_;
 
     bool QueryFileSize();

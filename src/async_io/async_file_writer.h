@@ -16,6 +16,8 @@ class AsyncFileWriter {
 public:
     AsyncFileWriter();
     ~AsyncFileWriter();
+    AsyncFileWriter(const AsyncFileWriter&) = delete;
+    AsyncFileWriter& operator=(const AsyncFileWriter&) = delete;
 
     // File operations
     bool CreateFile(const std::string& filepath, bool append = false);
@@ -41,13 +43,8 @@ public:
     std::string GetLastError() const;
 
 private:
-    mutable std::mutex state_mutex_;
-    void* file_handle_;
-    std::vector<uint8_t> write_buffer_;
-    int64_t bytes_written_;
-    bool is_writing_;
-    int pending_ops_;
-    std::string last_error_;
+    struct State;
+    std::shared_ptr<State> state_;
 };
 
 }  // namespace XER::AsyncIO::IO::Async

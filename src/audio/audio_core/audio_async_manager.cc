@@ -12,9 +12,8 @@ namespace Core {
 
 class AudioAsyncManager::Impl {
 public:
-    Impl() : thread_pool_(XER::AsyncIO::IO::Async::IOThreadPool::GetSharedInstance()) {}
-
-    XER::AsyncIO::IO::Async::IOThreadPool& thread_pool_;
+    // Stop must drain only audio jobs, never the process-wide I/O pool.
+    XER::AsyncIO::IO::Async::IOThreadPool thread_pool_{2};
 };
 
 AudioAsyncManager::AudioAsyncManager() : impl_(std::make_unique<Impl>()) {}

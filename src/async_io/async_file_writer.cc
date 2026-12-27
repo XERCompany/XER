@@ -6,173 +6,148 @@
 
 namespace XER::AsyncIO::IO::Async {
 
-AsyncFileWriter::AsyncFileWriter()
-    : file_handle_(nullptr), bytes_written_(0), is_writing_(false), pending_ops_(0) {}
+struct AsyncFileWriter::State {
+    std::mutex mutex;
+    std::shared_ptr<std::ofstream> file;
+    int64_t bytes_written = 0;
+    bool writing = false;
+    std::string error;
+};
+
+AsyncFileWriter::AsyncFileWriter() : state_(std::make_shared<State>()) {}
 
 AsyncFileWriter::~AsyncFileWriter() {
     CloseFile();
 }
 
 bool AsyncFileWriter::CreateFile(const std::string& filepath, bool append) {
+    std::scoped_lock lock(state_->mutex);
+    if (state_->file) state_->file->close();
+    state_->file.reset();
     try {
-        std::scoped_lock lock(state_mutex_);
-        if (file_handle_ != nullptr) {
-            std::ofstream* existing_file = static_cast<std::ofstream*>(file_handle_);
-            existing_file->flush();
-            existing_file->close();
-            delete existing_file;
-            file_handle_ = nullptr;
-        }
-
-        std::ios::openmode mode = std::ios::binary;
-        if (append) {
-            mode |= std::ios::app;
-        } else {
-            mode |= std::ios::out | std::ios::trunc;
-        }
-
-        std::ofstream* file = new std::ofstream(filepath, mode);
+        auto file = std::make_shared<std::ofstream>(
+            filepath, std::ios::binary | (append ? std::ios::app : std::ios::trunc));
         if (!file->is_open()) {
-            last_error_ = "Failed to create file: " + filepath;
-            delete file;
+            state_->error = "Failed to create file: " + filepath;
             return false;
         }
-
-        file_handle_ = file;
-        bytes_written_ = 0;
+        state_->file = std::move(file);
+        state_->bytes_written = 0;
         return true;
     } catch (const std::exception& e) {
-        last_error_ = std::string("Create exception: ") + e.what();
+        state_->error = std::string("Create exception: ") + e.what();
         return false;
     }
 }
 
 bool AsyncFileWriter::IsFileOpen() const {
-    std::scoped_lock lock(state_mutex_);
-    return file_handle_ != nullptr;
+    std::scoped_lock lock(state_->mutex);
+    return state_->file != nullptr;
 }
 
 void AsyncFileWriter::CloseFile() {
-    std::scoped_lock lock(state_mutex_);
-    if (file_handle_) {
-        std::ofstream* file = static_cast<std::ofstream*>(file_handle_);
-        file->flush();
-        file->close();
-        delete file;
-        file_handle_ = nullptr;
-    }
+    std::scoped_lock lock(state_->mutex);
+    if (state_->file) state_->file->close();
+    state_->file.reset();
 }
 
 bool AsyncFileWriter::WriteAsync(const uint8_t* data, size_t bytes_to_write, WriteCallback callback) {
-    std::ofstream* file = nullptr;
-    {
-        std::scoped_lock lock(state_mutex_);
-        if (!file_handle_) {
-            last_error_ = "File not open";
-            return false;
-        }
-
-        if (is_writing_) {
-            last_error_ = "Write already in progress";
-            return false;
-        }
-
-        is_writing_ = true;
-        ++pending_ops_;
-        file = static_cast<std::ofstream*>(file_handle_);
+    std::scoped_lock lock(state_->mutex);
+    if (!state_->file || state_->writing || (!data && bytes_to_write)) {
+        state_->error = !state_->file ? "File not open" :
+                        state_->writing ? "Write already in progress" : "Invalid buffer";
+        return false;
     }
-
-    std::vector<uint8_t> data_copy(data, data + bytes_to_write);
-
-    IOThreadPool::GetSharedInstance().Enqueue([this, data_copy, callback, file]() {
-        int error_code = 0;
+    std::vector<uint8_t> copy;
+    if (bytes_to_write) copy.assign(data, data + bytes_to_write);
+    // Keep the original stream identity alive across close/reopen.
+    auto job = [state = state_, file = state_->file, bytes = std::move(copy),
+                callback = std::move(callback)] {
+        int error = 1;
         {
-            std::scoped_lock lock(state_mutex_);
-            if (file_handle_ != file) {
-                error_code = 1;
-            } else {
-                file->write(reinterpret_cast<const char*>(data_copy.data()), static_cast<std::streamsize>(data_copy.size()));
-                error_code = file->fail() ? 1 : 0;
-                if (error_code == 0) {
-                    bytes_written_ += static_cast<int64_t>(data_copy.size());
+            std::scoped_lock guard(state->mutex);
+            if (state->file == file) {
+                if (!bytes.empty()) {
+                    file->write(reinterpret_cast<const char*>(bytes.data()),
+                                static_cast<std::streamsize>(bytes.size()));
                 }
+                error = file->fail();
+                if (!error) state->bytes_written += static_cast<int64_t>(bytes.size());
             }
+            state->writing = false;
         }
-
-        if (callback) {
-            callback(error_code, error_code == 0 ? data_copy.size() : 0);
-        }
-
-        std::scoped_lock lock(state_mutex_);
-        is_writing_ = false;
-        --pending_ops_;
-    });
+        if (callback) callback(error, error ? 0 : bytes.size());
+    };
+    if (!IOThreadPool::GetSharedInstance().TryEnqueue(std::move(job))) {
+        state_->error = "I/O pool stopped";
+        return false;
+    }
+    state_->writing = true;
     return true;
 }
 
 bool AsyncFileWriter::WriteSync(const uint8_t* data, size_t bytes_to_write) {
+    std::scoped_lock lock(state_->mutex);
     try {
-        std::scoped_lock lock(state_mutex_);
-        if (!file_handle_) {
-            last_error_ = "File not open";
+        if (!state_->file) {
+            state_->error = "File not open";
             return false;
         }
 
-        std::ofstream* file = static_cast<std::ofstream*>(file_handle_);
+        auto& file = state_->file;
         file->write(reinterpret_cast<const char*>(data), static_cast<std::streamsize>(bytes_to_write));
         
         if (!file->fail()) {
-            bytes_written_ += static_cast<int64_t>(bytes_to_write);
+            state_->bytes_written += static_cast<int64_t>(bytes_to_write);
             return true;
         }
         
-        last_error_ = "Write failed";
+        state_->error = "Write failed";
         return false;
     } catch (const std::exception& e) {
-        last_error_ = std::string("Write exception: ") + e.what();
+        state_->error = std::string("Write exception: ") + e.what();
         return false;
     }
 }
 
 bool AsyncFileWriter::FlushBuffer() {
+    std::scoped_lock lock(state_->mutex);
     try {
-        std::scoped_lock lock(state_mutex_);
-        if (!file_handle_) {
+        if (!state_->file) {
             return false;
         }
 
-        std::ofstream* file = static_cast<std::ofstream*>(file_handle_);
+        auto& file = state_->file;
         file->flush();
         return !file->fail();
     } catch (...) {
-        last_error_ = "Flush failed";
+        state_->error = "Flush failed";
         return false;
     }
 }
 
 size_t AsyncFileWriter::GetBufferedBytes() const {
-    std::scoped_lock lock(state_mutex_);
-    return write_buffer_.size();
+    return 0;  // No separate application-level write buffer.
 }
 
 bool AsyncFileWriter::IsWriting() const {
-    std::scoped_lock lock(state_mutex_);
-    return is_writing_;
+    std::scoped_lock lock(state_->mutex);
+    return state_->writing;
 }
 
 int AsyncFileWriter::GetPendingOperations() const {
-    std::scoped_lock lock(state_mutex_);
-    return pending_ops_;
+    std::scoped_lock lock(state_->mutex);
+    return state_->writing ? 1 : 0;
 }
 
 int64_t AsyncFileWriter::GetBytesWritten() const {
-    std::scoped_lock lock(state_mutex_);
-    return bytes_written_;
+    std::scoped_lock lock(state_->mutex);
+    return state_->bytes_written;
 }
 
 std::string AsyncFileWriter::GetLastError() const {
-    std::scoped_lock lock(state_mutex_);
-    return last_error_;
+    std::scoped_lock lock(state_->mutex);
+    return state_->error;
 }
 
 }  // namespace XER::AsyncIO::IO::Async

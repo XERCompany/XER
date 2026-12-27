@@ -4,6 +4,15 @@
 #include <chrono>
 #include <cctype>
 #include <filesystem>
+#include <future>
+#include <map>
+#include <set>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <system_error>
 
 #include <assimp/Exporter.hpp>
@@ -58,6 +67,20 @@ std::string ResolveExportId(const std::string& format) {
 	return {};
 }
 
+struct PathLess {
+    bool operator()(const fs::path& a, const fs::path& b) const {
+#ifdef _WIN32
+        return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+#else
+        return a < b;
+#endif
+    }
+};
+
+fs::path PathKey(const std::string& path) {
+    return fs::weakly_canonical(fs::absolute(path));
+}
+
 // One file: import -> export. Runs on a pool worker; touches only its own
 // result slot and its own Assimp objects.
 void ConvertOne(const std::string& input, const ConvertOptions& options,
@@ -110,47 +133,90 @@ std::vector<ConvertResult> BatchConverter::ConvertFiles(
 		return results;
 	}
 
-	// Pre-flight: resolve output paths and overwrite policy up front so a
-	// bad batch fails fast instead of after the first file converts.
+	// Check the entire batch before allowing any exporter to open a file.
+	std::set<fs::path, PathLess> sources;
+	std::map<fs::path, std::size_t, PathLess> destinations;
 	for (std::size_t i = 0; i < inputs.size(); ++i) {
-		results[i].input_path = inputs[i];
-		results[i].output_path = OutputPathFor(inputs[i], options);
-		if (results[i].output_path.empty()) {
-			results[i].error = "cannot resolve output path for: " +
-			                   inputs[i];
-			continue;
+		auto& result = results[i];
+		result.input_path = inputs[i];
+		try {
+			if (inputs[i].empty()) {
+				result.error = "empty input";
+				continue;
+			}
+			sources.insert(PathKey(inputs[i]));
+			result.output_path = OutputPathFor(inputs[i], options);
+			if (result.output_path.empty()) {
+				result.error = "cannot resolve output path";
+				continue;
+			}
+			const auto [it, inserted] = destinations.emplace(PathKey(result.output_path), i);
+			if (!inserted) {
+				results[it->second].error = result.error =
+					"duplicate output: " + result.output_path;
+			}
+		} catch (const fs::filesystem_error& e) {
+			result.error = e.what();
 		}
-		if (!options.overwrite && fs::exists(results[i].output_path)) {
-			results[i].error = "output exists (overwrite=false): " +
-			                   results[i].output_path;
+	}
+	for (const auto& [path, index] : destinations) {
+		auto& result = results[index];
+		if (!result.error.empty()) continue;
+		try {
+			if (sources.contains(path)) {
+				result.error = "output overlaps input: " + result.output_path;
+			} else if (fs::exists(path)) {
+				if (!options.overwrite) {
+					result.error = "output exists (overwrite=false): " + result.output_path;
+				} else if (fs::hard_link_count(path) > 1) {
+					result.error = "refusing to overwrite linked file: " + result.output_path;
+				}
+			}
+		} catch (const fs::filesystem_error& e) {
+			result.error = e.what();
 		}
 	}
 
-	Async::IOThreadPool& pool = Async::IOThreadPool::GetSharedInstance();
-
-	// Waves of at most max_parallel tasks; WaitAll drains each wave before
-	// the next is enqueued. max_parallel==0 submits everything at once.
-	const std::size_t wave =
-	    options.max_parallel == 0 ? inputs.size()
-	                              : std::min(options.max_parallel, inputs.size());
+	auto& pool = Async::IOThreadPool::GetSharedInstance();
+	const std::size_t wave = options.max_parallel == 0 ? inputs.size()
+		: std::min(options.max_parallel, inputs.size());
+	using Job = std::packaged_task<ConvertResult()>;
+	std::vector<std::pair<std::size_t, std::future<ConvertResult>>> jobs;
+	jobs.reserve(wave);
 	for (std::size_t begin = 0; begin < inputs.size(); begin += wave) {
-		const std::size_t end = std::min(begin + wave, inputs.size());
+		const auto end = std::min(begin + wave, inputs.size());
+		jobs.clear();
 		for (std::size_t i = begin; i < end; ++i) {
-			if (!results[i].error.empty()) continue;  // pre-flight failure
-			ConvertOptions file_opts = options;
-			file_opts.target_format = format;
-			pool.Enqueue([&, i, file_opts]() mutable {
-				ConvertOne(inputs[i], file_opts, &results[i]);
+			if (!results[i].error.empty()) continue;
+			Job job([result = results[i], options]() mutable {
+				ConvertOne(result.input_path, options, &result);
+				return result;
 			});
+			auto future = job.get_future();
+			// A nested call must not wait for a free worker in its own pool.
+			if (pool.IsWorkerThread()) {
+				job();
+			} else if (!pool.TryEnqueue(std::move(job))) {
+				results[i].error = "conversion pool stopped";
+				continue;
+			}
+			jobs.emplace_back(i, std::move(future));
 		}
-		pool.WaitAll();
+		for (auto& [i, future] : jobs) {
+			try {
+				results[i] = future.get();
+			} catch (const std::exception& e) {
+				results[i].error = e.what();
+			} catch (...) {
+				results[i].error = "conversion failed";
+			}
+		}
 	}
 	return results;
 }
 
 std::string BatchConverter::OutputPathFor(const std::string& input,
                                           const ConvertOptions& options) {
-	std::error_code ec;
 	fs::path in(input);
 	if (in.empty()) return {};
 

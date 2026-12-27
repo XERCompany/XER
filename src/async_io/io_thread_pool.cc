@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <string>
+#include <stdexcept>
 
 #if defined(__linux__)
 #include <pthread.h>
@@ -116,39 +117,43 @@ void IOThreadPool::Start() {
     }
 }
 
+namespace {
+thread_local const IOThreadPool* current_pool = nullptr;
+}
+
+bool IOThreadPool::IsWorkerThread() const {
+    return current_pool == this;
+}
+
 void IOThreadPool::Stop() {
+    if (IsWorkerThread()) {
+        throw std::logic_error("Cannot join the pool from its own worker");
+    }
     {
-        std::lock_guard lock(mutex_);
-        if (!started_) {
+        std::unique_lock lock(mutex_);
+        if (!started_) return;
+        if (stopping_) {
+            idle_cv_.wait(lock, [this] { return !started_ || !stopping_; });
             return;
         }
         stopping_ = true;
     }
     cv_.notify_all();
-    idle_cv_.notify_all();  // wake WaitAll so it can observe shutdown
-
-    for (auto &worker : workers_) {
-        if (worker.joinable()) {
-            worker.join();
-        }
+    for (auto& worker : workers_) {
+        if (worker.joinable()) worker.join();
     }
-    workers_.clear();
     {
         std::lock_guard lock(mutex_);
+        workers_.clear();
         started_ = false;
-        while (!tasks_.empty()) {
-            tasks_.pop();
-        }
-        active_tasks_ = 0;
     }
+    idle_cv_.notify_all();
 }
 
 void IOThreadPool::Enqueue(std::function<void()> task) {
-    {
-        std::lock_guard lock(mutex_);
-        tasks_.push(std::move(task));
+    if (!TryEnqueue(std::move(task))) {
+        throw std::runtime_error("IOThreadPool is stopped");
     }
-    cv_.notify_one();
 }
 
 bool IOThreadPool::TryEnqueue(std::function<void()> task, size_t max_pending) {
@@ -165,7 +170,7 @@ bool IOThreadPool::TryEnqueue(std::function<void()> task, size_t max_pending) {
 void IOThreadPool::WaitAll() {
     std::unique_lock lock(mutex_);
     idle_cv_.wait(lock, [this] {
-        return (!started_ || stopping_) || (tasks_.empty() && active_tasks_ == 0);
+        return tasks_.empty() && active_tasks_ == 0;
     });
 }
 
@@ -185,6 +190,7 @@ bool IOThreadPool::IsRunning() const {
 }
 
 void IOThreadPool::WorkerLoop() {
+    current_pool = this;
     ApplyThreadSettings();
     while (true) {
         std::function<void()> task;
@@ -212,9 +218,8 @@ void IOThreadPool::WorkerLoop() {
         }
         {
             std::lock_guard lock(mutex_);
-            --active_tasks_;
+            if (--active_tasks_ == 0 && tasks_.empty()) idle_cv_.notify_all();
         }
-        idle_cv_.notify_one();
     }
 }
 

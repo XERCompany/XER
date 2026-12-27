@@ -3,11 +3,12 @@
 #include "io_thread_pool.h"
 
 #include <algorithm>
+#include <limits>
 
 namespace XER::AsyncIO::IO::Async {
 
 AsyncFileReader::AsyncFileReader()
-    : file_size_(0), current_position_(0), pending_ops_(0) {}
+    : file_size_(0), current_position_(0) {}
 
 AsyncFileReader::~AsyncFileReader() {
     CloseFile();
@@ -36,6 +37,7 @@ bool AsyncFileReader::OpenFile(const std::string& filepath) {
         file_size_ = static_cast<int64_t>(end);
         return true;
     } catch (const std::exception& e) {
+        std::scoped_lock lock(state_mutex_);
         last_error_ = std::string("Open exception: ") + e.what();
         return false;
     }
@@ -61,63 +63,54 @@ std::unique_ptr<std::ifstream> AsyncFileReader::OpenForRead() const {
 }
 
 bool AsyncFileReader::ReadAsync(size_t bytes_to_read, ReadCallback callback) {
-    int64_t offset;
-    {
-        std::scoped_lock lock(state_mutex_);
-        if (filepath_.empty()) {
-            last_error_ = "File not open";
-            return false;
-        }
-        offset = current_position_;
-        // Reserve the range now so concurrent ReadAsync calls don't overlap.
-        // ReadAsyncAt is preferred for true parallelism (independent offsets).
-        current_position_ += static_cast<int64_t>(bytes_to_read);
-    }
-    return ReadAsyncAt(offset, bytes_to_read, std::move(callback));
+    std::scoped_lock lock(state_mutex_);
+    if (!QueueReadLocked(current_position_, bytes_to_read, std::move(callback))) return false;
+    current_position_ += static_cast<int64_t>(bytes_to_read);
+    return true;
 }
 
 bool AsyncFileReader::ReadAsyncAt(int64_t offset, size_t bytes_to_read, ReadCallback callback) {
-    std::string path;
-    {
-        std::scoped_lock lock(state_mutex_);
-        if (filepath_.empty()) {
-            last_error_ = "File not open";
-            return false;
-        }
-        path = filepath_;
+    std::scoped_lock lock(state_mutex_);
+    return QueueReadLocked(offset, bytes_to_read, std::move(callback));
+}
+
+bool AsyncFileReader::QueueReadLocked(int64_t offset, size_t count, ReadCallback callback) {
+    if (filepath_.empty() || offset < 0 ||
+        count > static_cast<uint64_t>((std::numeric_limits<int64_t>::max)() - offset)) {
+        last_error_ = "File not open or invalid read range";
+        return false;
     }
-
-    pending_ops_.fetch_add(1, std::memory_order_relaxed);
-
-    IOThreadPool::GetSharedInstance().Enqueue(
-        [this, path, offset, bytes_to_read, callback = std::move(callback)]() {
-            std::vector<uint8_t> buffer(bytes_to_read);
-            size_t bytes_read = 0;
-            int error_code = 0;
-
-            // Open a fresh stream for this operation only. This is safe to
-            // run concurrently with other ReadAsyncAt calls and with
-            // CloseFile (we hold our own copy of the path; if the file is
-            // closed the open simply fails).
+    auto job = [pending = pending_ops_, path = filepath_, offset, count,
+                callback = std::move(callback)] {
+        std::vector<uint8_t> buffer;
+        size_t bytes = 0;
+        int error = 1;
+        try {
             std::ifstream file(path, std::ios::binary);
-            if (!file.is_open()) {
-                error_code = 1;
-            } else {
-                file.seekg(offset, std::ios::beg);
+            if (file.seekg(offset)) {
+                buffer.resize(count);
                 file.read(reinterpret_cast<char*>(buffer.data()),
-                          static_cast<std::streamsize>(bytes_to_read));
-                bytes_read = static_cast<size_t>(file.gcount());
-                buffer.resize(bytes_read);
-                error_code = (file.bad() ? 1 : 0);
+                          static_cast<std::streamsize>(count));
+                bytes = static_cast<size_t>(file.gcount());
+                error = file.bad() || (file.fail() && !file.eof());
             }
-
-            if (callback) {
-                callback(error_code, bytes_read, buffer.data());
-            }
-
-            pending_ops_.fetch_sub(1, std::memory_order_relaxed);
-        });
-    return true;
+        } catch (const std::exception&) {
+            error = 1;
+        }
+        // The callback may release the last owner or throw.
+        --*pending;
+        if (callback) callback(error, bytes, buffer.data());
+    };
+    ++*pending_ops_;
+    try {
+        if (IOThreadPool::GetSharedInstance().TryEnqueue(std::move(job))) return true;
+    } catch (...) {
+        --*pending_ops_;
+        throw;
+    }
+    --*pending_ops_;
+    last_error_ = "I/O pool stopped";
+    return false;
 }
 
 bool AsyncFileReader::ReadSync(size_t bytes_to_read, std::vector<uint8_t>& output_buffer) {
@@ -137,6 +130,7 @@ bool AsyncFileReader::ReadSync(size_t bytes_to_read, std::vector<uint8_t>& outpu
 
         std::ifstream file(path, std::ios::binary);
         if (!file.is_open()) {
+            std::scoped_lock lock(state_mutex_);
             last_error_ = "File not open";
             return false;
         }
@@ -148,6 +142,7 @@ bool AsyncFileReader::ReadSync(size_t bytes_to_read, std::vector<uint8_t>& outpu
         output_buffer.resize(bytes_read);
         return !file.bad();
     } catch (const std::exception& e) {
+        std::scoped_lock lock(state_mutex_);
         last_error_ = std::string("Read exception: ") + e.what();
         return false;
     }
@@ -178,11 +173,11 @@ int64_t AsyncFileReader::GetFileSize() const {
 }
 
 bool AsyncFileReader::IsReading() const {
-    return pending_ops_.load(std::memory_order_relaxed) > 0;
+    return pending_ops_->load(std::memory_order_relaxed) > 0;
 }
 
 int AsyncFileReader::GetPendingOperations() const {
-    return pending_ops_.load(std::memory_order_relaxed);
+    return pending_ops_->load(std::memory_order_relaxed);
 }
 
 bool AsyncFileReader::QueryFileSize() {

@@ -189,8 +189,10 @@ struct L2FrameCache::Impl {
 
             // Counted only after the write lands so Flush() waits for
             // committed files, not just dequeued items.
-            pending.fetch_sub(1, std::memory_order_release);
-            pending_cv.notify_all();
+            {
+                std::lock_guard<std::mutex> lock(queue_mutex);
+                if (--pending == 0) pending_cv.notify_all();
+            }
         }
     }
 
@@ -265,9 +267,8 @@ struct L2FrameCache::Impl {
     std::deque<WriteItem> queue;
     bool stop = false;
     std::thread writer;
-    std::atomic<int> pending{0};
+    int pending = 0;  // protected by queue_mutex
     std::condition_variable pending_cv;
-    std::mutex pending_mutex;
 
     std::atomic<std::uint64_t> bytes_on_disk{0};
 
@@ -393,17 +394,17 @@ void L2FrameCache::Store(const EffectFrameCache::Key& key,
             ++impl_->stats_queue_dropped;
             return;
         }
-        impl_->pending.fetch_add(1, std::memory_order_relaxed);
         impl_->queue.push_back(std::move(item));
+        ++impl_->pending;
     }
     ++impl_->stats_enqueued;
     impl_->queue_cv.notify_one();
 }
 
 void L2FrameCache::Flush() {
-    std::unique_lock<std::mutex> lk(impl_->pending_mutex);
+    std::unique_lock<std::mutex> lk(impl_->queue_mutex);
     impl_->pending_cv.wait(lk, [&] {
-        return impl_->pending.load(std::memory_order_acquire) == 0;
+        return impl_->pending == 0;
     });
 }
 

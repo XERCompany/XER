@@ -52,20 +52,29 @@ std::future<std::vector<std::uint8_t>> AsyncDataSource::ReadAtAsync(
         promise->set_value({});
         return fut;
     }
-    ++pending_;
-    auto buf = std::make_shared<std::vector<std::uint8_t>>(size);
-    reader_->ReadAsyncAt(
-        static_cast<std::int64_t>(offset), size,
-        [this, promise, buf](int error_code, std::size_t bytes_read,
-                             const std::uint8_t* data) {
-            --pending_;
-            if (error_code != 0 || !data) {
-                promise->set_value({});
-                return;
-            }
-            buf->assign(data, data + bytes_read);
-            promise->set_value(std::move(*buf));
-        });
+    ++*pending_;
+    try {
+        const bool accepted = reader_->ReadAsyncAt(
+            static_cast<std::int64_t>(offset), size,
+            [pending = pending_, promise](int error, std::size_t bytes,
+                                          const std::uint8_t* data) {
+                --*pending;
+                try {
+                    std::vector<std::uint8_t> result;
+                    if (!error && bytes) result.assign(data, data + bytes);
+                    promise->set_value(std::move(result));
+                } catch (...) {
+                    promise->set_exception(std::current_exception());
+                }
+            });
+        if (!accepted) {
+            --*pending_;
+            promise->set_value({});
+        }
+    } catch (...) {
+        --*pending_;
+        promise->set_exception(std::current_exception());
+    }
     return fut;
 }
 
