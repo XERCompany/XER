@@ -29,6 +29,8 @@
 #include <string>
 #include <vector>
 
+#include "helper/path_utils.h"
+
 #include <json/json.h>
 
 #include "ext_host.h"            // ExtManifest + ExtManifestParse
@@ -463,9 +465,9 @@ std::string DefaultExtensionsDir() {
 #ifdef _WIN32
     wchar_t exe[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exe, MAX_PATH);
-    return (std::filesystem::path(exe).parent_path() / "assets" /
-            "extensions")
-        .string();
+    return XER::Helper::Path::ToUtf8(
+        std::filesystem::path(exe).parent_path() / "assets" /
+        "extensions");
 #else
     return {};
 #endif

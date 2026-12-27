@@ -26,6 +26,7 @@
 #include "builtin_fx.h"
 #include "color/ocio_transform.h"
 #include "generated_source.h"
+#include "helper/path_utils.h"
 #include "js_fx.h"
 #include "mix_system.h"
 #include "parallel_rows.h"
@@ -1928,9 +1929,10 @@ struct Compositor::Impl {
                     static Color::OcioConfig ocio_cfg;
                     static std::filesystem::path ocio_assets_dir;
                     std::call_once(ocio_once, [] {
-                        const std::filesystem::path yaml_path(
-                            AppRuntime::SharedAssetsConfig()
-                                .color_yaml);
+                        const std::filesystem::path yaml_path =
+                            XER::Helper::Path::FromUtf8(
+                                AppRuntime::SharedAssetsConfig()
+                                    .color_yaml);
                         std::string load_error;
                         Color::LoadOcioConfig(yaml_path, &ocio_cfg,
                                               &load_error);

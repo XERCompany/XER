@@ -22,6 +22,35 @@
 
 namespace content::process {
 
+#ifdef _WIN32
+namespace detail {
+
+// UTF-8 -> UTF-16 for Win32 wide APIs. Falls back to the ANSI
+// codepage for legacy callers that still hand over non-UTF-8 bytes,
+// mirroring XER::Helper::Path::NormalizeUtf8Path semantics.
+inline std::wstring WideFromUtf8(const std::string& utf8) {
+  if (utf8.empty()) return {};
+  const auto convert = [&utf8](UINT cp, DWORD flags) -> std::wstring {
+    const int n = MultiByteToWideChar(cp, flags, utf8.data(),
+                                      static_cast<int>(utf8.size()),
+                                      nullptr, 0);
+    if (n <= 0) return {};
+    std::wstring out(static_cast<std::size_t>(n), L'\0');
+    if (MultiByteToWideChar(cp, flags, utf8.data(),
+                            static_cast<int>(utf8.size()), out.data(),
+                            n) != n) {
+      return {};
+    }
+    return out;
+  };
+  std::wstring wide = convert(CP_UTF8, MB_ERR_INVALID_CHARS);
+  if (wide.empty()) wide = convert(CP_ACP, 0);
+  return wide;
+}
+
+}  // namespace detail
+#endif
+
 Process::Process()
     : pid_(0),
       exit_callback_(nullptr),
@@ -70,18 +99,47 @@ bool Process::Start(const std::string& executable,
   SetHandleInformation(stdout_read_, HANDLE_FLAG_INHERIT, 0);
   SetHandleInformation(stderr_read_, HANDLE_FLAG_INHERIT, 0);
   
-  // Build command line
-  std::string cmd_line = executable;
-  for (const auto& arg : arguments) {
-    cmd_line += " ";
-    if (arg.find(' ') != std::string::npos) {
-      cmd_line += "\"" + arg + "\"";
-    } else {
-      cmd_line += arg;
-    }
+  // Build the command line in UTF-16. XER strings are UTF-8 but the
+  // ANSI CreateProcessA decodes through the system codepage, mangling
+  // every non-ASCII byte in executable and arguments — Cyrillic media
+  // paths never survive. CreateProcessW + the MSVCRT escaping rules
+  // round-trip argv exactly as CommandLineToArgvW will parse it.
+  std::wstring cmd_line;
+  {
+    bool first = true;
+    const auto append_token = [&cmd_line, &first](const std::string& utf8) {
+      if (!first) cmd_line += L' ';
+      first = false;
+      const std::wstring wide = detail::WideFromUtf8(utf8);
+      if (!wide.empty() &&
+          wide.find_first_of(L" \t\"") == std::wstring::npos) {
+        cmd_line += wide;
+        return;
+      }
+      cmd_line += L'"';
+      std::size_t backslashes = 0;
+      for (const wchar_t c : wide) {
+        if (c == L'\\') {
+          ++backslashes;
+          continue;
+        }
+        if (c == L'"') {
+          cmd_line.append(backslashes * 2 + 1, L'\\');
+          cmd_line += L'"';
+        } else {
+          cmd_line.append(backslashes, L'\\');
+          cmd_line += c;
+        }
+        backslashes = 0;
+      }
+      cmd_line.append(backslashes * 2, L'\\');
+      cmd_line += L'"';
+    };
+    append_token(executable);
+    for (const auto& arg : arguments) append_token(arg);
   }
-  
-  STARTUPINFOA si;
+
+  STARTUPINFOW si;
   PROCESS_INFORMATION pi;
   ZeroMemory(&si, sizeof(si));
   si.cb = sizeof(si);
@@ -89,26 +147,25 @@ bool Process::Start(const std::string& executable,
   si.hStdOutput = stdout_write;
   si.hStdError = stderr_write;
   si.dwFlags |= STARTF_USESTDHANDLES;
-  
+
   ZeroMemory(&pi, sizeof(pi));
-  
-  LPSTR cmd_line_mut = _strdup(cmd_line.c_str());
-  LPSTR working_dir_mut = working_directory.empty() ? nullptr : _strdup(working_directory.c_str());
-  
-  BOOL success = CreateProcessA(
+
+  // CreateProcessW mutates the command line in place — pass a copy.
+  std::wstring cmd_line_mut = cmd_line;
+  const std::wstring working_dir_wide =
+      detail::WideFromUtf8(working_directory);
+
+  BOOL success = CreateProcessW(
       nullptr,
-      cmd_line_mut,
+      cmd_line_mut.data(),
       nullptr,
       nullptr,
       TRUE,
-      CREATE_NO_WINDOW,
+      CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
       nullptr,
-      working_dir_mut,
+      working_dir_wide.empty() ? nullptr : working_dir_wide.c_str(),
       &si,
       &pi);
-  
-  free(cmd_line_mut);
-  if (working_dir_mut) free(working_dir_mut);
   
   CloseHandle(stdin_read);
   CloseHandle(stdout_write);

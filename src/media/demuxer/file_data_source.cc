@@ -1,5 +1,9 @@
 #include "media/demuxer/file_data_source.h"
 
+#if defined(_WIN32)
+#include "helper/path_utils.h"
+#endif
+
 namespace XER::Media {
 
 FileDataSource::~FileDataSource() {
@@ -9,7 +13,15 @@ FileDataSource::~FileDataSource() {
 std::unique_ptr<FileDataSource> FileDataSource::Open(
     const std::string& path, std::string* error_out) {
     auto ds = std::unique_ptr<FileDataSource>(new FileDataSource);
+#if defined(_WIN32)
+    // XER paths are UTF-8 but narrow fopen() decodes through the ANSI
+    // codepage — Cyrillic/CJK filenames never reach the filesystem.
+    // _wfopen takes UTF-16, so decode the path correctly at the boundary.
+    const std::filesystem::path fp = XER::Helper::Path::FromUtf8(path);
+    ds->file_ = _wfopen(fp.wstring().c_str(), L"rb");
+#else
     ds->file_ = std::fopen(path.c_str(), "rb");
+#endif
     if (!ds->file_) {
         if (error_out) *error_out = "cannot open " + path;
         return nullptr;

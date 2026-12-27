@@ -44,6 +44,8 @@
 #include "ai_tags.h"
 #include "app_runtime/app_runtime.h"
 #include "app_runtime/js_engine.h"  // complete type for BootResult dtor
+#include "audio_edit/audio_document.h"
+#include "audio_edit/audio_io.h"
 #include "audio_mixer.h"
 #include "audio_sync.h"
 #include "builtin_fx.h"
@@ -10002,7 +10004,132 @@ struct CheckEntry {
 
 // Order is part of the contract --smoke-list advertises. Cheap pure
 // checks first; the heavyweight boot and FFmpeg export go last.
+
+// Non-ASCII path round-trip across every layer media files cross:
+// UTF-8 helper conversions, raw stream I/O, directory enumeration,
+// atomic publish rename, and the FFmpeg-backed audio save/load chain.
+// Filenames mix Cyrillic, spaces, CJK and a non-BMP emoji — hex escapes
+// keep this independent of the compiler's source charset.
+std::string CheckUtf8Paths() {
+    namespace HPath = XER::Helper::Path;
+    std::error_code ec;
+    const auto dir = SmokeTempDir() / "utf8_paths";
+    std::filesystem::remove_all(dir, ec);
+    std::filesystem::create_directories(dir, ec);
+    if (!std::filesystem::is_directory(dir, ec)) {
+        return "cannot create the utf8 smoke dir";
+    }
+
+    // "тест файл 音🎬" — Cyrillic words, a space, CJK, non-BMP emoji.
+    const std::string leaf =
+        "\xD1\x82\xD0\xB5\xD1\x81\xD1\x82 \xD1\x84\xD0\xB0\xD0\xB9\xD0\xBB"
+        " \xE9\x9F\xB3\xF0\x9F\x8E\xAC";
+    if (!std::filesystem::is_directory(
+            HPath::FromUtf8(HPath::ToUtf8(dir)), ec)) {
+        return "UTF-8 dir round-trip broke the path";
+    }
+
+    // 1. Stream I/O through the conversion layer.
+    const std::string utf8_file =
+        HPath::ToUtf8(dir) + "/" + leaf + ".bin";
+    const std::string payload = std::string("xer-utf8:") +
+        "\xD0\xBF\xD1\x80\xD0\xB8\xD0\xB2\xD0\xB5\xD1\x82";  // "привет"
+    {
+        std::ofstream out(HPath::FromUtf8(utf8_file),
+                          std::ios::binary | std::ios::trunc);
+        if (!out) return "ofstream cannot create a Cyrillic file";
+        out << payload;
+    }
+    if (!std::filesystem::is_regular_file(HPath::FromUtf8(utf8_file),
+                                          ec)) {
+        return "Cyrillic file missing right after creation";
+    }
+    {
+        std::ifstream in(HPath::FromUtf8(utf8_file), std::ios::binary);
+        std::stringstream ss;
+        ss << in.rdbuf();
+        if (ss.str() != payload) {
+            return "Cyrillic file content round-trip mismatch";
+        }
+    }
+
+    // 2. Directory enumeration must surface the same UTF-8 name.
+    bool enumerated = false;
+    for (const auto& entry :
+         std::filesystem::directory_iterator(dir, ec)) {
+        if (HPath::ToUtf8(entry.path().filename()) == leaf + ".bin") {
+            enumerated = true;
+        }
+    }
+    if (!enumerated) {
+        return "directory_iterator mangles the Cyrillic filename";
+    }
+
+    // 3. Atomic publish rename between two non-ASCII names.
+    const std::string renamed =
+        HPath::ToUtf8(dir) + "/" + leaf + " \xD0\xB3\xD0\xBE\xD1\x82\xD0\xBE\xD0\xB2\xD0\xBE.bin";
+    if (!HPath::AtomicReplace(HPath::FromUtf8(utf8_file),
+                              HPath::FromUtf8(renamed))) {
+        return "AtomicReplace failed across Cyrillic names";
+    }
+    if (!std::filesystem::is_regular_file(HPath::FromUtf8(renamed), ec) ||
+        std::filesystem::is_regular_file(HPath::FromUtf8(utf8_file), ec)) {
+        return "AtomicReplace left the wrong file set behind";
+    }
+
+    // 4. NormalizeUtf8Path keeps valid UTF-8 byte-identical.
+    if (HPath::NormalizeUtf8Path(renamed) != renamed) {
+        return "NormalizeUtf8Path mangled valid UTF-8";
+    }
+
+    // 5. End-to-end media chain: encode PCM to a Cyrillic-named WAV
+    // through the FFmpeg bridge, decode it back, compare the audio.
+    using AudioEdit::Pcm;
+    Pcm pcm;
+    pcm.sample_rate = 48000;
+    pcm.ch.assign(1, std::vector<float>(48000 / 4, 0.0f));  // 0.25 s
+    for (std::size_t i = 0; i < pcm.ch[0].size(); ++i) {
+        pcm.ch[0][i] =
+            0.5f * std::sin(2.0 * 3.14159265358979323846 * 440.0 *
+                            static_cast<double>(i) / 48000.0);
+    }
+    const std::string wav_utf8 = HPath::ToUtf8(dir) + "/" + leaf + ".wav";
+    const AudioEdit::AudioFormat* fmt = AudioEdit::FormatForPath(wav_utf8);
+    if (fmt == nullptr) return "no WAV format registered for export";
+    std::string error;
+    if (!AudioEdit::SaveAudio(pcm, wav_utf8, *fmt, 0, &error)) {
+        return "SaveAudio to a Cyrillic path failed: " + error;
+    }
+    if (!std::filesystem::is_regular_file(HPath::FromUtf8(wav_utf8), ec)) {
+        return "the Cyrillic WAV never landed on disk";
+    }
+    Pcm back;
+    if (!AudioEdit::LoadAudio(wav_utf8, &back, nullptr, &error)) {
+        return "LoadAudio from a Cyrillic path failed: " + error;
+    }
+    if (back.sample_rate != 48000 || back.Channels() != 1) {
+        return "WAV round-trip changed rate/channels";
+    }
+    const std::int64_t drift =
+        back.Frames() > pcm.Frames() ? back.Frames() - pcm.Frames()
+                                     : pcm.Frames() - back.Frames();
+    if (drift > 64) {
+        return "WAV round-trip lost audio frames";
+    }
+    if (!back.ch.empty() && back.ch[0].size() > 4800) {
+        float peak = 0.0f;
+        for (std::size_t i = 0; i < 4800; ++i) {
+            peak = std::max(peak, std::fabs(back.ch[0][i]));
+        }
+        if (peak < 0.3f) {
+            return "WAV round-trip came back silent";
+        }
+    }
+    return {};
+}
+
 constexpr CheckEntry kChecks[] = {
+    {"utf8_paths", &CheckUtf8Paths},
     {"timecode", &CheckTimecode},
     {"sequence_presets", &CheckSequencePresets},
     {"timeline_model", &CheckTimelineModel},

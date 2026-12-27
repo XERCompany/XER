@@ -19,6 +19,7 @@
 #endif
 
 #include "content/ai/find_object/find_object.h"
+#include "helper/path_utils.h"
 #include "media_decoder.h"
 
 namespace XER::VideoEditor::Ai {
@@ -40,7 +41,7 @@ std::string FirstModelIn(const std::filesystem::path& dir) {
          std::filesystem::directory_iterator(dir, ec)) {
         if (!entry.is_regular_file(ec)) continue;
         if (entry.path().extension() == ".onnx") {
-            all.push_back(entry.path().filename().string());
+            all.push_back(XER::Helper::Path::ToUtf8(entry.path().filename()));
         }
     }
     if (all.empty()) return {};
@@ -65,7 +66,7 @@ std::string FirstModelIn(const std::filesystem::path& dir) {
                   const int sa = score(a), sb = score(b);
                   return sa != sb ? sa < sb : a < b;
               });
-    return (dir / all.front()).string();
+    return XER::Helper::Path::ToUtf8(dir / XER::Helper::Path::FromUtf8(all.front()));
 }
 
 }  // namespace
@@ -81,7 +82,7 @@ std::string FindObjectModel() {
         env != nullptr && *env != '\0') {
         std::error_code ec;
         if (std::filesystem::is_regular_file(
-                std::filesystem::path(env), ec)) {
+                XER::Helper::Path::FromUtf8(env), ec)) {
             return env;
         }
     }
@@ -103,16 +104,17 @@ std::string FindObjectModel() {
 std::string FindObjectLabels(const std::string& model_path) {
     if (model_path.empty()) return {};
     std::error_code ec;
-    const std::filesystem::path model(model_path);
-    const std::filesystem::path stem_names =
-        model.parent_path() / (model.stem().string() + ".names");
+    const std::filesystem::path model =
+        XER::Helper::Path::FromUtf8(model_path);
+    std::filesystem::path stem_names = model;
+    stem_names.replace_extension(".names");
     if (std::filesystem::is_regular_file(stem_names, ec)) {
-        return stem_names.string();
+        return XER::Helper::Path::ToUtf8(stem_names);
     }
     const std::filesystem::path coco =
         model.parent_path() / "coco.names";
     if (std::filesystem::is_regular_file(coco, ec)) {
-        return coco.string();
+        return XER::Helper::Path::ToUtf8(coco);
     }
     return {};
 }

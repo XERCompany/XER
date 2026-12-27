@@ -14,6 +14,8 @@
 #include <thread>
 #include <vector>
 
+#include "helper/path_utils.h"
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -63,8 +65,8 @@ const WhisperApi& Api() {
             if (a.dll != nullptr) {
                 wchar_t full[MAX_PATH] = {};
                 GetModuleFileNameW(a.dll, full, MAX_PATH);
-                a.detail =
-                    std::filesystem::path(full).filename().string();
+                a.detail = XER::Helper::Path::ToUtf8(
+                        std::filesystem::path(full).filename());
                 break;
             }
         }
@@ -139,10 +141,11 @@ std::string FirstModelIn(const std::filesystem::path& dir) {
     if (!std::filesystem::is_directory(dir, ec)) return {};
     for (const auto& entry :
          std::filesystem::directory_iterator(dir, ec)) {
-        const auto name = entry.path().filename().string();
+        const auto name =
+            XER::Helper::Path::ToUtf8(entry.path().filename());
         if (entry.is_regular_file(ec) && name.rfind("ggml", 0) == 0 &&
             entry.path().extension() == ".bin") {
-            return entry.path().string();
+            return XER::Helper::Path::ToUtf8(entry.path());
         }
     }
     return {};
@@ -180,12 +183,12 @@ std::string FindWhisperModel() {
 #endif
     if (const char* home = std::getenv("USERPROFILE");
         home != nullptr && *home != '\0') {
-        dirs.push_back(std::filesystem::path(home) / ".cache" /
+        dirs.push_back(XER::Helper::Path::FromUtf8(home) / ".cache" /
                        "whisper");
     }
     if (const char* xdg = std::getenv("XDG_CACHE_HOME");
         xdg != nullptr && *xdg != '\0') {
-        dirs.push_back(std::filesystem::path(xdg) / "whisper");
+        dirs.push_back(XER::Helper::Path::FromUtf8(xdg) / "whisper");
     }
     for (const auto& dir : dirs) {
         if (std::string found = FirstModelIn(dir); !found.empty()) {

@@ -19,6 +19,7 @@
 #include <json/json.h>
 
 #include "app_runtime/js_engine.h"
+#include "helper/path_utils.h"
 #include "frame.h"
 #include "media_worker_protocol.h"
 #include "worker_pipe.h"
@@ -185,10 +186,10 @@ bool JsFxRuntime::LoadCatalog(const std::string& fx_dir,
     Catalog next;
     next.fx_dir = fx_dir;
     const std::filesystem::path manifest =
-        std::filesystem::path(fx_dir) / "fx.json";
+        XER::Helper::Path::FromUtf8(fx_dir) / "fx.json";
     std::ifstream in(manifest, std::ios::binary);
     if (!in) {
-        if (error) *error = "fx.json not found: " + manifest.string();
+        if (error) *error = "fx.json not found: " + XER::Helper::Path::ToUtf8(manifest);
         // Publish the empty snapshot — readers see "loaded=false",
         // never a torn list.
         PublishCatalog(std::move(next));

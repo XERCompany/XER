@@ -2,6 +2,7 @@
 #include "ext_host.h"
 
 #include "app_runtime/js_engine.h"
+#include "helper/path_utils.h"
 #include "app_runtime/native_modules.h"
 #include "cef/cef_ext_scheme.h"
 #include "script_host.h"
@@ -418,9 +419,9 @@ std::string ExtHost::ExtractForNative(Loaded& loaded,
     }
     std::error_code ec;
     std::filesystem::create_directories(dir, ec);
-    const std::string dest =
-        (std::filesystem::path(dir) /
-         std::filesystem::path(member).filename()).string();
+    const std::string dest = XER::Helper::Path::ToUtf8(
+        XER::Helper::Path::FromUtf8(dir) /
+        XER::Helper::Path::FromUtf8(member).filename());
 
     // Reuse the cached copy only when its content matches the archive
     // crc — a stale or tampered cache file is always overwritten.

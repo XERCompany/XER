@@ -27,7 +27,14 @@ bool QuitRequested() {
 class VacWavWriter {
 public:
     bool Open(const std::string& path, uint32_t rate, uint32_t channels) {
+#ifdef _WIN32
+        // Narrow fopen() decodes through the ANSI codepage; XER paths
+        // are UTF-8, so open wide or non-ASCII names never land.
+        const std::wstring wide = XER::Helper::String::Utf8ToWide(path);
+        file_ = _wfopen(wide.c_str(), L"wb");
+#else
         file_ = std::fopen(path.c_str(), "wb");
+#endif
         if (file_ == nullptr) {
             return false;
         }

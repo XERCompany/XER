@@ -27,6 +27,7 @@
 #endif
 
 #include "content/ai/onnx_session/onnx_session.h"
+#include "helper/path_utils.h"
 
 namespace XER::VideoEditor::Lab {
 namespace {
@@ -39,9 +40,9 @@ std::string ProbeModelDirs(const char* file_name) {
     std::error_code ec;
     if (const char* env = std::getenv("XER_AI_MODELS_DIR");
         env != nullptr && *env != '\0') {
-        const auto p = std::filesystem::path(env) / file_name;
+        const auto p = XER::Helper::Path::FromUtf8(env) / file_name;
         if (std::filesystem::is_regular_file(p, ec)) {
-            return p.string();
+            return XER::Helper::Path::ToUtf8(p);
         }
     }
 #if defined(_WIN32)

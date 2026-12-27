@@ -3,12 +3,70 @@
 # files (notably ~200 MB libcef.dll), which aborts a single-shot copy
 # with "Permission denied".
 #   cmake -D SRC=<dir> -D DST=<dir> -P CopyDirRetry.cmake
-foreach(_try RANGE 1 5)
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory "${SRC}" "${DST}"
-        RESULT_VARIABLE _rc
-        OUTPUT_QUIET ERROR_QUIET)
-    if(_rc EQUAL 0)
+#
+# Lock-tolerant strategy: copy file-by-file with copy_if_different (so
+# unchanged payloads never touch the disk — and never trip the lock at
+# all), and when a changed file cannot be overwritten because a running
+# process holds it open, RENAME the locked file out of the way first
+# (Windows permits renaming in-use images within the same volume even
+# though it forbids overwriting them) and write the fresh copy in its
+# place. The running process keeps its old image via the rename; new
+# launches pick up the fresh binaries. Renamed leftovers matching
+# "*.xerold-*" are best-effort cleaned once their processes exit.
+foreach(_try RANGE 1 2)
+    if(NOT EXISTS "${SRC}")
+        message(FATAL_ERROR "copy source ${SRC} does not exist")
+    endif()
+    file(GLOB_RECURSE _rel_files RELATIVE "${SRC}" LIST_DIRECTORIES false
+         "${SRC}/*")
+    set(_hard_failures "")
+    set(_copied 0)
+    set(_renamed_aside 0)
+    foreach(_rel IN LISTS _rel_files)
+        set(_src_file "${SRC}/${_rel}")
+        set(_dst_file "${DST}/${_rel}")
+        get_filename_component(_dst_parent "${_dst_file}" DIRECTORY)
+        if(NOT IS_DIRECTORY "${_dst_parent}")
+            file(MAKE_DIRECTORY "${_dst_parent}")
+        endif()
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                    "${_src_file}" "${_dst_file}"
+            RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
+        if(NOT _rc EQUAL 0)
+            # Locked target? Move it aside, then the fresh copy has a
+            # free path. A stale *.xerold-* from an earlier build goes
+            # first — deletion is best-effort (it may itself be locked
+            # by the same still-running process, which is fine: the
+            # unique suffix keeps renames collision-free).
+            string(MD5 _suffix "${_dst_file}${_try}")
+            string(SUBSTRING "${_suffix}" 0 8 _suffix)
+            set(_aside "${_dst_file}.xerold-${_suffix}")
+            file(REMOVE "${_aside}")
+            file(RENAME "${_dst_file}" "${_aside}")
+            if(EXISTS "${_aside}")
+                set(_renamed_aside 1)
+            endif()
+            execute_process(
+                COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+                        "${_src_file}" "${_dst_file}"
+                RESULT_VARIABLE _rc2 OUTPUT_QUIET ERROR_QUIET)
+            if(_rc2 EQUAL 0)
+                set(_copied 1)
+            else()
+                set(_hard_failures "${_hard_failures}${_rel};")
+            endif()
+        else()
+            set(_copied 1)
+        endif()
+    endforeach()
+    if(NOT _hard_failures)
+        # Best-effort sweep of aside-renamed leftovers whose processes
+        # have since exited — never fatal when still locked.
+        file(GLOB _leftovers "${DST}/*.xerold*")
+        foreach(_old IN LISTS _leftovers)
+            file(REMOVE "${_old}")
+        endforeach()
         message(STATUS "Copied ${SRC} -> ${DST}")
         return()
     endif()

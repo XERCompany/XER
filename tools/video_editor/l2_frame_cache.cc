@@ -12,6 +12,7 @@
 // a torn .dxcfz can exist after a crash — ReadFrame's header/size/
 // zlib checks turn that into a plain miss (recompute), never bad
 // pixels.
+#include "helper/path_utils.h"
 #include "l2_frame_cache.h"
 
 #include <algorithm>
@@ -241,8 +242,9 @@ struct L2FrameCache::Impl {
                 ++stats_swept_files;
             }
             // The .ttl sidecar travels with its data file.
-            const std::filesystem::path sidecar(f.path.string() +
-                                                ".ttl");
+            const std::filesystem::path sidecar =
+                XER::Helper::Path::FromUtf8(
+                    XER::Helper::Path::ToUtf8(f.path) + ".ttl");
             std::filesystem::remove(sidecar, rec);
         }
         bytes_on_disk.store(total, std::memory_order_relaxed);
@@ -288,7 +290,7 @@ bool L2FrameCache::EnabledByEnv() {
 std::filesystem::path L2FrameCache::DefaultRoot() {
     if (const char* env = std::getenv("XER_VE_L2_DIR");
         env != nullptr && *env != '\0') {
-        return std::filesystem::path(env);
+        return XER::Helper::Path::FromUtf8(env);
     }
     std::error_code ec;
     std::filesystem::path base =
