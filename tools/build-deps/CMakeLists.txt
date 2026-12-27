@@ -146,8 +146,14 @@ function(ep_cmake name)
     if(E_URL)
         set(_src_args URL "${E_URL}")
     else()
+        # ExternalProject cannot check out arbitrary commits from a shallow clone.
+        string(LENGTH "${E_TAG}" _tag_length)
+        set(_shallow TRUE)
+        if(_tag_length EQUAL 40 AND E_TAG MATCHES "^[0-9a-fA-F]+$")
+            set(_shallow FALSE)
+        endif()
         set(_src_args GIT_REPOSITORY "${E_GIT}" GIT_TAG "${E_TAG}"
-            GIT_SHALLOW TRUE GIT_PROGRESS TRUE ${_submodules_args})
+            GIT_SHALLOW ${_shallow} GIT_PROGRESS TRUE ${_submodules_args})
     endif()
     ExternalProject_Add(${name}
         ${_src_args}
@@ -703,7 +709,7 @@ ExternalProject_Add_StepDependencies(libvorbis configure libogg)
 # upstream tree): static 8+10-bit libx264 with nasm assembly, no posix shell.
 ep_cmake(x264
     GIT https://code.videolan.org/videolan/x264.git
-    TAG master
+    TAG 0480cb05fa188d37ae87e8f4fd8f1aea3711f7ee
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/x264/CMakeLists.txt"
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/x264/config.h"
@@ -716,7 +722,7 @@ ep_cmake(x264
 # overlaid: upstream ships no install rules we can rely on).
 ep_cmake(libyuv
     GIT https://chromium.googlesource.com/libyuv/libyuv
-    TAG main
+    TAG 879502a1f266049bb75e95220979be2d49ce9dda
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/libyuv/CMakeLists.txt"
             "<SOURCE_DIR>/"
@@ -726,7 +732,7 @@ ep_cmake(libyuv
 # libmp3lame, no autoconf/libtool anywhere.
 ep_cmake(lame
     GIT https://github.com/lameproject/lame.git
-    TAG master
+    TAG 1f5cc9487284d5950343aa5d4f70de433468070a
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/lame/CMakeLists.txt"
             "<SOURCE_DIR>/"
@@ -958,7 +964,7 @@ add_custom_target(directx-dxc ALL
 # jxrlib — JPEG-XR codec: hand-written cmake overlay (upstream is makefile-only)
 ep_cmake(jxrlib
     GIT https://github.com/4creators/jxrlib.git
-    TAG master
+    TAG 1ef17dd8b7b6e958241914c8911d942a43837233
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/jxrlib/CMakeLists.txt"
             "<SOURCE_DIR>/"
@@ -1565,9 +1571,7 @@ ep_cmake(chromaprint
 # with NO_CRYPTO — RTMPE needs OpenSSL, which stays CI-only on windows.
 ep_cmake(rtmpdump
     GIT https://repo.or.cz/rtmpdump.git
-    # git.ffmpeg.org does not allow fetching arbitrary hashes — track master
-    # (upstream is effectively frozen since 2021).
-    TAG master
+    TAG 138fdb258d9fc26f1843fd1b891180416c9dc575
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/rtmpdump/CMakeLists.txt"
             "<SOURCE_DIR>/"
@@ -2196,12 +2200,12 @@ set(XER_EP_SRC "${CMAKE_BINARY_DIR}/ep")
 
 ep_cmake(spirv-headers
     GIT https://github.com/KhronosGroup/SPIRV-Headers.git
-    TAG main
+    TAG ce4f29cd5a7b810166292fcf2bb0f7fb9918c60e
 )
 
 ep_cmake(spirv-tools
     GIT https://github.com/KhronosGroup/SPIRV-Tools.git
-    TAG main
+    TAG 893d515ff6a15780e0e08702984e839fe3833ddc
     DEFINES SPIRV_SKIP_TESTS=ON SPIRV_WERROR=OFF BUILD_SHARED_LIBS=OFF
             "SPIRV-Headers_SOURCE_DIR=${XER_EP_SRC}/spirv-headers/src/spirv-headers"
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
@@ -2211,7 +2215,7 @@ ExternalProject_Add_StepDependencies(spirv-tools configure spirv-headers)
 # glslang — shader compiler needed by dawn tint/spirv path
 ep_cmake(glslang
     GIT https://github.com/KhronosGroup/glslang.git
-    TAG main
+    TAG 727184af0825df5a512d2f59800d6161656605d5
     DEFINES GLSLANG_TESTS=OFF GLSLANG_ENABLE_INSTALL=ON ALLOW_EXTERNAL_SPIRV_TOOLS=ON
             ENABLE_GLSLANG_BINARIES=OFF ENABLE_HLSL=ON
             "CMAKE_PREFIX_PATH=${XER_PREFIX}"
@@ -2384,7 +2388,7 @@ ep_cmake(sqlite3
 # fxdiv / fp16 — header-only math helpers (overlay = install includes only).
 ep_cmake(fxdiv
     GIT https://github.com/Maratyszcza/FXdiv.git
-    TAG master
+    TAG 63058eff77e11aa15bf531df5dd34395ec3017c8
     NO_SUBMODULES
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/fxdiv/CMakeLists.txt"
@@ -2393,7 +2397,7 @@ ep_cmake(fxdiv
 
 ep_cmake(fp16
     GIT https://github.com/Maratyszcza/FP16.git
-    TAG master
+    TAG 782eea126dc5c755827be751a099eb01826175cf
     NO_SUBMODULES
     PATCH PATCH_COMMAND "${CMAKE_COMMAND}" -E copy
             "${CMAKE_SOURCE_DIR}/../../cmake/deps/fp16/CMakeLists.txt"

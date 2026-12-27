@@ -14,6 +14,7 @@
 // pixels.
 #include "helper/path_utils.h"
 #include "l2_frame_cache.h"
+#include "l2_write_queue.h"
 
 #include <algorithm>
 #include <atomic>
@@ -110,11 +111,7 @@ struct L2FrameCache::Impl {
           ttl_seconds(ttl) {}
 
     ~Impl() {
-        {
-            std::lock_guard<std::mutex> lk(queue_mutex);
-            stop = true;
-        }
-        queue_cv.notify_all();
+        queue.Close();
         if (writer.joinable()) {
             writer.join();
         }
@@ -145,17 +142,7 @@ struct L2FrameCache::Impl {
     void WriterMain() {
         for (;;) {
             WriteItem item;
-            {
-                std::unique_lock<std::mutex> lk(queue_mutex);
-                queue_cv.wait(lk, [&] {
-                    return stop || !queue.empty();
-                });
-                if (queue.empty()) {
-                    return;   // stop with drained queue
-                }
-                item = std::move(queue.front());
-                queue.pop_front();
-            }
+            if (!queue.Pop(item)) return;
 
             std::string werr;
             if (item.cache->HasFrame(item.index)) {
@@ -187,12 +174,7 @@ struct L2FrameCache::Impl {
                 Sweep();
             }
 
-            // Counted only after the write lands so Flush() waits for
-            // committed files, not just dequeued items.
-            {
-                std::lock_guard<std::mutex> lock(queue_mutex);
-                if (--pending == 0) pending_cv.notify_all();
-            }
+            queue.Complete();
         }
     }
 
@@ -262,13 +244,8 @@ struct L2FrameCache::Impl {
                        std::unique_ptr<video::ClipFrameCache>>
         caches;
 
-    std::mutex queue_mutex;
-    std::condition_variable queue_cv;
-    std::deque<WriteItem> queue;
-    bool stop = false;
+    detail::L2WriteQueue<WriteItem> queue;
     std::thread writer;
-    int pending = 0;  // protected by queue_mutex
-    std::condition_variable pending_cv;
 
     std::atomic<std::uint64_t> bytes_on_disk{0};
 
@@ -388,24 +365,15 @@ void L2FrameCache::Store(const EffectFrameCache::Key& key,
     item.width = frame.Width();
     item.height = frame.Height();
     item.pixels.assign(frame.Data(), frame.Data() + frame.DataSize());
-    {
-        std::lock_guard<std::mutex> lk(impl_->queue_mutex);
-        if (impl_->queue.size() >= kMaxQueuedFrames) {
-            ++impl_->stats_queue_dropped;
-            return;
-        }
-        impl_->queue.push_back(std::move(item));
-        ++impl_->pending;
+    if (!impl_->queue.TryPush(std::move(item), kMaxQueuedFrames)) {
+        ++impl_->stats_queue_dropped;
+        return;
     }
     ++impl_->stats_enqueued;
-    impl_->queue_cv.notify_one();
 }
 
 void L2FrameCache::Flush() {
-    std::unique_lock<std::mutex> lk(impl_->queue_mutex);
-    impl_->pending_cv.wait(lk, [&] {
-        return impl_->pending == 0;
-    });
+    impl_->queue.Flush();
 }
 
 std::uint64_t L2FrameCache::CapacityBytes() const {

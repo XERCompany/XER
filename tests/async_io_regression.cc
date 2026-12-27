@@ -1,16 +1,21 @@
 #include "async_io/io_thread_pool.h"
 #include "async_io/async_file_reader.h"
 #include "async_io/async_file_writer.h"
+#ifndef XER_IO_STANDALONE
 #include "audio/audio_core/audio_async_manager.h"
 #include "audio/file_io_codecs/codec_wav_pcm.h"
+#endif
 #include <cmath>
 #include "media/demuxer/async_data_source.h"
 #include "media/demuxer/file_data_source.h"
+#ifndef XER_IO_STANDALONE
 #include "l2_frame_cache.h"
+#endif
 #ifdef XER_TEST_FORMATCONV
 #include "content/formatconv/batch_converter.h"
 #endif
 
+#include "l2_write_queue.h"
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -33,6 +38,28 @@ using namespace XER::AsyncIO::IO::Async;
 #define REQUIRE(expr) do { if (!(expr)) { \
     std::fprintf(stderr, "%d: %s failed\n", __LINE__, #expr); \
     std::_Exit(1); } } while (false)
+
+void TestCacheQueue() {
+    XER::VideoEditor::detail::L2WriteQueue<int> queue;
+    REQUIRE(queue.TryPush(1, 1));
+    REQUIRE(!queue.TryPush(2, 1));
+    int item = 0;
+    REQUIRE(queue.Pop(item) && item == 1);
+    auto first = std::async(std::launch::async, [&] { queue.Flush(); });
+    auto second = std::async(std::launch::async, [&] { queue.Flush(); });
+    REQUIRE(first.wait_for(20ms) == std::future_status::timeout);
+    REQUIRE(second.wait_for(20ms) == std::future_status::timeout);
+    REQUIRE(queue.TryPush(3, 1));
+    queue.Close();
+    REQUIRE(!queue.TryPush(4, 2));
+    queue.Complete();
+    REQUIRE(queue.Pop(item) && item == 3);
+    REQUIRE(first.wait_for(20ms) == std::future_status::timeout);
+    queue.Complete();
+    first.get();
+    second.get();
+    REQUIRE(!queue.Pop(item));
+}
 
 void TestPool() {
     IOThreadPool pool(1);
@@ -111,16 +138,20 @@ void TestLargeFile(const fs::path& path) {
 
 void TestFiles(const fs::path& dir) {
     auto& pool = IOThreadPool::GetSharedInstance();
+#ifndef XER_IO_STANDALONE
     auto& audio = XER::Audio::Core::AudioAsyncManager::Instance();
+#endif
     const auto input = (dir / "input").string();
     std::ofstream(input) << "abc";
     std::latch release(1);
     for (size_t i = 0; i < pool.GetThreadCount(); ++i)
         pool.Enqueue([&] { release.wait(); });
 
+#ifndef XER_IO_STANDALONE
     audio.Stop();
     REQUIRE(pool.IsRunning() && !audio.IsRunning());
     audio.Start();
+#endif
     auto source = XER::Media::AsyncDataSource::Open(input, nullptr);
     REQUIRE(source);
     auto future = source->ReadAtAsync(1, 1);
@@ -226,6 +257,7 @@ void TestConversion(const fs::path& dir) {
 }
 #endif
 
+#ifndef XER_IO_STANDALONE
 void TestAudio(const fs::path& dir) {
     auto& audio = XER::Audio::Core::AudioAsyncManager::Instance();
     std::vector<float> stereo{0, 1, 0, -1};
@@ -285,6 +317,7 @@ void TestFlush(const fs::path& dir) {
     video::Frame result;
     REQUIRE(cache.Lookup(key, &result) && result.Width() == 8);
 }
+#endif
 }  // namespace
 
 int main() {
@@ -293,19 +326,24 @@ int main() {
     REQUIRE(fs::create_directory(dir));
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::puts("Pool");
+    TestCacheQueue();
     TestPool();
     std::puts("LargeFile");
     TestLargeFile(dir / "large");
     std::puts("Files");
     TestFiles(dir);
+#ifndef XER_IO_STANDALONE
     std::puts("Audio");
     TestAudio(dir);
+#endif
 #ifdef XER_TEST_FORMATCONV
     std::puts("Conversion");
     TestConversion(dir);
 #endif
+#ifndef XER_IO_STANDALONE
     std::puts("Flush");
     TestFlush(dir);
+#endif
     fs::remove_all(dir);
     std::puts("Async I/O regression checks passed");
 }

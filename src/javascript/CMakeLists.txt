@@ -8,6 +8,7 @@ if(ENABLE_V8 AND NOT TARGET V8::V8)
     find_package(V8 QUIET)
 endif()
 if(ENABLE_V8 AND TARGET V8::V8)
+    message(STATUS "XERJavaScript enabled (ENABLE_V8=ON, V8::V8 available)")
     file(GLOB_RECURSE JS_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
     )
@@ -36,6 +37,7 @@ if(ENABLE_V8 AND TARGET V8::V8)
             ICU::uc
             ICU::i18n
             $<IF:$<TARGET_EXISTS:libuv::uv_a>,libuv::uv_a,libuv::uv>
+            XER_Flux_Core
             XER_Helper
             XER_AsyncIO
     )
@@ -54,5 +56,5 @@ if(ENABLE_V8 AND TARGET V8::V8)
         target_compile_options(XERJavaScript PRIVATE -Wall -Wextra -Wpedantic -O3)
     endif()
 else()
-    message(STATUS "V8 not available — XERJavaScript disabled")
+    message(STATUS "XERJavaScript disabled (ENABLE_V8=${ENABLE_V8}, requires V8::V8)")
 endif()

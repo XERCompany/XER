@@ -33,6 +33,20 @@ int main() {
     AnalysisResultCache analysis{};
     analysis.result_data = {3, 4};
     std::string error;
+    for (int write = 0; write < 2; ++write) {
+        CHECK(audio.CacheAudioMetadata("single", metadata, &error));
+        CHECK(audio.CacheEffectPreset("single", preset, &error));
+        CHECK(audio.CacheAnalysisResult("peak", "single", analysis, &error));
+        CHECK(audio.GetMetadataCount() == 1);
+        CHECK(audio.GetPresetCount() == 1);
+        CHECK(audio.GetAnalysisCount() == 1);
+    }
+    audio.InvalidateMetadata("single");
+    audio.InvalidatePreset("single");
+    audio.InvalidateAnalysisResult("peak", "single");
+    CHECK(audio.GetMetadataCount() == 0);
+    CHECK(audio.GetPresetCount() == 0);
+    CHECK(audio.GetAnalysisCount() == 0);
     for (const auto* key : {"one", "two"}) {
         CHECK(audio.CacheAudioMetadata(key, metadata, &error));
         CHECK(audio.CacheEffectPreset(key, preset, &error));

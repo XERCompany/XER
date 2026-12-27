@@ -28,6 +28,36 @@ permissions:
   contents: write
 
 jobs:
+  linux-io:
+    name: Linux IO (${{ matrix.sanitizer }})
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [plain, address, thread]
+    env:
+      CC: clang-18
+      CXX: clang++-18
+      TSAN_OPTIONS: halt_on_error=1
+      ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure standalone IO tests
+        run: |
+          mode="${{ matrix.sanitizer }}"
+          if [ "$mode" = plain ]; then mode=""; fi
+          cmake -S tests/io -B out/io -G Ninja -DXER_SANITIZER="$mode"
+      - name: Build and test
+        run: python3 tools/ctest_report.py out/io --preset "io-${{ matrix.sanitizer }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: io-${{ matrix.sanitizer }}
+          path: out/io/Testing/
+
   linux-deps:
     name: linux-x64 (deps prefix)
     runs-on: ubuntu-22.04
@@ -37,18 +67,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # Incremental dependency builds: a restored prefix lets the
-      # superbuild resume where the last run stopped. Every run saves a
-      # fresh key; restore-keys picks the newest previous one (LRU
-      # eviction bounds total size).
-      - name: Cache deps prefix
-        uses: actions/cache@v4
-        with:
-          path: third_party/prefix
-          key: deps-prefix-linux-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-${{ github.run_number }}
-          restore-keys: |
-            deps-prefix-linux-${{ hashFiles('tools/build-deps/CMakeLists.txt') }}-
-
       - name: Toolchain packages
         run: |
           sudo apt-get update
@@ -57,6 +75,16 @@ jobs:
             python3-pip
           pip3 install --user cmake
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Identify Linux ABI
+        id: abi
+        run: |
+          digest=$( { c++ -v 2>&1; cmake --version; ninja --version; ldd --version; echo "$CFLAGS $CXXFLAGS $LDFLAGS"; } | sha256sum )
+          echo "id=${digest%% *}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: third_party/prefix
+          key: deps-v3-linux-${{ runner.arch }}-${{ steps.abi.outputs.id }}-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**', 'cmake/toolchain/**', '.github/workflows/ci.yml') }}
 
       - name: Configure deps superbuild
         run: cmake -S tools/build-deps -B third_party/.build-deps -G Ninja
@@ -81,6 +109,26 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Provision toolchain
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File Install.ps1
+
+      - name: Identify Windows ABI
+        id: abi
+        shell: pwsh
+        run: |
+          $tools = "third_party/toolchains"
+          $inputs = @(
+            & "$tools/llvm-project/bin/clang-cl.exe" --version
+            & "$tools/llvm-project/bin/lld-link.exe" --version
+            cmake --version
+            ninja --version
+            Get-ChildItem "$tools/xwin/VC/Tools/MSVC","$tools/xwin/Windows Kits/10/Include" -Directory -Name
+            "$env:CL $env:_CL_ $env:CFLAGS $env:CXXFLAGS $env:LDFLAGS $env:CMAKE_MSVC_RUNTIME_LIBRARY"
+          ) -join "|"
+          $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inputs)))
+          "id=$hash" >> $env:GITHUB_OUTPUT
+
       # Cache the prefix AND the ExternalProject build tree (stamps, objects,
       # downloaded sources). The key hashes every deps input — superbuild,
       # helper scripts, recipes — so an exact hit means the whole dependency
@@ -97,11 +145,7 @@ jobs:
           path: |
             third_party/prefix
             third_party/.build-deps
-          key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
-
-      - name: Provision toolchain
-        shell: pwsh
-        run: powershell -ExecutionPolicy Bypass -File Install.ps1
+          key: deps-v3-windows-${{ runner.arch }}-${{ steps.abi.outputs.id }}-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**', 'cmake/toolchain/**', 'cmake/platforms/**', 'Install.ps1', 'CMakePresets.json', '.github/workflows/ci.yml') }}
 
       - name: Configure deps superbuild
         shell: pwsh
@@ -174,6 +218,16 @@ jobs:
           CCACHE_DIR: ${{ github.workspace }}/.ccache
         run: cmake --build --preset windows-deps
 
+      - name: Fast headless tests
+        shell: pwsh
+        run: python tools/ctest_report.py out/build/windows-deps --preset windows-deps
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-fast-tests
+          path: out/build/windows-deps/Testing/
+
       - name: Tests
         shell: pwsh
         run: |
@@ -224,7 +278,7 @@ jobs:
           path: |
             third_party/prefix
             third_party/.build-deps
-          key: deps-v2-windows-${{ hashFiles('tools/build-deps/**', 'cmake/deps/**') }}
+          key: ${{ steps.deps-cache.outputs.cache-primary-key }}
 
       - name: Save compiler cache
         if: always()

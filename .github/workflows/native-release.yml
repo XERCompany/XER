@@ -198,6 +198,16 @@ jobs:
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP/gradle-dist"
           echo "GRADLE_BIN=$RUNNER_TEMP/gradle-dist/gradle-8.10.2/bin/gradle" >> "$GITHUB_ENV"
 
+      # Keep tracked Gradle outputs out of the clean-build verification.
+      - name: Isolate XERPlayer generated files
+        if: matrix.app == 'XERPlayer'
+        run: |
+          mkdir -p "$RUNNER_TEMP/xerplayer-old"
+          for dir in .gradle app/build app/.cxx; do
+            src="tools/native/XERPlayer/$dir"
+            if [ -d "$src" ]; then mv "$src" "$RUNNER_TEMP/xerplayer-old/"; fi
+          done
+
       - name: Build versioned release APKs
         env:
           XER_DEPS_PREFIX: ${{ github.workspace }}/third_party/prefix-native
@@ -215,6 +225,9 @@ jobs:
           artifact="${{ matrix.artifact }}"
           echo "==> Building $app $version+$version_code"
           (cd "tools/native/$app" && "$GRADLE_BIN" --no-daemon assembleRelease)
+          if [ "$app" = XERPlayer ]; then
+            unzip -tq "tools/native/$app/app/build/outputs/apk/release/app-release.apk"
+          fi
           cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
             "$release_dir/$artifact-$version+$version_code.apk"
           cp "tools/native/$app/app/build/outputs/apk/release/app-release.apk" \
