@@ -82,7 +82,7 @@ if(XER_YA_DLLS)
     # to Desgin UI). Defined here (not in src/media) so YA.UICore can
     # link it — Widget and style/widget_style_host consume it.
     file(GLOB _css_sources
-        "${CMAKE_SOURCE_DIR}/src/content/css/*.cc")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../content/css/*.cc")
     xer_ya_module(YA_DesginCSS EXPORT_NAME YA.DesginCSS
         SOURCES ${_css_sources})
 
@@ -91,7 +91,7 @@ if(XER_YA_DLLS)
         DEPS ${_ui_public_deps})
     xer_ya_module(YA_UICore EXPORT_NAME YA.UICore
         SOURCES ${XER_YA_SRC_YA.UICore} ${UI_HEADERS}
-            "${CMAKE_SOURCE_DIR}/src/app/app_audio_controller.cc"
+            "${CMAKE_CURRENT_SOURCE_DIR}/../app/app_audio_controller.cc"
         DEPS ${_ui_public_deps} YA_UIRenderIPC YA_DesginCSS
             XER_ContentAudio XER_AudioCore)
     xer_ya_module(YA_UIRender EXPORT_NAME YA.UIRender
@@ -122,10 +122,10 @@ else()
     # media/content smoke tests, headless style resolution — link it
     # without pulling the widget tree. XER_UI_Core re-exports it.
     file(GLOB _css_content_sources
-        "${CMAKE_SOURCE_DIR}/src/content/css/*.cc")
+        "${CMAKE_CURRENT_SOURCE_DIR}/../content/css/*.cc")
     add_library(XER_ContentCSS STATIC ${_css_content_sources})
     target_include_directories(XER_ContentCSS
-        PUBLIC ${CMAKE_SOURCE_DIR}/src)
+        PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
     target_compile_features(XER_ContentCSS PUBLIC cxx_std_23)
 
     add_library(XER_UI_Core STATIC ${UI_SOURCES} ${UI_HEADERS})
