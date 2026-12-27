@@ -1,3 +1,4 @@
+#include <climits>
 // YAML parsing is available in all builds. Only display transforms
 // depend on the OpenColorIO headers and runtime.
 //
@@ -264,6 +265,8 @@ std::uint8_t FloatToByte(float v) {
 // is never rewritten. Returns false when apply throws.
 bool ApplyCpu(const OCIO::ConstCPUProcessorRcPtr& cpu, std::uint8_t* bgra,
               int width, int height, int stride_bytes) {
+    if (width > INT_MAX / 4 || stride_bytes < 0 ||
+        (stride_bytes && stride_bytes < width * 4)) return false;
     const int row_stride = stride_bytes > 0 ? stride_bytes : width * 4;
     // One reusable float-RGBA scratch row; OCIO works in-place on it.
     std::vector<float> row(static_cast<std::size_t>(width) * 4);

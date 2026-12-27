@@ -370,4 +370,5 @@ int main() {
     TestFlush(dir);
 #endif
     fs::remove_all(dir);
-    std::pu
+    std::puts("Async I/O regression checks passed");
+}

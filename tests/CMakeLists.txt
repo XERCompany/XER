@@ -244,3 +244,5 @@ endif()
 if(TEST XER_VideoEditor_Tests)
     set_tests_properties(XER_VideoEditor_Tests PROPERTIES LABELS "editor;headless")
 endif()
+
+add_subdirectory(../examples/decode_frame decode_frame)

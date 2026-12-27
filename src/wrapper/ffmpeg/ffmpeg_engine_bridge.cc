@@ -760,7 +760,14 @@ bool DecodeFramesImpl(const std::string& path,
         while (!packet_sent) {
             result = avcodec_send_packet(codec_context, packet);
             if (result == AVERROR(EAGAIN)) {
+                const auto before = frame_count;
                 if (!receive_available_frames()) {
+                    success = false;
+                    break;
+                }
+                if (frame_limit && frame_count >= frame_limit) break;
+                if (frame_count == before) {
+                    SetError(out_error, "Decoder made no progress after EAGAIN");
                     success = false;
                     break;
                 }

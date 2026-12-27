@@ -10248,7 +10248,7 @@ std::vector<std::string> CheckNames() {
     return names;
 }
 
-int RunAll() {
+int RunAll(const std::string& prefix) {
     // Keep libav chatter off stderr — encoder stats are noise here;
     // real encode failures still surface through the check's reason.
     FFmpeg::SetLogLevel(FFmpeg::LogLevel::kError);
@@ -10259,17 +10259,17 @@ int RunAll() {
     // the flag is armed so a slow CRT/FFmpeg teardown past the
     // deadline can no longer fire a spurious _Exit after
     // "SMOKE RESULT OK". Detached — normal exit kills it first.
-    std::atomic<bool> watchdog_done{false};
-    std::thread([&watchdog_done] {
+    auto watchdog_done = std::make_shared<std::atomic<bool>>(false);
+    std::thread([watchdog_done] {
         const auto deadline =
             std::chrono::steady_clock::now() +
             std::chrono::seconds(kWatchdogSeconds);
         while (std::chrono::steady_clock::now() < deadline &&
-               !watchdog_done.load(std::memory_order_acquire)) {
+               !watchdog_done->load(std::memory_order_acquire)) {
             std::this_thread::sleep_for(
                 std::chrono::milliseconds(50));
         }
-        if (watchdog_done.load(std::memory_order_acquire)) {
+        if (watchdog_done->load(std::memory_order_acquire)) {
             return;
         }
         std::fprintf(stdout,
@@ -10280,7 +10280,10 @@ int RunAll() {
     }).detach();
 
     int failures = 0;
+    int selected = 0;
     for (const CheckEntry& entry : AllChecks()) {
+        if (!prefix.empty() && !std::string_view(entry.name).starts_with(prefix)) continue;
+        ++selected;
         const auto started = std::chrono::steady_clock::now();
         const std::string reason = entry.fn();
         const auto elapsed =
@@ -10298,11 +10301,12 @@ int RunAll() {
                      static_cast<long long>(elapsed));
         std::fflush(stdout);
     }
+    if (!selected) ++failures;
     std::fprintf(stdout, "SMOKE RESULT %s\n",
                  failures == 0 ? "OK" : "FAIL");
     std::fflush(stdout);
     // Disarm the watchdog before teardown — the result line is out.
-    watchdog_done.store(true, std::memory_order_release);
+    watchdog_done->store(true, std::memory_order_release);
     return failures == 0 ? 0 : 1;
 }
 

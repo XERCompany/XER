@@ -1,3 +1,4 @@
+#include <algorithm>
 // DSP invariant tests — mathematical truths that must hold regardless
 // of implementation details. Unlike golden-file regression tests these
 // catch real defects on the first run, not just changes from baseline:
@@ -31,6 +32,19 @@ void Check(const char* name, bool ok, double measured, double reference) {
 
 int main() {
     constexpr float kRate = 48000.0f;
+    for (const int block : {64, 127, 256, 1024}) {
+        DSP::TptStateVariableFilter reference, filter;
+        reference.Configure(kRate, 1250, 0.707f);
+        filter.Configure(kRate, 1250, 0.707f);
+        float error = 0;
+        float expected[4099];
+        for (int i = 0; i < 4099; ++i)
+            expected[i] = reference.ProcessLowpass(std::sin(i * 0.13f));
+        for (int offset = 0; offset < 4099; offset += block)
+            for (int i = offset; i < std::min(offset + block, 4099); ++i)
+                error = std::max(error, std::abs(filter.ProcessLowpass(std::sin(i * 0.13f)) - expected[i]));
+        Check("svf_block_continuity", error <= 1e-6f, error, 0);
+    }
 
     // --- TPT SVF lowpass: DC gain must be unity ---
     {

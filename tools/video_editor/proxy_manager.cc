@@ -1,3 +1,6 @@
+#if !defined(_WIN32)
+#include <sys/stat.h>
+#endif
 // proxy_manager.cc — see proxy_manager.h for the contract. One
 // worker thread runs jobs end-to-end: stat the source, stream
 // VideoDecoder frames through an area-average downscale into
@@ -72,6 +75,30 @@ bool CanonicalizeMediaPath(const std::string& utf8_path,
 
 // File mtime as unix seconds; 0 when unstattable — same convention
 // as media_catalog.cc's FileMtimeUnix.
+// A replacement can preserve length and mtime. Track filesystem change
+// time as well, without reading a multi-GB source on the playback thread.
+std::int64_t SourceStamp(const std::filesystem::path& path) {
+#if defined(_WIN32)
+    HANDLE h = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+        OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    FILE_BASIC_INFO info{};
+    const bool ok = GetFileInformationByHandleEx(h, FileBasicInfo, &info, sizeof(info));
+    CloseHandle(h);
+    return ok ? info.ChangeTime.QuadPart : 0;
+#else
+    struct stat info{};
+    if (stat(path.c_str(), &info)) return 0;
+#ifdef __APPLE__
+    const auto stamp = info.st_ctimespec;
+#else
+    const auto stamp = info.st_ctim;
+#endif
+    return std::int64_t(stamp.tv_sec) * 1000000000 + stamp.tv_nsec;
+#endif
+}
+
 std::int64_t FileMtimeUnix(const std::filesystem::path& fs_path) {
     std::error_code ec;
     const auto ftime = std::filesystem::last_write_time(fs_path, ec);
@@ -207,8 +234,9 @@ bool ProxyManager::Request(const std::string& utf8_path,
         ProxyRecord existing;
         if (catalog_->GetProxy(canon, &existing, nullptr) &&
             existing.status == ProxyStatus::kReady &&
+            existing.max_dim == settings.max_dim &&
             existing.src_size == src_size &&
-            existing.src_mtime == FileMtimeUnix(fs_path) &&
+            existing.src_mtime != 0 && existing.src_mtime == SourceStamp(fs_path) &&
             !existing.proxy_path.empty()) {
             std::error_code ec;
             if (std::filesystem::exists(
@@ -232,7 +260,7 @@ bool ProxyManager::Request(const std::string& utf8_path,
     // wakes (state writes are cheap SQL, safe off the worker).
     WriteState(canon, ProxyStatus::kPending,
                catalog_->ProxyDir() + "/" + ProxyFileName(canon),
-               src_size, FileMtimeUnix(fs_path), settings.max_dim, "");
+               src_size, SourceStamp(fs_path), settings.max_dim, "");
     work_cv_.notify_one();
     return true;
 }
@@ -317,7 +345,7 @@ std::string ProxyManager::ResolveDecodePath(
     // wrong-pixel bug, not a perf miss.
     const std::filesystem::path fs_path = Path::FromUtf8(canon);
     if (FileSizeBytes(fs_path) != record.src_size ||
-        FileMtimeUnix(fs_path) != record.src_mtime) {
+        record.src_mtime == 0 || SourceStamp(fs_path) != record.src_mtime) {
         return utf8_path;
     }
     const std::filesystem::path proxy_fs =
@@ -562,7 +590,7 @@ void ProxyManager::WorkerMain() {
 void ProxyManager::RunJob(const Job& job) {
     const std::filesystem::path fs_path = Path::FromUtf8(job.canon);
     const std::int64_t src_size = FileSizeBytes(fs_path);
-    const std::int64_t src_mtime = FileMtimeUnix(fs_path);
+    const std::int64_t src_mtime = SourceStamp(fs_path);
     const std::string proxy_path =
         catalog_->ProxyDir() + "/" + ProxyFileName(job.canon);
     if (IsCancelled(job.canon)) {

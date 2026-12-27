@@ -54,7 +54,8 @@ void RegisterCheck(std::string name, CheckFn fn);
 // Runs every check in order, printing the SMOKE lines above to
 // stdout. Returns the process exit code: 0 when all checks pass,
 // 1 when any check fails or the watchdog fires.
-int RunAll();
+// Optional subsystem prefix, for example "timeline" or "ui2".
+int RunAll(const std::string& prefix = {});
 
 }  // namespace Smoke
 }  // namespace XER::VideoEditor

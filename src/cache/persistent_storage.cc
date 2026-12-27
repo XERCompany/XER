@@ -165,7 +165,9 @@ bool VisitNamed(const std::filesystem::path& root, absl::string_view scope,
 	if (name.empty() || scope.empty() || filename == "." || filename == ".." ||
 	    dir.filename() == "." || dir.filename() == "..") return false;
 	std::error_code ec;
-	if (!fs::is_directory(fs::symlink_status(dir, ec))) return ec == std::errc::no_such_file_or_directory;
+	if (!fs::is_directory(root, ec) && ec != std::errc::no_such_file_or_directory) return false;
+    ec.clear();
+    if (!fs::is_directory(fs::symlink_status(dir, ec))) return ec == std::errc::no_such_file_or_directory;
 	for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
 		std::error_code status_error;
 		if (!fs::is_directory(it->symlink_status(status_error))) {

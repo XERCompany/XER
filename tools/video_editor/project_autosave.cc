@@ -132,13 +132,11 @@ bool AutosaveManager::MaybeAutosave(const Project& project,
     std::error_code ec;
     std::filesystem::create_directories(Path::FromUtf8(autosave_dir_), ec);
 
-    // Rotate: drop the oldest slot, shift N -> N+1 for N = max-1..1 so
-    // slot 1 is free for the new copy.
-    ec.clear();
-    std::filesystem::remove(
-        Path::FromUtf8(
-            AutosavePathFor(project_path_, autosave_dir_, kMaxAutosaves)),
-        ec);
+    // Stage before touching any valid slot. The oldest slot is replaced
+    // atomically, and only when a younger slot is ready to take its place.
+    const auto slot1 = AutosavePathFor(project_path_, autosave_dir_, 1);
+    const auto staged = slot1 + ".pending";
+    if (!ProjectStore::Save(project, staged, error_out)) return false;
     for (int n = kMaxAutosaves - 1; n >= 1; --n) {
         const std::filesystem::path from = Path::FromUtf8(
             AutosavePathFor(project_path_, autosave_dir_, n));
@@ -148,28 +146,10 @@ bool AutosaveManager::MaybeAutosave(const Project& project,
         if (!std::filesystem::exists(from, ec) || ec) {
             continue;
         }
-        std::filesystem::rename(from, to, ec);
-        if (ec) {
-            // Windows rename-over-existing can fail — remove + retry
-            // once (same pattern as ProjectStore::Save's tmp+rename).
-            ec.clear();
-            std::filesystem::remove(to, ec);
-            ec.clear();
-            std::filesystem::rename(from, to, ec);
-            if (ec) {
-                return Fail(error_out,
-                            "autosave rotation failed for slot " +
-                                std::to_string(n) + ": " + ec.message());
-            }
-        }
+        if (!Path::AtomicReplace(from, to, error_out)) return false;
     }
-
-    const std::string slot1 =
-        AutosavePathFor(project_path_, autosave_dir_, 1);
-    // Save failure keeps dirty_ set so the next due call retries.
-    if (!ProjectStore::Save(project, slot1, error_out)) {
+    if (!Path::AtomicReplace(Path::FromUtf8(staged), Path::FromUtf8(slot1), error_out))
         return false;
-    }
     dirty_ = false;
     last_save_ms_ = now_ms;
     has_saved_ = true;

@@ -251,7 +251,6 @@ bool Transcribe(const std::vector<float>& samples,
     const int rc =
         api.full(ctx, params, samples.data(),
                  static_cast<int>(samples.size()));
-    if (progress) progress(1.0f);
     if (rc != 0) {
         api.free_ctx(ctx);
         if (error_out) *error_out = "whisper_full failed";
@@ -325,6 +324,7 @@ bool Transcribe(const std::vector<float>& samples,
         out->push_back(std::move(seg));
     }
     api.free_ctx(ctx);
+    if (progress) progress(1.0f);
     return true;
 #endif
 }

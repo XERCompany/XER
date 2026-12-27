@@ -112,4 +112,9 @@ bool ToolTo::WriteTextFile(const std::filesystem::path& path,
             *error_message = writer.GetLastError();
         }
         return false;
-   
+    }
+
+    return writer.FlushBuffer();
+}
+
+}

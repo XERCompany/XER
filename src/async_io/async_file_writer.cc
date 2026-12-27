@@ -2,6 +2,9 @@
 
 #include "io_thread_pool.h"
 #include "helper/path_utils.h"
+#ifdef CreateFile
+#undef CreateFile
+#endif
 
 #include <fstream>
 

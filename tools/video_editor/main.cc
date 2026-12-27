@@ -470,7 +470,7 @@ bool SaveBgraPng(const std::uint8_t* bgra, int w, int h,
 // bokeh kernel (via the real Compositor::RenderFrameAt path) at Full
 // / 1/2 / 1/4 preview quality and prints a ms/frame table (best of
 // N timed renders after one warmup). Hidden flag — not in --help.
-int RunBenchEffects() {
+int RunBenchEffects(bool json) {
     namespace VE = XER::VideoEditor;
     struct Case {
         const char* type;
@@ -487,7 +487,7 @@ int RunBenchEffects() {
     };
     constexpr int kTimedFrames = 5;
     constexpr float kQualities[] = {1.0f, 0.5f, 0.25f};
-    std::printf("%-14s %12s %12s %12s\n", "effect", "full ms/f",
+    if (!json) std::printf("%-14s %12s %12s %12s\n", "effect", "full ms/f",
                 "half ms/f", "quarter ms/f");
     for (const Case& c : cases) {
         double best[3] = {0.0, 0.0, 0.0};
@@ -525,6 +525,7 @@ int RunBenchEffects() {
                 return 1;
             }
             double ms = std::numeric_limits<double>::max();
+            double worst = 0, total = 0;
             for (int i = 0; i < kTimedFrames; ++i) {
                 const auto t0 = std::chrono::steady_clock::now();
                 if (!comp.RenderFrameAt(0.5, &bgra, &err)) {
@@ -537,11 +538,16 @@ int RunBenchEffects() {
                         std::chrono::steady_clock::now() - t0)
                         .count();
                 ms = std::min(ms, elapsed);
+                total += elapsed;
+                worst = std::max(worst, elapsed);
             }
             best[qi] = ms;
+            if (json) std::printf(
+                R"({"effect":"%s","input":"smpte75","width":1920,"height":1080,"quality":%.2f,"backend":"Compositor","warmup":1,"samples":%d,"min_ms":%.5f,"mean_ms":%.5f,"max_ms":%.5f})" "\n",
+                c.type, kQualities[qi], kTimedFrames, ms, total / kTimedFrames, worst);
             comp.Shutdown();
         }
-        std::printf("%-14s %12.1f %12.1f %12.1f\n", c.type, best[0],
+        if (!json) std::printf("%-14s %12.1f %12.1f %12.1f\n", c.type, best[0],
                     best[1], best[2]);
         std::fflush(stdout);
     }
@@ -1688,7 +1694,7 @@ int main(int argc, char** argv) {
     }
     if (arg == "--bench-effects") {
         // Hidden dev flag: heavy-effect ms/frame micro-benchmark.
-        return RunBenchEffects();
+        return RunBenchEffects(args.size() > 2 && args[2] == "--json");
     }
     if (arg == "--probe-render") {
         // Hidden dev flag: chromium render-port slice-1 self-check
@@ -1750,7 +1756,7 @@ int main(int argc, char** argv) {
             "audio_workspace",
             &XER::VideoEditor::Ui2::Ui2AudioWorkspaceSmoke);
 #endif
-        return XER::VideoEditor::Smoke::RunAll();
+        return XER::VideoEditor::Smoke::RunAll(args.size() > 2 ? args[2] : "");
     }
     if (arg == "--smoke-list") {
 #if defined(_WIN32)
