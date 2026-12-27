@@ -48,7 +48,8 @@ bool Transcribe(const std::vector<float>& samples,
                 const std::string& model_path,
                 const std::function<void(float)>& progress,
                 std::vector<TranscriptSegment>* out,
-                std::string* error_out);
+                std::string* error_out,
+                const std::function<bool()>& cancelled = {});
 
 // Safety bound on the audio span decoded for one transcription,
 // seconds (0 = uncapped). ExtractMonoPcm materializes the whole span

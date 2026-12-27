@@ -1,6 +1,7 @@
 #include "audio/audio_core/audio_cache_manager.h"
 #include "content/network/cache/network_cache_manager.h"
 
+#include "cache/cache_utils.h"
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -31,6 +32,10 @@ int main() {
     XER::Cache::PersistentStorage inaccessible(dir / "file");
     std::ofstream(dir / "file") << "not a directory";
     CHECK(!inaccessible.TryCountNamed("network", "response"));
+    const auto target = dir / "previous.mp4";
+    std::ofstream(target) << "good";
+    CHECK(!XER::Cache::CommitTempFile(dir / "missing.partial", target, nullptr));
+    CHECK(fs::file_size(target) == 4);
     AudioFileMetadata metadata{44100, 2, 16, 44100, 1.0, "wav"};
     EffectPreset preset{};
     preset.parameters = {1, 2};

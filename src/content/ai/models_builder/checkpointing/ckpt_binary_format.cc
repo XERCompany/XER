@@ -74,7 +74,15 @@ bool CheckpointBinaryFormat::ReadFromFile(const std::string& path, CheckpointSna
 		return false;
 	}
 
-	std::string metadata_blob(metadata_size, '\0');
+    const auto start = in.tellg();
+    in.seekg(0, std::ios::end);
+    const auto end = in.tellg();
+    if (start < 0 || end < start) return false;
+    const auto available = static_cast<uint64_t>(end - start);
+    if (metadata_size > available || payload_size != available - metadata_size ||
+        metadata_size > SIZE_MAX || payload_size > SIZE_MAX) return false;
+    in.seekg(start);
+    std::string metadata_blob(metadata_size, '\0');
 	std::vector<uint8_t> payload(payload_size, 0U);
 	in.read(metadata_blob.data(), static_cast<std::streamsize>(metadata_size));
 	in.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload_size));

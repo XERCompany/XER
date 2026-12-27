@@ -202,9 +202,11 @@ bool Transcribe(const std::vector<float>& samples,
                 const std::string& model_path,
                 const std::function<void(float)>& progress,
                 std::vector<TranscriptSegment>* out,
-                std::string* error_out) {
+                std::string* error_out,
+                const std::function<bool()>& cancelled) {
     if (out == nullptr) return false;
     out->clear();
+    if (cancelled && cancelled()) return false;
 #if !(defined(XER_VE_HAVE_WHISPER_H) && defined(_WIN32))
     (void)samples;
     (void)model_path;
@@ -247,6 +249,12 @@ bool Transcribe(const std::vector<float>& samples,
         1, static_cast<int>(std::min<unsigned>(
                8, std::thread::hardware_concurrency())));
     params.progress_callback = nullptr;
+    if (cancelled) {
+        params.abort_callback_user_data = const_cast<std::function<bool()>*>(&cancelled);
+        params.abort_callback = [](void* user) {
+            return (*static_cast<const std::function<bool()>*>(user))();
+        };
+    }
 
     const int rc =
         api.full(ctx, params, samples.data(),
@@ -321,9 +329,15 @@ bool Transcribe(const std::vector<float>& samples,
                 }
             }
         }
+        if (!out->empty() && seg.text == out->back().text &&
+            seg.t0 < out->back().t1 && seg.t1 >= out->back().t0) {
+            out->back().t1 = std::max(out->back().t1, seg.t1);
+            continue;
+        }
         out->push_back(std::move(seg));
     }
     api.free_ctx(ctx);
+    if (cancelled && cancelled()) { out->clear(); return false; }
     if (progress) progress(1.0f);
     return true;
 #endif

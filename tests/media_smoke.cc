@@ -29,6 +29,8 @@
 #include "content/css/style_engine.h"
 #include "content/css/stylesheet_parser.h"
 #include "video/clip_frame_cache.h"
+#include "media/audio/audio_output_resampler.h"
+#include <cstring>
 
 using namespace XER::Media;
 
@@ -614,6 +616,27 @@ void TestContentCSS() {
 }
 
 int main() {
+    {
+        AudioParameters from{}, to{};
+        from.sample_rate = 44100;
+        AudioOutputResampler full(from,to), split(from,to);
+        std::vector<float> input(44100 * 2, 0);
+        input[0] = 1;
+        input[2*441+1] = 1;
+        std::vector<uint8_t> a,b;
+        const auto* p = reinterpret_cast<const uint8_t*>(input.data());
+        const int n = full.Resample(p,44100,&a);
+        int written = 0;
+        for (int i=0; i<44100; i+=127)
+            written += split.Resample(p + i*8, std::min(127,44100-i), &b);
+        CHECK(n == 47999 && written == n && a.size() == n*8 && a == b, "resample boundary");
+        if (a.size() >= 481*8) {
+            float left[2], right[2];
+            std::memcpy(left,a.data(),8);
+            std::memcpy(right,a.data()+480*8,8);
+            CHECK(left[0]==1 && left[1]==0 && right[0]==0 && right[1]==1,"channel impulses");
+        }
+    }
     TestAudioFocus();
     TestMuxer();
     TestCodecNames();

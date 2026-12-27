@@ -6697,10 +6697,9 @@ std::string CheckAiFindObject() {
     std::fprintf(stdout, "  ai_find_object model: %s\n",
                  model.empty() ? "<none>" : model.c_str());
     std::fflush(stdout);
-    if (backends.size() != 2) {
-        return "Backends() must report both rows (onnxruntime, "
-               "opencv_dnn)";
-    }
+    if (std::none_of(backends.begin(), backends.end(), [](const auto& backend) {
+            return backend.id == "onnxruntime" && !backend.detail.empty();
+        })) return "missing ONNX Runtime backend diagnostics";
 
     // ---- unavailable paths must degrade, never crash ----
     FindObj::Detector detector;

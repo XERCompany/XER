@@ -32,7 +32,8 @@ public:
 private:
     AudioParameters from_;
     AudioParameters to_;
-    double phase_ = 0.0;
+    std::int64_t phase_ = 0;
+    std::vector<float> previous_;
 };
 
 }  // namespace XER::Media

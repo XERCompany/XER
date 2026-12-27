@@ -1,4 +1,5 @@
 #include "cache/cache_utils.h"
+#include "helper/path_utils.h"
 
 #include <chrono>
 #include <cctype>
@@ -72,24 +73,8 @@ std::filesystem::path TempPathForTarget(const std::filesystem::path& target,
 bool CommitTempFile(const std::filesystem::path& tmp,
 		    const std::filesystem::path& target,
 		    std::string* error_out) {
-	std::error_code error;
-	std::filesystem::rename(tmp, target, error);
-	if (!error) {
-		return true;
-	}
-
-	std::filesystem::remove(target, error);
-	error.clear();
-	std::filesystem::rename(tmp, target, error);
-	if (!error) {
-		return true;
-	}
-
-	if (error_out != nullptr) {
-		*error_out = absl::StrCat("Failed to commit cache file: ", target.string(), ", reason: ", error.message());
-	}
-	std::filesystem::remove(tmp, error);
-	return false;
+    // A failed publish must not remove the previous good file.
+    return XER::Helper::Path::AtomicReplace(tmp, target, error_out);
 }
 
 }  // namespace XER::Cache

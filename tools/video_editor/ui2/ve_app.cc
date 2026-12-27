@@ -4428,8 +4428,6 @@ void VeApp::DoNewProject() {
 
 bool VeApp::LoadProject(const std::string& utf8_path) {
     std::string error;
-    if (history_ != nullptr) history_->Clear();
-    if (media_prep_ != nullptr) media_prep_->CancelAllQueued();
     Project loaded;
     if (!XER::VideoEditor::ProjectStore::Load(
             XER::Helper::Path::NormalizeUtf8Path(utf8_path), &loaded,
@@ -4437,6 +4435,8 @@ bool VeApp::LoadProject(const std::string& utf8_path) {
         SetStatus("Open failed: " + error, true);
         return false;
     }
+    if (history_ != nullptr) history_->Clear();
+    if (media_prep_ != nullptr) media_prep_->CancelAllQueued();
     project_ = std::move(loaded);
     if (project_.tracks.empty()) {
         EnsureTimelineDocument();   // seed the editable grid
@@ -4451,9 +4451,8 @@ bool VeApp::LoadProject(const std::string& utf8_path) {
     autosave_.ClearDirty();
     SyncAutosaveBadge();
     SetStatus("Opened " +
-              std::filesystem::path(project_path_)
-                  .filename()
-                  .string());
+              XER::Helper::Path::ToUtf8(
+                  XER::Helper::Path::FromUtf8(project_path_).filename()));
     RebuildMenus();
     return true;
 }
@@ -4476,6 +4475,7 @@ void VeApp::OpenProjectInteractive() {
 }
 
 bool VeApp::SaveProject(bool choose_path) {
+    auto destination = project_path_;
     if (project_path_.empty() || choose_path) {
         namespace OD = XER::Content::OpenDialog;
         OD::Options options;
@@ -4488,23 +4488,23 @@ bool VeApp::SaveProject(bool choose_path) {
         options.default_extension = "xerproj";
         const OD::Result result = OD::OpenFileWrite(options);
         if (!result.confirmed || result.paths.empty()) return false;
-        project_path_ =
+        destination =
             XER::Helper::Path::NormalizeUtf8Path(result.paths.front());
     }
     std::string error;
-    if (!XER::VideoEditor::ProjectStore::Save(project_, project_path_,
+    if (!XER::VideoEditor::ProjectStore::Save(project_, destination,
                                               &error)) {
         SetStatus("Save failed: " + error, true);
         return false;
     }
+    project_path_ = std::move(destination);
     InitAutosave();           // bind to a first-saved/renamed path
     autosave_.ClearDirty();
     project_dirty_ = false;
     SyncAutosaveBadge();
     SetStatus("Saved " +
-              std::filesystem::path(project_path_)
-                  .filename()
-                  .string());
+              XER::Helper::Path::ToUtf8(
+                  XER::Helper::Path::FromUtf8(project_path_).filename()));
     RebuildMenus();
     return true;
 }
@@ -4515,9 +4515,12 @@ bool VeApp::SaveProjectInteractive(bool choose_path) {
 
 // Headless save seam for the smoke harness — no picker, no guard.
 bool VeApp::SaveProjectAs(const std::string& utf8_path) {
-    project_path_ =
-        XER::Helper::Path::NormalizeUtf8Path(utf8_path);
-    return SaveProject(false);
+    if (utf8_path.empty()) return false;
+    const auto previous = project_path_;
+    project_path_ = XER::Helper::Path::NormalizeUtf8Path(utf8_path);
+    if (SaveProject(false)) return true;
+    project_path_ = previous;
+    return false;
 }
 
 // ── application dialogs ─────────────────────────────────────────────
@@ -5154,7 +5157,7 @@ void VeApp::StartTranscription() {
                 ok = Ai::Transcribe(
                     pcm.samples, model,
                     [this](float f) { transcript_progress_ = f; },
-                    &segments, &error);
+                    &segments, &error, [this] { return transcript_cancel_.load(); });
             }
             std::lock_guard<std::mutex> lock(
                 transcript_result_mutex_);

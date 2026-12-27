@@ -1390,7 +1390,8 @@ bool FlushAudioEncoderFifo(AVFormatContext* output_context,
     int result = 0;
 
     while (av_audio_fifo_size(fifo) > 0) {
-        const bool variable_frame_size = (codec->capabilities & AV_CODEC_CAP_VARIABLE_FRAME_SIZE) != 0;
+        const bool variable_frame_size = (codec->capabilities &
+            (AV_CODEC_CAP_VARIABLE_FRAME_SIZE | AV_CODEC_CAP_SMALL_LAST_FRAME)) != 0;
         const int remaining = av_audio_fifo_size(fifo);
         const int frame_samples = (codec_context->frame_size > 0 && !variable_frame_size)
             ? codec_context->frame_size
