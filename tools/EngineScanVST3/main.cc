@@ -339,6 +339,20 @@ int main(int argc, char** argv) {
         }
     }
 
+#ifdef XER_SCANNER_SELFTEST
+    if (probe_module == "test-hang") {
+        Sleep(30000);
+        return 1;
+    }
+    if (probe_module == "test-next") return 0;
+    if (argc == 2 && std::string(argv[1]) == "--test-isolation") {
+        const auto exe = XER::Helper::String::Utf8ToWide(SelfExePath());
+        const auto hung = RunProbeProcess(exe, "test-hang", 1000);
+        std::fprintf(stderr, "test-hang timeout=%d\n", int(hung.timed_out));
+        const auto next = RunProbeProcess(exe, "test-next", 10000);
+        return hung.timed_out && next.exit_code == 0 ? 0 : 1;
+    }
+#endif
     if (!probe_module.empty()) {
         return RunProbeMode(probe_module);
     }

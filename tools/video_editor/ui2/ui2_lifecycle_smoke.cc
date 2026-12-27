@@ -127,6 +127,9 @@ std::string Ui2LifecycleSmoke() {
     if (!app->SaveProjectAs(dir.U8(project_path))) {
         return "SaveProjectAs failed";
     }
+    if (!app->LoadProject(dir.U8(project_path))) return "cannot reopen saved project";
+    if (app->LoadProject(dir.U8(dir.root / "missing.xerproj")))
+        return "missing project unexpectedly opened";
     if (app->IsProjectDirty()) {
         return "save did not clear the dirty flag";
     }

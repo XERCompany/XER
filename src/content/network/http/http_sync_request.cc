@@ -55,11 +55,19 @@ SyncResponse SyncRequest(const std::string& method,
                          const std::string& body,
                          const std::vector<std::string>& headers,
                          long timeout_ms,
-                         const std::string& user_agent) {
+                         const std::string& user_agent,
+                         long connect_timeout_ms,
+                         const std::atomic<bool>* cancelled) {
     SyncResponse r;
 
+    if (cancelled && cancelled->load()) {
+        r.failure = TransferFailure::Cancelled;
+        r.error = "Request cancelled";
+        return r;
+    }
     CURL* curl = curl_easy_init();
     if (curl == nullptr) {
+        r.failure = TransferFailure::Transport;
         r.error = "curl: init failed";
         return r;
     }
@@ -72,7 +80,15 @@ SyncResponse SyncRequest(const std::string& method,
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &r.headers);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, timeout_ms);
     curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT_MS,
-                     std::min(timeout_ms, 15000L));
+                     connect_timeout_ms);
+    if (cancelled) {
+        curl_easy_setopt(curl, CURLOPT_NOPROGRESS, 0L);
+        curl_easy_setopt(curl, CURLOPT_XFERINFODATA, cancelled);
+        const auto callback = +[](void* p, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
+            return static_cast<const std::atomic<bool>*>(p)->load() ? 1 : 0;
+        };
+        curl_easy_setopt(curl, CURLOPT_XFERINFOFUNCTION, callback);
+    }
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(curl, CURLOPT_USERAGENT, user_agent.c_str());
@@ -109,6 +125,15 @@ SyncResponse SyncRequest(const std::string& method,
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &r.status);
         r.transport_ok = true;
     } else {
+        r.failure = TransferFailure::Transport;
+        if (rc == CURLE_ABORTED_BY_CALLBACK) r.failure = TransferFailure::Cancelled;
+        if (rc == CURLE_OPERATION_TIMEDOUT) {
+            curl_off_t connected = 0;
+            curl_easy_getinfo(curl, CURLINFO_CONNECT_TIME_T, &connected);
+            r.failure = !connected && connect_timeout_ms > 0 &&
+                        (timeout_ms == 0 || connect_timeout_ms < timeout_ms)
+                ? TransferFailure::ConnectTimeout : TransferFailure::TotalTimeout;
+        }
         r.error = curl_easy_strerror(rc);
     }
 

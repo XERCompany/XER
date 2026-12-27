@@ -1,3 +1,4 @@
+#include <absl/strings/ascii.h>
 #include "helper/string_utils.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
 
@@ -110,7 +111,7 @@ std::string SampleFormatName(int format) {
 }
 
 AVSampleFormat ResolveSampleFormat(std::string sample_format, bool planar) {
-    sample_format = XER::Helper::String::ToLowerAscii(sample_format);
+    sample_format = absl::AsciiStrToLower(sample_format);
     if (!sample_format.empty() && sample_format.back() == 'p') {
         planar = true;
         sample_format.pop_back();
@@ -843,7 +844,7 @@ bool DecodeFramesImpl(const std::string& path,
 }
 
 AVPixelFormat ParseInputPixelFormat(std::string text) {
-    text = XER::Helper::String::ToLowerAscii(text);
+    text = absl::AsciiStrToLower(text);
     if (text == "rgba") return AV_PIX_FMT_RGBA;
     if (text == "bgra") return AV_PIX_FMT_BGRA;
     if (text == "rgb" || text == "rgb24") return AV_PIX_FMT_RGB24;

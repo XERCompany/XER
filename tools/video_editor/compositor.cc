@@ -909,7 +909,10 @@ bool EffectCheapForRealtime(const ClipEffect& e) {
 std::uint64_t ClipStateHash(const Clip& clip, double preview_quality,
                             int canvas_w, int canvas_h,
                             const std::string& decode_path) {
-    std::uint64_t h = kFnvOffset;
+    // Bump when a built-in effect changes its pixel semantics. Dynamic
+    // OCIO and script chains are deliberately excluded from persistent reuse.
+    constexpr std::uint64_t effectRevision = 2;
+    std::uint64_t h = HashU64(kFnvOffset, effectRevision);
     h = HashStr(h, clip.source_path);
     h = HashStr(h, decode_path);
     h = HashU64(h, static_cast<std::uint64_t>(clip.source.kind));

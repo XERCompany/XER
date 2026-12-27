@@ -245,6 +245,32 @@ void RunAutosaveCases(const std::filesystem::path& base) {
         }
     }
 
+    // Keep the v1 and v2 project wire contracts readable.
+    for (int version : {1, 2, 999}) {
+        auto file = base / ("v" + std::to_string(version) + ".xerproj");
+        std::ofstream(file) << R"({"version":)" << version << R"(,
+            "canvas":{"width":1280,"height":720,"fps_num":24,"fps_den":1},
+            "tracks":[{"kind":"video","name":"V1"}],
+            "clips":[{"id":"old","track":0,"source":"source.mp4","duration":2,
+                      "keyframes":{"opacity":[{"time":0,"value":0.25}]}}]})";
+        Project loaded;
+        const bool loaded_ok = ProjectStore::Load(Utf8Path(file), &loaded, &err);
+        if (version == 999) {
+            XER_VE_CHECK(!loaded_ok && err.find("999") != std::string::npos);
+            continue;
+        }
+        XER_VE_CHECK(loaded_ok);
+        if (!loaded_ok) continue;
+        XER_VE_CHECK(ProjectStore::Save(loaded, Utf8Path(file), &err));
+        Project restored;
+        XER_VE_CHECK(ProjectStore::Load(Utf8Path(file), &restored, &err));
+        XER_VE_CHECK(restored.tracks.size() == 1 && restored.clips.size() == 1);
+        if (!restored.clips.empty()) {
+            XER_VE_CHECK(restored.clips[0].id == "old");
+            XER_VE_CHECK(!restored.clips[0].keyframes.empty());
+        }
+    }
+
     // -- 5. LoadLatest: round-trip + corrupt-newest fallback ------------
     {
         const std::string dir5 = Utf8Path(base / "autosaves_rec");

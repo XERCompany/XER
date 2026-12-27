@@ -246,3 +246,9 @@ if(TEST XER_VideoEditor_Tests)
 endif()
 
 add_subdirectory(../examples/decode_frame decode_frame)
+
+if(WIN32 AND TARGET EngineScanVST3)
+    target_compile_definitions(EngineScanVST3 PRIVATE XER_SCANNER_SELFTEST=1)
+    add_test(NAME XER_Scanner_Isolation COMMAND EngineScanVST3 --test-isolation)
+    set_tests_properties(XER_Scanner_Isolation PROPERTIES TIMEOUT 25 LABELS "headless;vst3")
+endif()

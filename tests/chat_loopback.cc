@@ -6,6 +6,8 @@
 #include "content/openai/text/structured_result.h"
 #include <cstdlib>
 #include <random>
+#include <thread>
+#include "content/network/http/http_sync_request.h"
 
 #define REQUIRE(expr) do { if (!(expr)) { \
     std::fprintf(stderr, "%d: %s failed\n", __LINE__, #expr); \
@@ -37,6 +39,10 @@ int main() {
     }));
     ServerConfig cfg;
     cfg.host = "127.0.0.1";
+    REQUIRE(mock.AddRoute("GET", "/slow", [](const auto&, const auto&) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        return HttpResponse::Json("{}");
+    }));
     std::random_device random;
     bool listening = false;
     for (int i = 0; i < 10 && !listening; ++i) {
@@ -104,6 +110,13 @@ int main() {
     uint8_t pixels[16] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
     REQUIRE(resize.ResizeImage(pixels, 2, 2, 1, 2) && pixels[4] == 9 && pixels[7] == 12);
     REQUIRE(!resize.ResizeImage(pixels, 2, 2, 3, 2));
+    namespace H = XER::Network::Http;
+    const auto slow = "http://127.0.0.1:" + std::to_string(cfg.port) + "/slow";
+    std::atomic<bool> cancel{true};
+    REQUIRE(H::SyncRequest("GET", slow, {}, {}, 1000, "test", 500, &cancel).failure ==
+            H::TransferFailure::Cancelled);
+    REQUIRE(H::SyncRequest("GET", slow, {}, {}, 100, "test", 500).failure ==
+            H::TransferFailure::TotalTimeout);
     mock.Stop();
     std::puts("Chat loopback passed");
 }
