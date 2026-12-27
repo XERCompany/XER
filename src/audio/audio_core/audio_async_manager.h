@@ -21,7 +21,11 @@ public:
     // Enqueue an audio operation to the thread pool
     void EnqueueAudioOperation(std::function<void()> operation);
 
-    // Async audio processing
+    // Pass-through, interleaved samples. Input is copied before enqueue;
+    // the caller keeps output alive through future completion.
+    std::future<void> ProcessAudioAsync(const float* input, float* output,
+                                        size_t frames, int channels);
+    // Legacy mono overload.
     std::future<void> ProcessAudioAsync(float* input, float* output, size_t frames);
 
     // Async file loading
@@ -33,7 +37,7 @@ public:
     };
     std::future<AudioSourceBuffer> LoadAudioFileAsync(const std::string& path);
 
-    // Async analysis
+    // Mono analysis returns linear peak and RMS, in that order.
     struct AnalysisResult {
         std::vector<float> data;
         std::string metadata;

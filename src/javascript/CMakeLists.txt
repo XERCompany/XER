@@ -4,6 +4,9 @@
 # execution and common codecs. Requires the V8 engine — only built by
 # configurations that provide V8::V8 (ENABLE_V8 builds).
 
+if(ENABLE_V8 AND NOT TARGET V8::V8)
+    find_package(V8 QUIET)
+endif()
 if(ENABLE_V8 AND TARGET V8::V8)
     file(GLOB_RECURSE JS_SOURCES
         "${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
@@ -15,7 +18,8 @@ if(ENABLE_V8 AND TARGET V8::V8)
     # src/resource_guard.cc is V8 glue (v8::Isolate) that lives at the src/
     # root — compiled here because this target only exists under ENABLE_V8.
     add_library(XERJavaScript STATIC ${JS_SOURCES} ${JS_HEADERS}
-        ../resource_guard.cc ../resource_guard.h)
+        ../resource_guard.cc ../resource_guard.h
+        ../flowscript/flow_script_import_module.cc)
 
     target_include_directories(XERJavaScript
         PUBLIC
@@ -39,6 +43,10 @@ if(ENABLE_V8 AND TARGET V8::V8)
     target_compile_features(XERJavaScript PUBLIC cxx_std_23)
     target_compile_definitions(XERJavaScript PUBLIC
         ENGINE_HAS_V8=1 ENGINE_HAS_LIBUV=1 ENGINE_HAS_ICU=1)
+
+    if(WIN32)
+        target_link_libraries(XERJavaScript PRIVATE psapi)
+    endif()
 
     if(MSVC)
         target_compile_options(XERJavaScript PRIVATE /W4 /WX- /O2)

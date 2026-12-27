@@ -11,7 +11,7 @@ file(GLOB_RECURSE XER_HEADERS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
 )
 
-add_library(XER_Xer STATIC ${XER_SOURCES} ${XER_HEADERS})
+add_library(XER_Xer STATIC ${XER_SOURCES} ${XER_HEADERS} encode/sxer84321.c)
 
 target_include_directories(XER_Xer
     PUBLIC

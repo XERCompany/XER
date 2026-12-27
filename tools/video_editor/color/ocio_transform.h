@@ -4,8 +4,7 @@
 // assets/color.yaml — source colorspace, display, view transform —
 // plus an optional external .ocio config path.
 //
-// Degrades gracefully: without OpenColorIO (or a failing config) every
-// entry point no-ops and frames pass through unchanged.
+// YAML configuration remains readable even if display transforms are unavailable.
 #pragma once
 
 #include <cstdint>

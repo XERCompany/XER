@@ -23,7 +23,9 @@ namespace {
 // Returns the path of the TTL sidecar file for a given cache file.
 // e.g. /cache/scope/key/name  →  /cache/scope/key/name.ttl
 std::filesystem::path TtlSidecarPath(const std::filesystem::path& data_path) {
-	return std::filesystem::path(data_path.string() + ".ttl");
+	auto path = data_path;
+	path += ".ttl";
+	return path;
 }
 
 // Returns current Unix time as int64_t seconds.
@@ -63,6 +65,7 @@ bool CheckAndEvictIfExpired(const std::filesystem::path& data_path) {
 	if (expiry <= 0 || NowUnixSeconds() < expiry) {
 		return false;  // Not yet expired.
 	}
+	f.close();
 	// Expired — remove data file and sidecar (best-effort).
 	std::error_code ec;
 	std::filesystem::remove(data_path, ec);
@@ -118,13 +121,23 @@ bool PersistentStorage::Exists(const CacheEntry& entry) const {
 }
 
 bool PersistentStorage::Remove(const CacheEntry& entry, std::string* error_out) {
-	return RemoveRelative(PathFor(entry).lexically_relative(root_), error_out);
+	const auto path = PathFor(entry);
+	if (!RemoveRelative(path.lexically_relative(root_), error_out)) return false;
+	std::error_code ec;
+	std::filesystem::remove(TtlSidecarPath(path), ec);
+	if (ec && error_out) *error_out = ec.message();
+	return !ec;
 }
 
 bool PersistentStorage::ReadBinary(const CacheEntry& entry,
 				 std::vector<std::uint8_t>* bytes,
 				 std::string* error_out) const {
-	return ReadBinaryRelative(PathFor(entry).lexically_relative(root_), bytes, error_out);
+	const auto path = PathFor(entry);
+	if (CheckAndEvictIfExpired(path)) {
+		if (error_out) *error_out = "Cache entry expired";
+		return false;
+	}
+	return ReadBinaryRelative(path.lexically_relative(root_), bytes, error_out);
 }
 
 bool PersistentStorage::WriteBinary(const CacheEntry& entry,
@@ -135,8 +148,50 @@ bool PersistentStorage::WriteBinary(const CacheEntry& entry,
 	}
 	if (entry.ttl_seconds > 0) {
 		WriteTtlSidecar(PathFor(entry), entry.ttl_seconds);
+	} else {
+		std::error_code ec;
+		std::filesystem::remove(TtlSidecarPath(PathFor(entry)), ec);
 	}
 	return true;
+}
+
+namespace {
+template<class Visit>
+void VisitNamed(const std::filesystem::path& root, absl::string_view scope,
+                absl::string_view name, Visit visit) {
+	namespace fs = std::filesystem;
+	const auto filename = SanitizeFileName(name);
+	const auto dir = BuildScopedDirectory(root, scope, "").parent_path();
+	if (name.empty() || scope.empty() || filename == "." || filename == ".." ||
+	    dir.filename() == "." || dir.filename() == "..") return;
+	std::error_code ec;
+	if (!fs::is_directory(fs::symlink_status(dir, ec))) return;
+	for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+		std::error_code status_error;
+		if (!fs::is_directory(it->symlink_status(status_error))) continue;
+		const auto key = it->path().filename().string();
+		if (key.size() != 64 || key.find_first_not_of("0123456789abcdef") != std::string::npos)
+			continue;
+		const auto path = it->path() / filename;
+		if (fs::is_regular_file(fs::symlink_status(path, status_error))) visit(path);
+	}
+}
+}  // namespace
+
+std::size_t PersistentStorage::CountNamed(absl::string_view scope, absl::string_view name) const {
+	std::size_t count = 0;
+	VisitNamed(root_, scope, name, [&](const auto& path) {
+		if (!CheckAndEvictIfExpired(path)) ++count;
+	});
+	return count;
+}
+
+void PersistentStorage::ClearNamed(absl::string_view scope, absl::string_view name) {
+	VisitNamed(root_, scope, name, [](const auto& path) {
+		std::error_code ec;
+		if (std::filesystem::remove(path, ec))
+			std::filesystem::remove(TtlSidecarPath(path), ec);
+	});
 }
 
 bool PersistentStorage::ExistsRelative(const std::filesystem::path& relative_path) const {

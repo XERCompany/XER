@@ -63,10 +63,10 @@ public:
     // Human-readable description of what was violated (empty if nothing).
     const std::string& kill_reason() const { return kill_reason_; }
 
-    // Current process RSS in MiB (reads /proc/self/status).
+    // Current process RSS in MiB (working set on Windows).
     static size_t CurrentRssMib();
 
-    // Current process CPU time in milliseconds (user + system via getrusage).
+    // Current process CPU time in milliseconds (user + system time).
     static long CurrentCpuMs();
 
 private:
@@ -91,6 +91,6 @@ private:
 // the full EngineParams header in resource_guard.cc.
 ResourceGuard::Options ResourceGuardOptionsFromEnv();
 
-// Apply OS-level process memory limits (RLIMIT_DATA) before the V8 isolate is
+// Apply OS-level process memory limits (RLIMIT_DATA or Windows job) before the V8 isolate is
 // created.  hard_mib <= 0 is a no-op.  Returns true on success.
 bool ApplyProcessMemoryLimits(int hard_mib, std::string* error_out = nullptr);

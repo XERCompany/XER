@@ -228,6 +228,17 @@ void TestConversion(const fs::path& dir) {
 
 void TestAudio(const fs::path& dir) {
     auto& audio = XER::Audio::Core::AudioAsyncManager::Instance();
+    std::vector<float> stereo{0, 1, 0, -1};
+    std::vector<float> copied(4);
+    auto copy = audio.ProcessAudioAsync(stereo.data(), copied.data(), 2, 2);
+    auto analysis = audio.AnalyzeAudioAsync(stereo.data(), stereo.size());
+    stereo.assign(4, 0);
+    copy.get();
+    REQUIRE(copied == std::vector<float>({0, 1, 0, -1}));
+    auto metrics = analysis.get().data;
+    REQUIRE(metrics.size() == 2 && metrics[0] == 1);
+    REQUIRE(std::abs(metrics[1] - std::sqrt(0.5f)) < 0.0001f);
+    REQUIRE(audio.AnalyzeAudioAsync(stereo.data(), 4).get().data == std::vector<float>({0, 0}));
     constexpr size_t frames = 2048;
     for (const int channels : {1, 2}) {
         const int rate = channels == 1 ? 44100 : 32000;

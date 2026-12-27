@@ -20,21 +20,21 @@ struct HttpResponseCacheEntry {
     Http::HttpResponseHeaders headers;
     std::vector<uint8_t> body;
     std::chrono::system_clock::time_point cached_at;
-    std::chrono::seconds ttl;
+    std::chrono::seconds ttl{};
 };
 
 // DNS cache entry
 struct DnsCacheEntry {
     std::vector<std::string> ip_addresses;
     std::chrono::system_clock::time_point cached_at;
-    std::chrono::seconds ttl;
+    std::chrono::seconds ttl{};
 };
 
 // SSL session cache entry
 struct SslSessionCacheEntry {
     std::string session_data;  // Serialized SSL session
     std::chrono::system_clock::time_point cached_at;
-    std::chrono::seconds ttl;
+    std::chrono::seconds ttl{};
 };
 
 // Network cache manager - integrates with XER::Cache

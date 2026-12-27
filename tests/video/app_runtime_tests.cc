@@ -435,7 +435,9 @@ void TestBootAssetsRegistry() {
     XER_VE_CHECK(result.ok);
     const auto& assets = apprt::SharedAssetsConfig();
     XER_VE_CHECK(assets.editor.theme == "dark");
-    XER_VE_CHECK(assets.editor.accent_argb == 0xFF8B5CF6u);
+    // Exact ARGB parsing is covered by the fixture in TestEditorConfigFull.
+    // The shipped palette can change independently of the parser.
+    XER_VE_CHECK((assets.editor.accent_argb >> 24) == 0xFFu);
     XER_VE_CHECK(!assets.icon_map.empty());
     XER_VE_CHECK(apprt::SharedIconPack().Get("nav.media", 20,
                                              0xFFFFFFFF) != nullptr);

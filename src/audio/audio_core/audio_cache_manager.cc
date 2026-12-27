@@ -111,8 +111,14 @@ bool AudioCacheManager::CacheAudioMetadata(const std::string& path,
         return false;
     }
 
-    return cache_manager_.WritePersistentBinary(
-        "audio", MetadataCacheKey(path), "metadata", data, error);
+    const auto ttl = default_metadata_ttl_.count();
+    if (ttl <= 0 || ttl > UINT32_MAX) {
+        if (error) *error = "Invalid audio cache lifetime";
+        return false;
+    }
+    return cache_manager_.Persistent().WriteBinary(
+        XER::Cache::MakeEntryWithTtl("audio", MetadataCacheKey(path), "metadata",
+                                     static_cast<uint32_t>(ttl)), data, error);
 }
 
 std::optional<AudioFileMetadata> AudioCacheManager::GetCachedMetadata(
@@ -133,13 +139,11 @@ std::optional<AudioFileMetadata> AudioCacheManager::GetCachedMetadata(
 }
 
 void AudioCacheManager::InvalidateMetadata(const std::string& path) {
-    (void)path;
-    // TODO: Implement cache invalidation
-    // This requires adding a remove method to CacheManager
+    cache_manager_.Persistent().Remove(cache_manager_.EntryFor("audio", MetadataCacheKey(path), "metadata"), nullptr);
 }
 
 void AudioCacheManager::ClearMetadataCache() {
-    // TODO: Implement pattern-based deletion
+    cache_manager_.Persistent().ClearNamed("audio", "metadata");
 }
 
 bool AudioCacheManager::CacheEffectPreset(const std::string& preset_name,
@@ -150,8 +154,14 @@ bool AudioCacheManager::CacheEffectPreset(const std::string& preset_name,
         return false;
     }
 
-    return cache_manager_.WritePersistentBinary(
-        "audio", PresetCacheKey(preset_name), "preset", data, error);
+    const auto ttl = default_preset_ttl_.count();
+    if (ttl <= 0 || ttl > UINT32_MAX) {
+        if (error) *error = "Invalid audio cache lifetime";
+        return false;
+    }
+    return cache_manager_.Persistent().WriteBinary(
+        XER::Cache::MakeEntryWithTtl("audio", PresetCacheKey(preset_name), "preset",
+                                     static_cast<uint32_t>(ttl)), data, error);
 }
 
 std::optional<EffectPreset> AudioCacheManager::GetCachedPreset(
@@ -180,13 +190,11 @@ std::optional<EffectPreset> AudioCacheManager::GetCachedPreset(
 }
 
 void AudioCacheManager::InvalidatePreset(const std::string& preset_name) {
-    (void)preset_name;
-    // TODO: Implement cache invalidation
-    // This requires adding a remove method to CacheManager
+    cache_manager_.Persistent().Remove(cache_manager_.EntryFor("audio", PresetCacheKey(preset_name), "preset"), nullptr);
 }
 
 void AudioCacheManager::ClearPresetCache() {
-    // TODO: Implement pattern-based deletion
+    cache_manager_.Persistent().ClearNamed("audio", "preset");
 }
 
 bool AudioCacheManager::CacheAnalysisResult(const std::string& analysis_type,
@@ -198,8 +206,14 @@ bool AudioCacheManager::CacheAnalysisResult(const std::string& analysis_type,
         return false;
     }
 
-    return cache_manager_.WritePersistentBinary(
-        "audio", AnalysisCacheKey(analysis_type, audio_hash), "analysis", data, error);
+    const auto ttl = default_analysis_ttl_.count();
+    if (ttl <= 0 || ttl > UINT32_MAX) {
+        if (error) *error = "Invalid audio cache lifetime";
+        return false;
+    }
+    return cache_manager_.Persistent().WriteBinary(
+        XER::Cache::MakeEntryWithTtl("audio", AnalysisCacheKey(analysis_type, audio_hash), "analysis",
+                                     static_cast<uint32_t>(ttl)), data, error);
 }
 
 std::optional<AnalysisResultCache> AudioCacheManager::GetCachedAnalysisResult(
@@ -230,29 +244,23 @@ std::optional<AnalysisResultCache> AudioCacheManager::GetCachedAnalysisResult(
 
 void AudioCacheManager::InvalidateAnalysisResult(const std::string& analysis_type,
                                                  const std::string& audio_hash) {
-    (void)analysis_type;
-    (void)audio_hash;
-    // TODO: Implement cache invalidation
-    // This requires adding a remove method to CacheManager
+    cache_manager_.Persistent().Remove(cache_manager_.EntryFor("audio", AnalysisCacheKey(analysis_type, audio_hash), "analysis"), nullptr);
 }
 
 void AudioCacheManager::ClearAnalysisCache() {
-    // TODO: Implement pattern-based deletion
+    cache_manager_.Persistent().ClearNamed("audio", "analysis");
 }
 
 size_t AudioCacheManager::GetMetadataCount() const {
-    // TODO: Implement count
-    return 0;
+    return cache_manager_.Persistent().CountNamed("audio", "metadata");
 }
 
 size_t AudioCacheManager::GetPresetCount() const {
-    // TODO: Implement count
-    return 0;
+    return cache_manager_.Persistent().CountNamed("audio", "preset");
 }
 
 size_t AudioCacheManager::GetAnalysisCount() const {
-    // TODO: Implement count
-    return 0;
+    return cache_manager_.Persistent().CountNamed("audio", "analysis");
 }
 
 }  // namespace Core

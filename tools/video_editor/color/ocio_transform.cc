@@ -1,8 +1,5 @@
-// Display color management via OpenColorIO — see ocio_transform.h for
-// the assets/color.yaml schema. The whole feature is compile-gated on
-// the OCIO headers being visible (__has_include — the package shim is
-// absent on non-MSYS2 builds): without them every entry point degrades
-// to false/"ocio unavailable" and frames pass through untouched.
+// YAML parsing is available in all builds. Only display transforms
+// depend on the OpenColorIO headers and runtime.
 //
 // Runtime path: OcioConfig -> cached DisplayViewTransform CPU processor
 // (keyed by config_path|source|display|view behind a mutex, built once
@@ -53,17 +50,13 @@ bool ReadStr(const YAML::Node& node, const char* key, std::string* value) {
     return YAML::convert<std::string>::decode(child, *value);
 }
 
-#if defined(XER_VE_HAVE_OCIO_H)
-
-// Same scalar-read helper for bool — kept under the gate: only
-// LoadOcioConfig's OCIO branch consumes it, so an OCIO-less build would
-// otherwise warn about an unused function.
 bool ReadBool(const YAML::Node& node, const char* key, bool* value) {
     const YAML::Node child = node[key];
     if (!child.IsDefined() || !child.IsScalar()) return false;
     return YAML::convert<bool>::decode(child, *value);
 }
 
+#if defined(XER_VE_HAVE_OCIO_H)
 // The OCIO import is delay-loaded into the module: the first call into
 // the DLL fires the GNU delay-load helper, which raises an uncatchable
 // error and terminates the process when the DLL is absent. That is
@@ -314,7 +307,6 @@ bool ApplyCpu(const OCIO::ConstCPUProcessorRcPtr& cpu, std::uint8_t* bgra,
 bool LoadOcioConfig(const std::filesystem::path& yaml_path,
                     OcioConfig* out, std::string* error) {
     if (out == nullptr) return false;
-#if defined(XER_VE_HAVE_OCIO_H)
     // error_code overload — a path with invalid filesystem chars must
     // fail the bool contract, not throw std::filesystem_error out of
     // a guarded config API.
@@ -344,11 +336,6 @@ bool LoadOcioConfig(const std::filesystem::path& yaml_path,
         if (error) *error = e.what();
         return false;
     }
-#else
-    (void)yaml_path;
-    if (error) *error = "ocio unavailable";
-    return false;
-#endif
 }
 
 bool ApplyDisplayTransform(std::uint8_t* bgra, int width, int height,

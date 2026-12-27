@@ -1,15 +1,10 @@
 #include "flow_script_import_module.h"
 
 #include <string>
+#include <string_view>
 
-// TODO(module-registry): src/modules/module_registry.h does not exist —
-// the whole module layer (a name -> factory table that installs each
-// builtin module's V8 object into the context, plus
-// modules::ImportModule / modules::ResolveCanonicalModuleName) is
-// missing. Until it is built, ImportModule() throws "unavailable in
-// this build" and every demo_app JS demo that calls ImportModule("...")
-// cannot run (nn-backend-stack.md dead-path item 8). The seam below is
-// already wired to pick the header up automatically once it lands.
+// Prefer the full registry when available. Minimal builds only expose the
+// three builtins bound by FlowScript::Run, never arbitrary globals.
 #if defined(__has_include)
 #if __has_include("modules/module_registry.h")
 #include "modules/module_registry.h"
@@ -35,9 +30,10 @@ void ImportModuleCallback(const v8::FunctionCallbackInfo<v8::Value>& args) {
     }
 
     v8::String::Utf8Value module_name_utf8(isolate, args[0]);
-    if (*module_name_utf8 == nullptr) {
+    if (*module_name_utf8 == nullptr || module_name_utf8.length() == 0 ||
+        std::string_view(*module_name_utf8, module_name_utf8.length()).find('\0') != std::string_view::npos) {
         isolate->ThrowException(v8::Exception::TypeError(
-            v8::String::NewFromUtf8Literal(isolate, "Module name is not valid UTF-8")));
+            v8::String::NewFromUtf8Literal(isolate, "Invalid module name")));
         return;
     }
 
@@ -69,8 +65,21 @@ void ImportModuleCallback(const v8::FunctionCallbackInfo<v8::Value>& args) {
 
     args.GetReturnValue().Set(module_value);
 #else
-    isolate->ThrowException(v8::Exception::Error(
-        v8::String::NewFromUtf8Literal(isolate, "ImportModule is unavailable in this build")));
+    const std::string_view name(*module_name_utf8, module_name_utf8.length());
+    if (name != "console" && name != "Buffer" && name != "EventBus") {
+        isolate->ThrowException(v8::Exception::Error(
+            v8::String::NewFromUtf8Literal(isolate, "Unknown FlowScript builtin module")));
+        return;
+    }
+    auto context = isolate->GetCurrentContext();
+    v8::Local<v8::Value> module;
+    if (!context->Global()->Get(context, args[0]).ToLocal(&module)) return;
+    if (!module->IsObject()) {
+        isolate->ThrowException(v8::Exception::Error(
+            v8::String::NewFromUtf8Literal(isolate, "FlowScript builtin is not bound")));
+        return;
+    }
+    args.GetReturnValue().Set(module);
 #endif
 }
 

@@ -10,6 +10,7 @@
 #include "helper/path_utils.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <stdexcept>
 
@@ -37,18 +38,22 @@ void AudioAsyncManager::EnqueueAudioOperation(std::function<void()> operation) {
 }
 
 std::future<void> AudioAsyncManager::ProcessAudioAsync(float* input, float* output, size_t frames) {
-    auto promise = std::make_shared<std::promise<void>>();
-    auto future = promise->get_future();
+    return ProcessAudioAsync(input, output, frames, 1);
+}
 
-    EnqueueAudioOperation([promise, input, output, frames]() {
-        // TODO: Implement actual audio processing
-        // For now, just copy input to output
-        if (input && output) {
-            std::copy(input, input + frames, output);
-        }
-        promise->set_value();
+std::future<void> AudioAsyncManager::ProcessAudioAsync(
+    const float* input, float* output, size_t frames, int channels) {
+    if (channels <= 0 || (frames && (!input || !output)) ||
+        frames > std::vector<float>().max_size() / static_cast<size_t>(channels)) {
+        throw std::invalid_argument("Invalid interleaved audio buffer");
+    }
+    std::vector<float> samples;
+    if (frames) samples.assign(input, input + frames * static_cast<size_t>(channels));
+    std::packaged_task<void()> task([samples = std::move(samples), output] {
+        if (!samples.empty()) std::copy(samples.begin(), samples.end(), output);
     });
-
+    auto future = task.get_future();
+    impl_->thread_pool_.Enqueue(std::move(task));
     return future;
 }
 
@@ -74,15 +79,22 @@ AudioAsyncManager::LoadAudioFileAsync(const std::string& path) {
 
 std::future<AudioAsyncManager::AnalysisResult>
 AudioAsyncManager::AnalyzeAudioAsync(const float* audio, size_t frames) {
-    auto promise = std::make_shared<std::promise<AnalysisResult>>();
-    auto future = promise->get_future();
-
-    EnqueueAudioOperation([promise, audio, frames]() {
-        // TODO: Implement actual analysis
-        AnalysisResult result;
-        promise->set_value(result);
+    if (!audio || !frames || frames > std::vector<float>().max_size()) {
+        throw std::invalid_argument("Expected nonempty mono audio");
+    }
+    std::packaged_task<AnalysisResult()> task([samples = std::vector<float>(audio, audio + frames)] {
+        float peak = 0;
+        double energy = 0;
+        for (float sample : samples) {
+            if (!std::isfinite(sample)) throw std::invalid_argument("Non-finite sample");
+            peak = (std::max)(peak, std::abs(sample));
+            energy += static_cast<double>(sample) * sample;
+        }
+        const float rms = static_cast<float>(std::sqrt(energy / samples.size()));
+        return AnalysisResult{{peak, rms}, R"({"metrics":["peak","rms"],"unit":"linear"})"};
     });
-
+    auto future = task.get_future();
+    impl_->thread_pool_.Enqueue(std::move(task));
     return future;
 }
 

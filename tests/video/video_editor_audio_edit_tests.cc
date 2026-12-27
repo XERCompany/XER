@@ -336,7 +336,11 @@ void PlayerTests() {
     XER_VE_CHECK(!player.Playing() && written == 10000);
     XER_VE_CHECK(player.Position() == 11000);
     player.Play(pcm, {0, 2000}, true);
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(4);
+    while (written.load() <= 14000 && player.Playing() &&
+           std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
     XER_VE_CHECK(player.Playing() && player.Position() <= 2000);
     player.Stop();
     XER_VE_CHECK(!player.Playing() && written > 14000);

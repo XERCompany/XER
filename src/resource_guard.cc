@@ -2,8 +2,14 @@
 
 #include "helper/env_utils.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#include <psapi.h>
+#include <mutex>
+#else
 #include <sys/resource.h>   // getrusage, setrlimit
 #include <sys/time.h>
+#endif
 
 #include <absl/strings/str_cat.h>
 
@@ -56,6 +62,11 @@ ResourceGuard::Options ResourceGuardOptionsFromEnv() {
 // ─────────────────────────────────────────────────────────────
 
 size_t ResourceGuard::CurrentRssMib() {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (!GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return 0;
+    return counters.WorkingSetSize / (1024 * 1024);
+#else
     // Read VmRSS from /proc/self/status – most accurate RSS on Linux.
     std::ifstream f("/proc/self/status");
     if (!f.is_open()) return 0;
@@ -72,14 +83,24 @@ size_t ResourceGuard::CurrentRssMib() {
         }
     }
     return 0;
+#endif
 }
 
 long ResourceGuard::CurrentCpuMs() {
+#ifdef _WIN32
+    FILETIME created{}, exited{}, kernel{}, user{};
+    if (!GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user)) return 0;
+    const auto ticks = [](FILETIME time) {
+        return (static_cast<ULONGLONG>(time.dwHighDateTime) << 32) | time.dwLowDateTime;
+    };
+    return static_cast<long>((ticks(kernel) + ticks(user)) / 10000);
+#else
     struct rusage ru;
     if (getrusage(RUSAGE_SELF, &ru) != 0) return 0;
     const long user_ms   = ru.ru_utime.tv_sec * 1000 + ru.ru_utime.tv_usec / 1000;
     const long system_ms = ru.ru_stime.tv_sec * 1000 + ru.ru_stime.tv_usec / 1000;
     return user_ms + system_ms;
+#endif
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -202,12 +223,41 @@ void ResourceGuard::MonitorLoop() {
 //  OS-level hard limits (called before isolate is created)
 // ─────────────────────────────────────────────────────────────
 
-// Apply RLIMIT_AS (virtual address space) = hard_mib * 1.5  and
-// RLIMIT_DATA (heap) = hard_mib.  Called from FlowScript::CreateIsolate().
-// Returns false and sets error_out on failure (non-fatal – caller may ignore).
 bool ApplyProcessMemoryLimits(int hard_mib, std::string* error_out) {
     if (hard_mib <= 0) return true;
 
+#ifdef _WIN32
+    // Retain our own process job so repeated isolate creation can only tighten it.
+    struct ProcessJob {
+        std::mutex mutex;
+        HANDLE handle = nullptr;
+        SIZE_T limit = 0;
+        ~ProcessJob() { if (handle) CloseHandle(handle); }
+    };
+    static ProcessJob job;
+    std::lock_guard lock(job.mutex);
+    constexpr SIZE_T mib = 1024 * 1024;
+    if (static_cast<SIZE_T>(hard_mib) > SIZE_MAX / mib) {
+        if (error_out) *error_out = "Process memory limit exceeds SIZE_T";
+        return false;
+    }
+    const SIZE_T bytes = static_cast<SIZE_T>(hard_mib) * mib;
+    if (job.handle && job.limit <= bytes) return true;
+    HANDLE handle = job.handle ? job.handle : CreateJobObjectW(nullptr, nullptr);
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION info{};
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY;
+    info.ProcessMemoryLimit = bytes;
+    if (!handle ||
+        !SetInformationJobObject(handle, JobObjectExtendedLimitInformation, &info, sizeof(info)) ||
+        (!job.handle && !AssignProcessToJobObject(handle, GetCurrentProcess()))) {
+        const DWORD error = GetLastError();
+        if (!job.handle && handle) CloseHandle(handle);
+        if (error_out) *error_out = "Windows process memory limit failed, error " + std::to_string(error);
+        return false;
+    }
+    job.handle = handle;
+    job.limit = bytes;
+#else
     const rlim_t bytes = static_cast<rlim_t>(hard_mib) * 1024 * 1024;
 
     // RLIMIT_DATA — limits BSS + heap.
@@ -222,5 +272,6 @@ bool ApplyProcessMemoryLimits(int hard_mib, std::string* error_out) {
         }
     }
 
+#endif
     return true;
 }
