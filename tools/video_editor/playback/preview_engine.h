@@ -225,6 +225,9 @@ public:
     // Monotonic from Init; ResetPerfStats() re-zeroes for a
     // measurement window (smoke checks, perf HUDs).
     struct PerfStats {
+        std::int64_t latest_frame = -1;
+        double latest_render_ms = 0.0;
+        double latest_delivery_ms = 0.0;
         std::uint64_t ticks = 0;      // worker loop iterations
         std::uint64_t renders = 0;    // RenderAndDeliver attempts
         double render_ms = 0.0;       // comp_.RenderFrameAt total

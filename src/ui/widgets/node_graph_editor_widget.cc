@@ -1,4 +1,5 @@
 #include "node_graph_editor_widget.h"
+#include "node_viewport.h"
 #include "helper/string_utils.h"
 
 #ifdef _WIN32
@@ -1141,8 +1142,7 @@ void NodeGraphEditorWidget::DrawNodes(Canvas::Canvas& c) {
         const float rh = static_cast<float>(g.h * z);
         // Viewport culling: skip nodes fully outside the canvas — at low
         // zoom or large graphs this avoids most of the draw calls.
-        if (rx + rw < -60.0f || rx > canvas_w_ + 60.0f ||
-            ry + rh < -60.0f || ry > canvas_h_ + 60.0f) {
+        if (!NodeViewport::Visible(rx, ry, rw, rh, canvas_w_, canvas_h_)) {
             continue;
         }
 
@@ -1875,7 +1875,7 @@ NodeGraph::NodeId NodeGraphEditorWidget::HitNode(double sx, double sy) const {
     const double wx = ToWorldX(sx), wy = ToWorldY(sy);
     for (auto it = geoms_.rbegin(); it != geoms_.rend(); ++it) {
         const NodeGeom& g = it->second;
-        if (wx >= g.x && wx <= g.x + g.w && wy >= g.y && wy <= g.y + g.h) {
+        if (NodeViewport::Contains(g.x, g.y, g.w, g.h, wx, wy)) {
             return it->first;
         }
     }

@@ -16,6 +16,7 @@
 #endif
 
 #include "l2_write_queue.h"
+#include "ui/widgets/node_viewport.h"
 #include "helper/tool_to.h"
 #include "helper/path_utils.h"
 #ifdef CreateFile
@@ -351,6 +352,25 @@ int main() {
     auto media = XER::Media::AsyncDataSource::Open(XER::Helper::Path::ToUtf8(output), &error);
     REQUIRE(media && media->ReadAtAsync(0, 3).get().size() == 3);
     media.reset();
+    for (const int nodes : {100, 1000}) {
+        namespace viewport = XER::UI::Widgets::NodeViewport;
+        int visible = 0, hit = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int step = 0; step < 500; ++step) {
+            const double pan = step * 0.5;
+            for (int i = 0; i < nodes; ++i) {
+                const double x = i%10 * 200 - pan, y = i/10 * 150;
+                visible += viewport::Visible(x, y, 180, 120, 1200, 720);
+                if (viewport::Contains(x, y, 180, 120, 450-pan, 175)) {
+                    REQUIRE(i == 12);
+                    ++hit;
+                }
+            }
+        }
+        REQUIRE(hit == 500 && visible > 0 && visible < 500*nodes);
+        std::printf("viewport nodes=%d visible=%d ns/pan=%.1f\n", nodes, visible,
+            std::chrono::duration<double,std::nano>(std::chrono::steady_clock::now()-start).count()/500);
+    }
     TestCacheQueue();
     TestPool();
     std::puts("LargeFile");

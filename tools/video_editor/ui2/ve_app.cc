@@ -526,7 +526,7 @@ void VeApp::RebuildMenus() {
          true, false, false, true},
         {"Import Media…", "",
          [this] { ImportMediaInteractive(); }},
-        {"Export…", "",
+        {"Export…", "Ctrl+M",
          [this] { ShowExportDialog(); }},
         {"Recover Autosave", "",
          [this] { AcceptAutosaveRecovery(); },
@@ -2597,8 +2597,12 @@ void VeApp::BindShellShortcuts() {
                              return true;
                          },
                          /*ctrl=*/true);
-    // (No export chord — KeyCode has no M; Export lives on the File
-    // menu + the queue's "+ Enqueue" button.)
+    shortcuts_.BindChord(W::KeyCode::M,
+                         [this] {
+                             ShowExportDialog();
+                             return true;
+                         },
+                         /*ctrl=*/true);
     shortcuts_.BindChord(W::KeyCode::Z, [this] {
                              Undo();
                              return true;

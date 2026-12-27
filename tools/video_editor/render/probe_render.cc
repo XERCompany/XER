@@ -157,6 +157,19 @@ int RunRenderProbe() {
         check(released, "WrapTexture: mailbox release on last ref");
     }
 
+    {
+        VideoFramePool pool;
+        for (int i = 0; i < 100; ++i) {
+            auto frame = pool.Acquire(VideoPixelFormat::kBGRA8, VideoSize{640, 360},
+                                      VideoRect{}, i * 40000, 40000);
+            check(bool(frame), "surface acquire");
+        }
+        check(pool.stats().pool_misses == 1 && pool.stats().pool_hits == 99,
+              "surface reuse after warmup");
+        pool.Flush();
+        check(pool.stats().idle_bytes == 0, "release idle surfaces on resize");
+    }
+
     // ---- AudioClockTimeSource: media time from samples ----
     {
         AudioClockTimeSource clock(48000);

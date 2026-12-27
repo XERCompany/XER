@@ -104,6 +104,21 @@ std::string Ui2AudioWorkspaceSmoke() {
 
 #if defined(_WIN32)
     XER::UI::Rendering::Windows::SoftwareRenderer renderer(nullptr);
+    for (const unsigned dpi : {96u, 144u, 192u}) {
+        renderer.SetDpi(dpi);
+        tree.Layout(frame, tokens);
+        const auto bounds = ws->Wave()->GetBounds();
+        if (bounds.width <= 0 || bounds.height <= 0) return "empty waveform bounds";
+        for (const float fraction : {0.25f, 0.75f}) {
+            const float dip = bounds.x + bounds.width * fraction;
+            const float pixel = std::round(dip * dpi / 96.0f);
+            const float mapped = pixel * 96.0f / dpi;
+            if (std::abs(mapped - dip) > 0.51f || mapped < bounds.x ||
+                mapped > bounds.x + bounds.width) return "DPI waveform hit mismatch";
+        }
+        tree.Render(renderer, tokens, nullptr);
+        if (!renderer.Pixels()) return "empty scaled render";
+    }
     renderer.SetDpi(96);
     for (const auto view : {AudioWaveSurface::View::Waveform,
                             AudioWaveSurface::View::Both}) {

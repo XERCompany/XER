@@ -206,6 +206,7 @@ struct PreviewEngine::Impl {
     // the ref flows worker->binding->monitor with no pixel copies;
     // the storage recycles when the last consumer's ref dies.
     RenderNs::VideoFramePool frame_pool_;
+    int pool_width_ = 0, pool_height_ = 0;
 
     // ---- UI-readable atomics ----
     std::atomic<double> playhead_{0.0};
@@ -659,6 +660,11 @@ struct PreviewEngine::Impl {
         // plane — the refcounted frame then flows to the monitor
         // widget with no further pixel copies. timestamp = tr (the
         // snapped frame time), duration = one project frame.
+        if (sw != pool_width_ || sh != pool_height_) {
+            frame_pool_.Flush();
+            pool_width_ = sw;
+            pool_height_ = sh;
+        }
         auto vframe = frame_pool_.Acquire(
             RenderNs::VideoPixelFormat::kBGRA8,
             RenderNs::VideoSize{sw, sh}, RenderNs::VideoRect{},
@@ -707,6 +713,10 @@ struct PreviewEngine::Impl {
         {
             std::lock_guard<std::mutex> lk(mutex_);
             ++perf_.renders;
+            perf_.latest_frame = frame_idx;
+            perf_.latest_render_ms = render_ms;
+            perf_.latest_delivery_ms =
+                std::chrono::duration<double, std::milli>(t2 - t1).count();
             perf_.render_ms +=
                 std::chrono::duration<double, std::milli>(t1 - t0)
                     .count();
