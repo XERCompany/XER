@@ -10,10 +10,13 @@ namespace XER::UI::ColorSpace {
 /**
  * HDRMetadata - HDR display metadata
  */
+enum class HdrSupport { Unknown, Unsupported, Supported };
+
 struct HDRMetadata {
     float max_luminance;      // Max nits (e.g., 1000 for HDR1000)
     float min_luminance;      // Min nits (black level)
     float max_frame_average;   // Max frame average light level (nits)
+    HdrSupport support = HdrSupport::Unknown;
     bool supports_hdr;         // Display supports HDR
     bool supports_dolby_vision; // Supports Dolby Vision
 };
@@ -35,6 +38,7 @@ public:
 
     // Small interface
     bool Initialize();
+    HdrSupport RefreshDisplay(HWND hwnd);
     bool IsHDRCapable() const;
     bool IsHDREnabled() const;
 

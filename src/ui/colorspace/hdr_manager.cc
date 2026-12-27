@@ -1,5 +1,9 @@
 #include "hdr_manager.h"
 #include <stdexcept>
+#include <vector>
+#include <dxgi1_6.h>
+#include <wrl/client.h>
+#pragma comment(lib, "dxgi.lib")
 
 // Windows HDR API (Windows 10 1803+)
 // Requires linking with dxgi.lib
@@ -9,45 +13,65 @@ namespace XER::UI::ColorSpace {
 // Private implementation
 class HDRManager::Impl {
 public:
-    Impl()
-        : initialized_(false)
-        , hdr_capable_(false)
-        , hdr_enabled_(false)
-        , metadata_{} {
-
-        metadata_.max_luminance = 1000.0f;  // Default to HDR1000
-        metadata_.min_luminance = 0.0001f;
-        metadata_.max_frame_average = 500.0f;
-        metadata_.supports_hdr = false;
-        metadata_.supports_dolby_vision = false;
-    }
+    Impl() = default;
 
     bool Initialize() {
-        if (initialized_) {
-            return true;
+        RefreshDisplay(nullptr);
+        return metadata_.support != HdrSupport::Unknown;
+    }
+
+    HdrSupport RefreshDisplay(HWND hwnd) {
+        metadata_ = {};
+        hdr_enabled_ = hdr_capable_ = false;
+        HMONITOR monitor = hwnd ? MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL)
+                                : MonitorFromPoint(POINT{}, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFOEXW info{};
+        info.cbSize = sizeof(info);
+        if (!monitor || !GetMonitorInfoW(monitor, &info)) return metadata_.support;
+        using Microsoft::WRL::ComPtr;
+        ComPtr<IDXGIFactory1> factory;
+        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return metadata_.support;
+        for (UINT i = 0; ; ++i) {
+            ComPtr<IDXGIAdapter1> adapter;
+            if (FAILED(factory->EnumAdapters1(i, &adapter))) break;
+            for (UINT j = 0; ; ++j) {
+                ComPtr<IDXGIOutput> output;
+                if (FAILED(adapter->EnumOutputs(j, &output))) break;
+                ComPtr<IDXGIOutput6> display;
+                DXGI_OUTPUT_DESC1 desc{};
+                if (FAILED(output.As(&display)) || FAILED(display->GetDesc1(&desc)) ||
+                    desc.Monitor != monitor) continue;
+                metadata_.max_luminance = desc.MaxLuminance;
+                metadata_.min_luminance = desc.MinLuminance;
+                metadata_.max_frame_average = desc.MaxFullFrameLuminance;
+                if (desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020) {
+                    hdr_capable_ = metadata_.supports_hdr = true;
+                    return metadata_.support = HdrSupport::Supported;
+                }
+            }
         }
-
-        // Detect HDR capabilities using Windows Display APIs
-        // This is a simplified implementation
-        // Full implementation would use IDXGIOutput
-
-        // Check Windows version (HDR requires Windows 10 1803+)
-        OSVERSIONINFOEXW osvi = {};
-        osvi.dwOSVersionInfoSize = sizeof(OSVERSIONINFOEXW);
-        // Note: GetVersionEx is deprecated, but still works for version detection
-        // Production code should use VersionHelpers.h
-
-        // For now, assume HDR might be available
-        // Real implementation would query DXGI display capabilities
-        metadata_.supports_hdr = DetectHDRCapability();
-        metadata_.supports_dolby_vision = DetectDolbyVision();
-
-        if (metadata_.supports_hdr) {
-            hdr_capable_ = true;
+        // SDR alone cannot distinguish disabled HDR from unavailable HDR.
+        UINT32 n = 0, m = 0;
+        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &n, &m) != ERROR_SUCCESS)
+            return metadata_.support;
+        std::vector<DISPLAYCONFIG_PATH_INFO> paths(n);
+        std::vector<DISPLAYCONFIG_MODE_INFO> modes(m);
+        if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &n, paths.data(), &m,
+                               modes.data(), nullptr) != ERROR_SUCCESS) return metadata_.support;
+        for (UINT32 i = 0; i < n; ++i) {
+            const auto& path = paths[i];
+            DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
+            source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source),
+                             path.sourceInfo.adapterId, path.sourceInfo.id};
+            if (DisplayConfigGetDeviceInfo(&source.header) != ERROR_SUCCESS ||
+                wcscmp(source.viewGdiDeviceName, info.szDevice)) continue;
+            DISPLAYCONFIG_GET_ADVANCED_COLOR_INFO color{};
+            color.header = {DISPLAYCONFIG_DEVICE_INFO_GET_ADVANCED_COLOR_INFO, sizeof(color),
+                            path.targetInfo.adapterId, path.targetInfo.id};
+            if (DisplayConfigGetDeviceInfo(&color.header) == ERROR_SUCCESS &&
+                !color.advancedColorSupported) return metadata_.support = HdrSupport::Unsupported;
         }
-
-        initialized_ = true;
-        return true;
+        return metadata_.support;
     }
 
     bool IsHDRCapable() const {
@@ -70,7 +94,7 @@ public:
     }
 
     bool EnableHDR(HWND hwnd) {
-        if (!hdr_capable_ || !hwnd) {
+        if (!hwnd || RefreshDisplay(hwnd) != HdrSupport::Supported) {
             return false;
         }
 
@@ -105,30 +129,8 @@ public:
     }
 
 private:
-    bool DetectHDRCapability() {
-        // In a real implementation, this would:
-        // 1. Enumerate displays using DXGI
-        // 2. Check IDXGIOutput6::GetDesc1 for HDR support
-        // 3. Query display color capabilities
-
-        // For now, return false (assume no HDR)
-        // This would be implemented with:
-        // HRESULT hr = CreateDXGIFactory1(__uuidof(IDXGIFactory1), ...);
-        // ... enumerate outputs and check capabilities
-
-        return false;  // TODO: Implement real HDR detection
-    }
-
-    bool DetectDolbyVision() {
-        // Check if display supports Dolby Vision
-        // This would query display EDID or Windows display settings
-
-        return false;  // TODO: Implement Dolby Vision detection
-    }
-
-    bool initialized_;
-    bool hdr_capable_;
-    bool hdr_enabled_;
+    bool hdr_capable_ = false;
+    bool hdr_enabled_ = false;
     HDRMetadata metadata_;
 };
 
@@ -144,6 +146,10 @@ HDRManager& HDRManager::Instance() {
 
 bool HDRManager::Initialize() {
     return impl_->Initialize();
+}
+
+HdrSupport HDRManager::RefreshDisplay(HWND hwnd) {
+    return impl_->RefreshDisplay(hwnd);
 }
 
 bool HDRManager::IsHDRCapable() const {
