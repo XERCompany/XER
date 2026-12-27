@@ -163,6 +163,7 @@ CivitaiModel ParseModel(const Json::Value& m) {
             out.cover_url = JsonString(images[0], "url");
         }
     }
+    if (m["license"].isString()) out.license = m["license"].asString();
     const Json::Value& creator = m["creator"];
     if (creator.isObject()) out.creator = JsonString(creator, "username");
     const Json::Value& versions = m["modelVersions"];

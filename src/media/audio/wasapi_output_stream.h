@@ -8,6 +8,8 @@
 #pragma once
 
 #include <memory>
+#include <atomic>
+#include <array>
 #include <vector>
 
 #include "media/audio/audio_device_thread.h"
@@ -33,6 +35,8 @@ public:
 
     // Engine levels for meters/ducking (dB-normalised 0..1 peaks).
     std::vector<float> OutputLevels() const;
+    struct Timing { std::uint64_t callbacks, underruns, p99_us; };
+    Timing GetTiming() const;
 
 private:
     AudioParameters params_;
@@ -42,8 +46,10 @@ private:
     std::vector<std::vector<float>> out_planes_;
     std::vector<float*> out_ptrs_;
     std::vector<std::uint8_t> scratch_;
-    double volume_ = 1.0;
-    bool playing_ = false;
+    std::atomic<double> volume_{1.0};
+    std::atomic<bool> playing_{false};
+    std::atomic<std::uint64_t> underruns_{0}, callbacks_{0};
+    std::array<std::atomic<std::uint64_t>, 512> durations_{};
 };
 
 }  // namespace XER::Media

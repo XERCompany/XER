@@ -97,7 +97,7 @@ def segments():
             manifest.append("file " + part)
             if stop:
                 return identity
-        (work/"parts.txt").write_text("\\n".join(manifest)+"\\n")
+        (work/"parts.txt").write_text("\n".join(manifest)+"\n")
         ff("-f","concat","-safe","1","-i","parts.txt","-c:v","copy","-c:a","aac","resumed.mp4")
         return identity
     original = build(b"v1", True)

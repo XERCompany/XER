@@ -2239,8 +2239,11 @@ void HubBrowserWidget::DrawInspector(Rendering::Renderer& r,
     }
 
     const Rendering::TextStyle meta{tokens.muted, 11.0f, 450};
-    const std::string meta_txt = "by " + (m.creator.empty() ? "unknown" : m.creator) +
-        "  •  " + std::to_string(m.versions.size()) + " version(s)";
+    const auto* revision = SelectedVersion();
+    const auto known = [](const std::string& text) { return text.empty() ? "unknown" : text; };
+    const std::string meta_txt = "by " + known(m.creator) + " | " + known(m.type) +
+        " | rev " + (revision ? known(revision->id) : "unknown") +
+        " | license " + known(m.license);
     r.DrawText(meta_txt,
                Layout::CenteredTextRect(r, meta_txt, meta,
                                         {ix, ir.y + 56.0f, iw, 16.0f}, 0.0f, false),

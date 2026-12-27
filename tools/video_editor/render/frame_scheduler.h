@@ -155,7 +155,7 @@ public:
     FrameTick BeginFrame(double wall_now_seconds);
     // Renderer ack — the DidFinishFrame analogue. `media_pts` is the
     // presented frame's timestamp in media-time seconds.
-    void OnFramePresented(double media_pts_seconds);
+    void OnFramePresented(double media_pts_seconds, double wall_seconds = -1);
 
     // Sink cadence hint (Chromium GetPreferredRenderInterval): media
     // frame duration scaled by |rate| — how often the pump should tick
@@ -165,6 +165,9 @@ public:
     struct Counters {
         std::uint64_t ticks = 0;
         std::uint64_t presented = 0;
+        std::uint64_t repeated = 0;
+        std::uint64_t late = 0;
+        double max_lateness_ms = 0;
         // Media-frame slots skipped past without a present, beyond the
         // rate's expected step — the frames_dropped analogue.
         std::uint64_t dropped = 0;
@@ -187,6 +190,7 @@ private:
     // Outstanding deadline window from the previous BeginFrame — used
     // to detect the missed-deadline case before it's overwritten.
     bool pending_valid_ = false;
+    double planned_wall_ = -1;
     double pending_deadline_max_ = 0.0;
     bool presented_since_tick_ = false;
     // Last presented frame's media pts — the drop-counting anchor.

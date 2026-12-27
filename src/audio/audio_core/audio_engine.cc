@@ -1,3 +1,4 @@
+#include <atomic>
 #include "audio_engine.h"
 #include "audio/audio_core/audio_logger.h"
 
@@ -60,21 +61,30 @@ void AudioEngine::SetProcessCallback(AudioProcessCallback callback) {
 bool AudioEngine::ProcessAudio(float** inputs, float** outputs, size_t frame_count) {
     if (!is_running_) return false;
 
-    UpdateMeters(inputs, outputs, frame_count);
+    if (!frame_count) return true;
     
     if (process_callback_) {
         process_callback_(inputs, outputs, channel_count_, frame_count);
     }
+    UpdateMeters(inputs, outputs, frame_count);
     
     return true;
 }
 
 std::vector<float> AudioEngine::GetInputLevels() const {
-    return input_levels_;
+    std::vector<float> snapshot;
+    snapshot.reserve(input_levels_.size());
+    for (auto& level : input_levels_)
+        snapshot.push_back(std::atomic_ref<const float>(level).load(std::memory_order_relaxed));
+    return snapshot;
 }
 
 std::vector<float> AudioEngine::GetOutputLevels() const {
-    return output_levels_;
+    std::vector<float> snapshot;
+    snapshot.reserve(output_levels_.size());
+    for (auto& level : output_levels_)
+        snapshot.push_back(std::atomic_ref<const float>(level).load(std::memory_order_relaxed));
+    return snapshot;
 }
 
 std::string AudioEngine::GetEngineInfo() const {
@@ -93,7 +103,7 @@ void AudioEngine::UpdateMeters(float** inputs, float** outputs, size_t frame_cou
             for (size_t i = 0; i < frame_count; ++i) {
                 sum_sq += inputs[ch][i] * inputs[ch][i];
             }
-            input_levels_[ch] = std::sqrt(sum_sq / frame_count);
+            std::atomic_ref<float>(input_levels_[ch]).store(std::sqrt(sum_sq / frame_count), std::memory_order_relaxed);
         }
         
         if (outputs && outputs[ch]) {
@@ -101,7 +111,7 @@ void AudioEngine::UpdateMeters(float** inputs, float** outputs, size_t frame_cou
             for (size_t i = 0; i < frame_count; ++i) {
                 sum_sq += outputs[ch][i] * outputs[ch][i];
             }
-            output_levels_[ch] = std::sqrt(sum_sq / frame_count);
+            std::atomic_ref<float>(output_levels_[ch]).store(std::sqrt(sum_sq / frame_count), std::memory_order_relaxed);
         }
     }
 }

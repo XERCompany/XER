@@ -1,4 +1,5 @@
 #include "ckpt_manager.h"
+#include "helper/path_utils.h"
 
 #include "ckpt_binary_format.h"
 
@@ -78,7 +79,14 @@ bool CheckpointManager::SaveCheckpoint(const Core::Model& model,
 	snapshot.payload = payload;
 
 	const fs::path checkpoint_path = dir_path / BuildCheckpointFilename(snapshot.metadata);
-	if (!CheckpointBinaryFormat::WriteToFile(checkpoint_path.string(), snapshot)) {
+	auto pending = checkpoint_path;
+    pending += ".pending";
+    CheckpointSnapshot verified;
+    if (!CheckpointBinaryFormat::WriteToFile(pending.string(), snapshot) ||
+        !CheckpointBinaryFormat::ReadFromFile(pending.string(), &verified) ||
+        verified.payload != snapshot.payload ||
+        !XER::Helper::Path::AtomicReplace(pending, checkpoint_path)) {
+        fs::remove(pending, ec);
 		Utility::ModelBuilderLogger::GetInstance().Error(
 				"CheckpointManager: failed to write checkpoint " + checkpoint_path.string());
 		return false;
@@ -95,7 +103,10 @@ std::shared_ptr<Core::Model> CheckpointManager::LoadLatestCheckpoint(
 	if (checkpoints.empty()) {
 		return nullptr;
 	}
-	return LoadCheckpoint(checkpoints.back(), out_metadata);
+	for (auto it = checkpoints.rbegin(); it != checkpoints.rend(); ++it) {
+        if (auto model = LoadCheckpoint(*it, out_metadata)) return model;
+    }
+    return nullptr;
 }
 
 std::shared_ptr<Core::Model> CheckpointManager::LoadCheckpoint(
@@ -117,7 +128,7 @@ std::shared_ptr<Core::Model> CheckpointManager::LoadCheckpoint(
 	std::error_code ec;
 	fs::remove(temp_model_path, ec);
 
-	if (out_metadata != nullptr) {
+	if (model && out_metadata != nullptr) {
 		*out_metadata = snapshot.metadata;
 	}
 	return model;

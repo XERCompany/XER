@@ -1118,8 +1118,22 @@ void TestOcioProfileLut() {
         bgra[i + 2] = 160;
         bgra[i + 3] = 73;
     }
+    std::vector<std::uint8_t> padded(24, 0xee);
+    for (int row = 0; row < 2; ++row)
+        std::copy_n(bgra.data()+8*row, 8, padded.data()+12*row);
+    padded[3] = 0;
+    padded[19] = 255;
+    const auto original = padded;
+    const bool transformed = vecolor::ApplyProfileTransform(
+        padded.data(), 2, 2, 12, profile, config, dir);
+    for (int i = 0; i < 24; ++i)
+        if (i%12 >= 8 || i%4 == 3) XER_VE_CHECK(padded[i] == original[i]);
     const bool applied = vecolor::ApplyProfileTransform(
         bgra.data(), 2, 2, 2 * 4, profile, config, dir);
+    XER_VE_CHECK(transformed == applied);
+    if (applied)
+        for (int i = 0; i < 16; ++i)
+            if (i%4 != 3) XER_VE_CHECK(bgra[i] == padded[i+4*(i/8)]);
 #if defined(XER_VE_HAS_OCIO)
     XER_VE_CHECK(applied);
     XER_VE_CHECK(std::abs(int(bgra[0]) - 223) <= 1);

@@ -1,6 +1,7 @@
 #include "media/audio/audio_output_device.h"
 
 #include <cstring>
+#include <algorithm>
 
 #include "media/audio/audio_manager.h"
 
@@ -49,12 +50,13 @@ int AudioOutputDevice::OnMoreData(std::uint8_t* dest, int frames,
     // Real render path: pull planar f32 from the renderer, convert to
     // the device format, and advance the master clock.
     if (playing_ && render_source_) {
-        const int got = render_source_(&pull_bus_, frames);
+        const int requested = std::min(frames, 8192);
+        const int got = std::clamp(render_source_(&pull_bus_, requested), 0, requested);
         if (got > 0) {
             pull_bus_.ToInterleavedFormat(params.format, got, dest);
             if (clock_) clock_->WroteAudio(got);
         }
-        return frames;
+        return got;
     }
     // Notify the sink it should render the next block. The sink's
     // callback posts to the renderer thread (RT rule: no blocking work).

@@ -162,6 +162,7 @@ void AutoCacher::Shutdown() {
     {
         std::lock_guard<std::mutex> lk(mutex_);
         stop_ = true;
+        ++generation_;
         stats_.cancelled += queue_.size();
         queue_.clear();
         comp_.Cancel();   // abort an in-flight render fast
@@ -193,8 +194,11 @@ void AutoCacher::OnSeek(double t) {
         if (stop_) {
             return;
         }
+        ++generation_;
         stats_.cancelled += queue_.size();
         queue_.clear();
+        last_seek_ = std::chrono::steady_clock::now();
+        stats_.first_after_seek_ms = -1;
         dirty_ = true;   // owe a fresh window once seeks settle
         settle_at_ = std::chrono::steady_clock::now() +
                      std::chrono::duration_cast<
@@ -238,6 +242,7 @@ void AutoCacher::OnQualityChanged(float scale) {
             return;   // same cache tier — keys unchanged
         }
         quality_ = q;
+        ++generation_;
         stats_.cancelled += queue_.size();
         queue_.clear();
         rendered_.clear();   // quality is key material — all stale
@@ -258,6 +263,7 @@ void AutoCacher::Invalidate() {
         if (stop_) {
             return;
         }
+        ++generation_;
         stats_.cancelled += queue_.size();
         queue_.clear();
         rendered_.clear();
@@ -344,7 +350,9 @@ void AutoCacher::BuildWindowLocked() {
     const std::int64_t lo = ph - bwd;
     const std::int64_t hi = std::min(last_frame_, ph + fwd);
     ++stats_.windows;
-    for (std::int64_t n = lo; n <= hi; ++n) {
+    // Fill the forward runway before backfilling older frames.
+    for (std::int64_t i = 0; i <= hi - lo; ++i) {
+        const auto n = i <= hi - ph ? ph + i : lo + i - (hi - ph + 1);
         if (rendered_.count(n) != 0) {
             ++stats_.skipped;   // already pre-rendered this session
             continue;
@@ -439,13 +447,24 @@ void AutoCacher::WorkerMain() {
             continue;
         }
         busy_ = true;
+        const auto generation = generation_;
         const float quality = quality_;
         lk.unlock();
         const RenderResult result = RenderOne(t, quality);
         lk.lock();
         busy_ = false;
+        if (generation != generation_) {
+            ++stats_.cancelled;
+            idle_cv_.notify_all();
+            continue;
+        }
         switch (result) {
             case RenderResult::kDone:
+                if (last_seek_ != std::chrono::steady_clock::time_point{} &&
+                    stats_.first_after_seek_ms < 0) {
+                    stats_.first_after_seek_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - last_seek_).count();
+                }
                 rendered_.insert(n);
                 ++stats_.done;
                 break;

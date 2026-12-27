@@ -113,6 +113,7 @@ public:
     // re-Init (the PreviewEngine re-binds this worker on quality-tier
     // flips; readers see one continuous stream).
     struct Stats {
+        double first_after_seek_ms = -1;
         std::uint64_t windows = 0;     // windows scheduled
         std::uint64_t queued = 0;      // frame entries enqueued
         std::uint64_t done = 0;        // frames rendered (hit or store)
@@ -209,6 +210,8 @@ private:
     // quality change / Invalidate / re-Init.
     std::unordered_set<std::int64_t> rendered_;
     float quality_ = 1.0f;
+    std::uint64_t generation_ = 0;
+    std::chrono::steady_clock::time_point last_seek_{};
     Stats stats_;
     std::vector<std::string> warnings_;
     std::set<std::string> warned_once_;

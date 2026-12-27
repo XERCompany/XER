@@ -67,6 +67,7 @@ struct CivitaiModel {
     double      rating = 0.0;      // 0..5, 0 when unrated
     std::string cover_url;         // first entry of images[]
     std::string creator;           // creator.username
+    std::string license;           // Explicit provider declaration, if present
 };
 
 // ---------------------------------------------------------------------------

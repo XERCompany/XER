@@ -699,7 +699,7 @@ struct PreviewEngine::Impl {
         // DidFinishFrame analogue: ack the presented pts so the
         // scheduler can count skipped media slots / missed windows.
         if (sched_) {
-            sched_->OnFramePresented(tr);
+            sched_->OnFramePresented(tr, clock_->NowSeconds());
             const auto sc = sched_->counters();
             sched_dropped_.store(sc.dropped, std::memory_order_relaxed);
         }

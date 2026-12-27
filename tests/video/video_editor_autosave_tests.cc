@@ -225,6 +225,26 @@ void RunAutosaveCases(const std::filesystem::path& base) {
         }
     }
 
+    // Failure while staging must not rotate or destroy the previous slot.
+    {
+        AutosaveManager manager;
+        auto folder = Utf8Path(base / "staging_failure");
+        XER_VE_CHECK(manager.Init(proj, folder, &err));
+        manager.SetIntervalMs(0);
+        manager.MarkDirty();
+        XER_VE_CHECK(manager.MaybeAutosave(MakeProject(1280), 0, &err));
+        const auto slots = manager.ListAutosaves();
+        if (!slots.empty()) {
+            auto pending = XER::Helper::Path::FromUtf8(slots.front() + ".pending");
+            std::filesystem::create_directories(pending / "occupied");
+            manager.MarkDirty();
+            XER_VE_CHECK(!manager.MaybeAutosave(MakeProject(1920), 1, &err));
+            Project restored;
+            XER_VE_CHECK(manager.LoadLatest(&restored, &err));
+            XER_VE_CHECK(restored.width == 1280);
+        }
+    }
+
     // -- 5. LoadLatest: round-trip + corrupt-newest fallback ------------
     {
         const std::string dir5 = Utf8Path(base / "autosaves_rec");

@@ -223,6 +223,26 @@ int RunRenderProbe() {
               "scheduler: preferred render interval");
     }
 
+    for (double fps : {24000.0/1001, 25.0, 60000.0/1001}) {
+        double now = 0;
+        WallClockTimeSource clock([&] { return now; });
+        clock.Start(0);
+        FrameScheduler scheduler(&clock);
+        scheduler.SetMediaFrameDuration(1.0 / fps);
+        for (int i = 0; i < 100; ++i) {
+            now = i / fps;
+            if (i == 50) clock.SetPlaybackRate(2);
+            const auto tick = scheduler.BeginFrame(now);
+            scheduler.OnFramePresented((i == 10 ? i-1 : i)/fps,
+                tick.display_time_wall + (i % 10 == 0 ? .003 : 0));
+        }
+        const auto stats = scheduler.counters();
+        check(stats.late == 10 && stats.repeated == 1 && Nearly(stats.max_lateness_ms, 3),
+              "scheduler: injected late/repeat");
+        std::printf("fps %.4f late %llu repeated %llu max_ms %.3f\n", fps,
+                    static_cast<unsigned long long>(stats.late),
+                    static_cast<unsigned long long>(stats.repeated), stats.max_lateness_ms);
+    }
     std::printf("probe-render: %s\n",
                 failures == 0 ? "ALL CHECKS PASSED" : "FAILURES");
     return failures == 0 ? 0 : 1;

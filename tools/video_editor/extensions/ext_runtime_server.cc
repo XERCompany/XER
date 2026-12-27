@@ -651,9 +651,8 @@ std::string HandleExtLoad(ExtRuntime& rt, std::uint64_t id,
     rt.loaded.push_back(std::move(ext));
     LoadedExt& le = *rt.loaded.back();
 
-    // ve_ext_api_version is optional; report it so the editor can
-    // warn on ABI drift without failing the load.
-    int api_version = VE_CORE_API_VERSION;
+    // The SDK defines an absent version symbol as v1.
+    int api_version = 1;
     for (const std::uint64_t mid : le.modules) {
         void* addr = nullptr;
         if (jit->FindSymbol(mid, "ve_ext_api_version", &addr)) {
@@ -661,6 +660,12 @@ std::string HandleExtLoad(ExtRuntime& rt, std::uint64_t id,
                 reinterpret_cast<ve_api_version_fn>(addr)();
             break;
         }
+    }
+
+    if (api_version < 1 || api_version > VE_CORE_API_VERSION) {
+        rt.UnloadModules(le);
+        rt.loaded.pop_back();
+        return ReplyErr(id, "unsupported extension API version " + std::to_string(api_version));
     }
 
     // ve_ext_entry is called on the first module that exports it —

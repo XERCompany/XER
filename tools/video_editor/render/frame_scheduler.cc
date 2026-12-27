@@ -125,6 +125,7 @@ void FrameScheduler::SetMediaFrameDuration(double seconds) {
 void FrameScheduler::Reset() {
     pending_valid_ = false;
     presented_since_tick_ = false;
+    planned_wall_ = -1;
     last_presented_valid_ = false;
     // sequence_/counters_ intentionally survive — they're monotonic
     // diagnostics, like the engine's FramesPresented across seeks.
@@ -184,12 +185,20 @@ FrameTick FrameScheduler::BeginFrame(double wall_now_seconds) {
     }
 
     pending_valid_ = true;
+    planned_wall_ = tick.display_time_wall;
     pending_deadline_max_ = tick.deadline_max;
     presented_since_tick_ = false;
     return tick;
 }
 
-void FrameScheduler::OnFramePresented(double media_pts_seconds) {
+void FrameScheduler::OnFramePresented(double media_pts_seconds, double wall_seconds) {
+    if (planned_wall_ >= 0 && wall_seconds > planned_wall_) {
+        ++counters_.late;
+        counters_.max_lateness_ms = std::max(counters_.max_lateness_ms,
+                                             1000 * (wall_seconds - planned_wall_));
+    }
+    if (last_presented_valid_ && media_pts_seconds == last_presented_media_)
+        ++counters_.repeated;
     presented_since_tick_ = true;
     ++counters_.presented;
     if (last_presented_valid_) {
