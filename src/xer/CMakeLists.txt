@@ -4,10 +4,10 @@
 # runtime values/strings/buffers/bigint, async and sandbox layers, plus the
 # sxer84321 encoder under xer/encode.
 
-file(GLOB_RECURSE XER_SOURCES
+file(GLOB_RECURSE XER_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.cc"
 )
-file(GLOB_RECURSE XER_HEADERS
+file(GLOB_RECURSE XER_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
 )
 

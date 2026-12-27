@@ -79,3 +79,8 @@ install(TARGETS XER_OpenAI
 install(FILES ${OPENAI_HEADERS}
     DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/content/openai
 )
+
+if(TARGET CUDA::cudart)
+    target_link_libraries(XER_OpenAI PRIVATE CUDA::cudart)
+    target_compile_definitions(XER_OpenAI PRIVATE XER_OPENAI_CUDART=1)
+endif()

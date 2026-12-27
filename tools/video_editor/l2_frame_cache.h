@@ -52,6 +52,7 @@ public:
         std::uint64_t misses = 0;          // lookup found nothing
         std::uint64_t stores = 0;          // frames written to disk
         std::uint64_t enqueued = 0;        // Store() calls accepted
+        std::uint64_t queued_bytes = 0;
         std::uint64_t queue_dropped = 0;   // writes shed under pressure
         std::uint64_t dedup_skipped = 0;   // already on disk
         std::uint64_t read_errors = 0;

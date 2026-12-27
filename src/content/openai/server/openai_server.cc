@@ -3,6 +3,7 @@
 #include "content/network/http/http_message.h"
 #include "content/network/http/http_server.h"
 #include <json/json.h>
+#include "content/openai/text/structured_result.h"
 #include <chrono>
 #include <sstream>
 #include <random>
@@ -530,204 +531,95 @@ ServerResponse OpenAIServer::HandleChatCompletion(const ServerRequest& request) 
     return response;
 }
 
-ServerResponse OpenAIServer::HandleImageGeneration(const ServerRequest& request) {
-    (void)request;
-    ServerResponse response;
-
-    if (!impl_->image_processor_) {
-        response.status_code = 503;
-        response.success = false;
-        response.error_message = "Image processor not configured";
-        return response;
-    }
-
-    // TODO: Parse request body for image generation parameters
-    ImageGenerationParams params;
-
-    auto image_response = impl_->image_processor_->GenerateImage(params).get();
-
-    std::stringstream ss;
-    ss << "{\"created\":" << std::time(nullptr) << ","
-       << "\"data\":[{\"url\":\"" << image_response.url << "\""
-       << ",\"revised_prompt\":\"" << image_response.revised_prompt << "\"}]}";
-
-    response.body = ss.str();
+namespace {
+ServerResponse JsonSuccess(const Json::Value& value) {
+    ServerResponse response{};
+    response.body = Utils::JsonUtils::ToString(value, false);
+    response.success = true;
     response.content_type = "application/json";
     response.status_code = 200;
-    response.success = true;
-
     return response;
 }
+bool RequiredText(const Json::Value& value) {
+    return value.isString() && value.asString().find_first_not_of(" \\t\\r\\n") != std::string::npos;
+}
+}
 
-ServerResponse OpenAIServer::HandleAudioTranscription(const ServerRequest& request) {
-    (void)request;
-    ServerResponse response;
-
-    if (!impl_->client_) {
-        response.status_code = 503;
-        response.success = false;
-        response.error_message = "OpenAI client not configured";
-        return response;
-    }
-
-    // TODO: Parse request body for audio transcription parameters
-    AudioTranscriptionParams params;
-
-    auto transcription = impl_->client_->TranscribeAudio(params).get();
-
-    std::stringstream ss;
-    ss << "{\"text\":\"" << transcription.text << "\","
-       << "\"language\":\"" << transcription.language << "\","
-       << "\"duration\":" << transcription.duration << "}";
-
-    response.body = ss.str();
-    response.content_type = "application/json";
-    response.status_code = 200;
-    response.success = true;
-
-    return response;
+ServerResponse OpenAIServer::HandleImageGeneration(const ServerRequest& request) {
+    ImageGenerationParams params{};
+    try {
+        const auto root = Text::ReadObject(request.body);
+        if (root.size() != 2 || !RequiredText(root["prompt"]) || !RequiredText(root["model"]))
+            return ChatError(400, "Expected prompt and model");
+        params.prompt = root["prompt"].asString();
+        params.model = root["model"].asString();
+    } catch (...) { return ChatError(400, "Invalid image request"); }
+    if (!impl_->image_processor_) return ChatError(503, "Image processor not configured");
+    const auto result = impl_->image_processor_->GenerateImage(params).get();
+    if (result.url.empty()) return ChatError(502, "Missing image URL");
+    Json::Value body;
+    body["created"] = Json::Int64(std::time(nullptr));
+    body["data"][0]["url"] = result.url;
+    body["data"][0]["revised_prompt"] = result.revised_prompt;
+    return JsonSuccess(body);
 }
 
 ServerResponse OpenAIServer::HandleTextProcessing(const ServerRequest& request) {
-    (void)request;
-    ServerResponse response;
-
-    if (!impl_->text_processor_) {
-        response.status_code = 503;
-        response.success = false;
-        response.error_message = "Text processor not configured";
-        return response;
-    }
-
-    // TODO: Parse request body for text processing parameters
-    Text::TextProcessingParams params;
-
+    Text::TextProcessingParams params{};
+    try {
+        const auto root = Text::ReadObject(request.body);
+        if (!RequiredText(root["input_text"]) || !RequiredText(root["operation"]))
+            return ChatError(400, "Expected input_text and operation");
+        params.input_text = root["input_text"].asString();
+        const auto op = root["operation"].asString();
+        if (op == "summarize" && root.size() == 2) params.operation = Text::TextOperation::kSummarize;
+        else if (op == "translate" && root.size() == 3 && RequiredText(root["target_language"])) {
+            params.operation = Text::TextOperation::kTranslate;
+            params.target_language = root["target_language"].asString();
+        } else return ChatError(400, "Unsupported operation or parameters");
+    } catch (...) { return ChatError(400, "Invalid text request"); }
+    if (!impl_->text_processor_) return ChatError(503, "Text processor not configured");
     auto result = impl_->text_processor_->ProcessText(params).get();
-
-    std::stringstream ss;
-    ss << "{\"processed_text\":\"" << result.processed_text << "\","
-       << "\"word_count\":" << result.word_count << ","
-       << "\"sentence_count\":" << result.sentence_count << ","
-       << "\"sentiment_score\":" << result.sentiment_score << ","
-       << "\"sentiment_label\":\"" << result.sentiment_label << "\"}";
-
-    response.body = ss.str();
-    response.content_type = "application/json";
-    response.status_code = 200;
-    response.success = true;
-
-    return response;
+    Json::Value body;
+    body["processed_text"] = result.processed_text;
+    body["word_count"] = result.word_count;
+    body["sentence_count"] = result.sentence_count;
+    return JsonSuccess(body);
 }
 
 ServerResponse OpenAIServer::HandleAgentProcess(const ServerRequest& request) {
-    ServerResponse response;
-
-    std::lock_guard<std::mutex> lock(impl_->agents_mutex_);
-
-    auto agent_name_it = request.parameters.find("agent");
-    if (agent_name_it == request.parameters.end()) {
-        response.status_code = 400;
-        response.success = false;
-        response.error_message = "Agent name not specified";
-        return response;
+    const auto name = request.parameters.find("agent");
+    if (name == request.parameters.end() || name->second.empty()) return ChatError(400, "Missing agent");
+    std::string input;
+    try {
+        const auto root = Text::ReadObject(request.body);
+        if (root.size() != 1 || !RequiredText(root["input"])) return ChatError(400, "Expected input");
+        input = root["input"].asString();
+    } catch (...) { return ChatError(400, "Invalid agent request"); }
+    std::shared_ptr<Agent::IAgent> agent;
+    {
+        std::lock_guard lock(impl_->agents_mutex_);
+        auto it = impl_->agents_.find(name->second);
+        if (it == impl_->agents_.end() || !it->second) return ChatError(404, "Agent not found");
+        agent = it->second;
     }
-
-    auto agent_it = impl_->agents_.find(agent_name_it->second);
-    if (agent_it == impl_->agents_.end()) {
-        response.status_code = 404;
-        response.success = false;
-        response.error_message = "Agent not found: " + agent_name_it->second;
-        return response;
-    }
-
-    // TODO: Parse request body for input
-    std::string input = "Sample input";
-
-    auto completion = agent_it->second->Process(input).get();
-
-    std::stringstream ss;
-    ss << "{\"agent\":\"" << agent_name_it->second << "\","
-       << "\"response\":\""
-       << (completion.choices.empty() ? "" : completion.choices[0].content[0].text)
-       << "\","
-       << "\"state\":\"idle\"}";
-
-    response.body = ss.str();
-    response.content_type = "application/json";
-    response.status_code = 200;
-    response.success = true;
-
-    return response;
+    const auto completion = agent->Process(input).get();
+    if (completion.choices.empty() || completion.choices.front().content.empty())
+        return ChatError(502, "Missing agent result");
+    Json::Value body;
+    body["agent"] = name->second;
+    body["response"] = completion.choices.front().content.front().text;
+    return JsonSuccess(body);
 }
 
-ServerResponse OpenAIServer::HandleSkillExecute(const ServerRequest& request) {
-    ServerResponse response;
-
-    auto skill_name_it = request.parameters.find("skill");
-    if (skill_name_it == request.parameters.end()) {
-        response.status_code = 400;
-        response.success = false;
-        response.error_message = "Skill name not specified";
-        return response;
-    }
-
-    auto skill = Skills::SkillRegistry::GetInstance().GetSkill(skill_name_it->second);
-    if (!skill) {
-        response.status_code = 404;
-        response.success = false;
-        response.error_message = "Skill not found: " + skill_name_it->second;
-        return response;
-    }
-
-    // TODO: Parse request body for parameters
-    std::map<std::string, std::string> params;
-
-    auto result = skill->Execute(params).get();
-
-    std::stringstream ss;
-    ss << "{\"skill\":\"" << skill_name_it->second << "\","
-       << "\"success\":" << (result.success ? "true" : "false") << ","
-       << "\"output\":\"" << result.output << "\","
-       << "\"execution_time_ms\":" << result.execution_time_ms << "}";
-
-    response.body = ss.str();
-    response.content_type = "application/json";
-    response.status_code = 200;
-    response.success = true;
-
-    return response;
+ServerResponse OpenAIServer::HandleAudioTranscription(const ServerRequest&) {
+    return ChatError(501, "Multipart transcription not implemented");
 }
-
-ServerResponse OpenAIServer::HandleSandboxExecute(const ServerRequest& request) {
-    (void)request;
-    ServerResponse response;
-
-    if (!impl_->sandbox_) {
-        response.status_code = 503;
-        response.success = false;
-        response.error_message = "Sandbox not configured";
-        return response;
-    }
-
-    // TODO: Parse request body for execution context
-    Sandbox::ExecutionContext context;
-
-    auto result = impl_->sandbox_->ExecuteCode(context).get();
-
-    std::stringstream ss;
-    ss << "{\"success\":" << (result.success ? "true" : "false") << ","
-       << "\"exit_code\":" << result.exit_code << ","
-       << "\"stdout\":\"" << result.stdout_output << "\","
-       << "\"stderr\":\"" << result.stderr_output << "\","
-       << "\"execution_time_ms\":" << result.execution_time_ms << ","
-       << "\"memory_used_mb\":" << result.memory_used_mb << "}";
-
-    response.body = ss.str();
-    response.content_type = "application/json";
-    response.status_code = 200;
-    response.success = true;
-
-    return response;
+ServerResponse OpenAIServer::HandleSkillExecute(const ServerRequest&) {
+    return ChatError(501, "Skill execution not implemented");
+}
+ServerResponse OpenAIServer::HandleSandboxExecute(const ServerRequest&) {
+    return ChatError(501, "Sandbox execution not implemented");
 }
 
 // ServerFactory implementation

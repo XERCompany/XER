@@ -27,6 +27,10 @@ int main() {
     CHECK(fs::equivalent(store.RootDirectory(), dir));
     auto& audio = AudioCacheManager::Instance();
     auto& network = NetworkCacheManager::Instance();
+    CHECK(network.TryGetCounts() && network.TryGetCounts()->http == 0);
+    XER::Cache::PersistentStorage inaccessible(dir / "file");
+    std::ofstream(dir / "file") << "not a directory";
+    CHECK(!inaccessible.TryCountNamed("network", "response"));
     AudioFileMetadata metadata{44100, 2, 16, 44100, 1.0, "wav"};
     EffectPreset preset{};
     preset.parameters = {1, 2};

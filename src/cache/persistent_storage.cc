@@ -157,32 +157,41 @@ bool PersistentStorage::WriteBinary(const CacheEntry& entry,
 
 namespace {
 template<class Visit>
-void VisitNamed(const std::filesystem::path& root, absl::string_view scope,
+bool VisitNamed(const std::filesystem::path& root, absl::string_view scope,
                 absl::string_view name, Visit visit) {
 	namespace fs = std::filesystem;
 	const auto filename = SanitizeFileName(name);
 	const auto dir = BuildScopedDirectory(root, scope, "").parent_path();
 	if (name.empty() || scope.empty() || filename == "." || filename == ".." ||
-	    dir.filename() == "." || dir.filename() == "..") return;
+	    dir.filename() == "." || dir.filename() == "..") return false;
 	std::error_code ec;
-	if (!fs::is_directory(fs::symlink_status(dir, ec))) return;
+	if (!fs::is_directory(fs::symlink_status(dir, ec))) return ec == std::errc::no_such_file_or_directory;
 	for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
 		std::error_code status_error;
-		if (!fs::is_directory(it->symlink_status(status_error))) continue;
+		if (!fs::is_directory(it->symlink_status(status_error))) {
+            if (status_error && status_error != std::errc::no_such_file_or_directory) return false;
+            continue;
+        }
 		const auto key = it->path().filename().string();
 		if (key.size() != 64 || key.find_first_not_of("0123456789abcdef") != std::string::npos)
 			continue;
 		const auto path = it->path() / filename;
 		if (fs::is_regular_file(fs::symlink_status(path, status_error))) visit(path);
-	}
+        if (status_error && status_error != std::errc::no_such_file_or_directory) return false;
+    }
+    return !ec;
 }
 }  // namespace
 
 std::size_t PersistentStorage::CountNamed(absl::string_view scope, absl::string_view name) const {
-	std::size_t count = 0;
-	VisitNamed(root_, scope, name, [&](const auto& path) {
+	return TryCountNamed(scope, name).value_or(0);
+}
+
+std::optional<std::size_t> PersistentStorage::TryCountNamed(absl::string_view scope, absl::string_view name) const {
+    std::size_t count = 0;
+    if (!VisitNamed(root_, scope, name, [&](const auto& path) {
 		if (!CheckAndEvictIfExpired(path)) ++count;
-	});
+	})) return std::nullopt;
 	return count;
 }
 

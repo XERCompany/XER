@@ -70,6 +70,8 @@ public:
     void ClearSslSessions();
 
     // Cache statistics
+    struct Counts { size_t http, dns, ssl; };
+    std::optional<Counts> TryGetCounts() const;
     size_t GetHttpResponseCount() const;
     size_t GetDnsEntryCount() const;
     size_t GetSslSessionCount() const;

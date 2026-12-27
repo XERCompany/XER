@@ -1,4 +1,5 @@
 #pragma once
+#include <optional>
 
 #include <cstdint>
 #include <filesystem>
@@ -31,6 +32,7 @@ public:
 				     std::string* error_out) override;
 
 	// Scan only the named file under each hashed key of one scope.
+	std::optional<std::size_t> TryCountNamed(absl::string_view scope, absl::string_view name) const;
 	std::size_t CountNamed(absl::string_view scope, absl::string_view name) const;
 	void ClearNamed(absl::string_view scope, absl::string_view name);
 

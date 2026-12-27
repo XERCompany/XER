@@ -1,4 +1,5 @@
 #include "text_processor.h"
+#include "structured_result.h"
 #include "../../../async_io/io_thread_pool.h"
 #include <sstream>
 #include <algorithm>
@@ -23,7 +24,7 @@ std::future<TextAnalysisResult> OpenAITextProcessor::ProcessText(
     auto& thread_pool = XER::AsyncIO::IO::Async::IOThreadPool::GetSharedInstance();
 
     thread_pool.Enqueue([this, params, promise = std::move(promise)]() mutable {
-        TextAnalysisResult result;
+        TextAnalysisResult result{};
 
         std::string prompt = BuildPrompt(params.operation, params.input_text,
             params.target_language.empty() ? "" : params.target_language);
@@ -130,17 +131,12 @@ std::future<std::vector<std::string>> OpenAITextProcessor::ExtractEntities(
         options.model = "gpt-4";
         options.temperature = 0.3f;
 
-        auto response = client_->CreateChatCompletion(messages, options).get();
-
-        std::vector<std::string> entities;
-        if (!response.choices.empty() && !response.choices.front().content.empty()) {
-            // Parse entities from response
-            std::string result = response.choices[0].content[0].text;
-            // TODO: Parse entities properly
-            entities.push_back(result);
-        }
-
-        promise.set_value(entities);
+        try {
+            auto response = client_->CreateChatCompletion(messages, options).get();
+            if (response.choices.empty() || response.choices.front().content.empty())
+                throw std::invalid_argument("Missing structured response");
+            promise.set_value(ParseEntities(response.choices.front().content.front().text));
+        } catch (...) { promise.set_exception(std::current_exception()); }
     });
 
     return future;
@@ -191,23 +187,12 @@ std::future<std::pair<float, std::string>> OpenAITextProcessor::AnalyzeSentiment
         options.model = "gpt-4";
         options.temperature = 0.1f;
 
-        auto response = client_->CreateChatCompletion(messages, options).get();
-
-        float score = 0.0f;
-        std::string label = "neutral";
-
-        if (!response.choices.empty() && !response.choices.front().content.empty()) {
-            std::string result = response.choices[0].content[0].text;
-            // TODO: Parse sentiment properly
-            label = result;
-            if (label.find("positive") != std::string::npos) {
-                score = 0.5f;
-            } else if (label.find("negative") != std::string::npos) {
-                score = -0.5f;
-            }
-        }
-
-        promise.set_value({score, label});
+        try {
+            auto response = client_->CreateChatCompletion(messages, options).get();
+            if (response.choices.empty() || response.choices.front().content.empty())
+                throw std::invalid_argument("Missing structured response");
+            promise.set_value(ParseSentiment(response.choices.front().content.front().text));
+        } catch (...) { promise.set_exception(std::current_exception()); }
     });
 
     return future;
@@ -298,11 +283,11 @@ std::string OpenAITextProcessor::BuildPrompt(
         case TextOperation::kClassify:
             return "Classify the following text:\n\n" + text;
         case TextOperation::kSentiment:
-            return "Analyze the sentiment of the following text (positive/negative/neutral):\n\n" + text;
+            return "Return only JSON with numeric score in [-1,1] and label positive, negative or neutral for:\n\n" + text;
         case TextOperation::kKeyword:
             return "Extract keywords from the following text:\n\n" + text;
         case TextOperation::kEntity:
-            return "Extract named entities from the following text:\n\n" + text;
+            return "Return only a JSON object with an entities array of named entity strings for:\n\n" + text;
         default:
             return "Process the following text:\n\n" + text;
     }
@@ -323,7 +308,7 @@ std::future<TextAnalysisResult> LocalTextProcessor::ProcessText(
     auto& thread_pool = XER::AsyncIO::IO::Async::IOThreadPool::GetSharedInstance();
 
     thread_pool.Enqueue([this, params, promise = std::move(promise)]() mutable {
-        TextAnalysisResult result;
+        TextAnalysisResult result{};
 
         result.processed_text = params.input_text;
         result.word_count = CountWords(params.input_text);

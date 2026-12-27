@@ -4,6 +4,7 @@ enable_testing()
 find_package(Threads REQUIRED)
 add_executable(XER_IO_Check
     ../async_io_regression.cc
+    ../../src/helper/tool_to.cc
     ../../src/async_io/io_thread_pool.cc
     ../../src/async_io/async_file_reader.cc
     ../../src/async_io/async_file_writer.cc

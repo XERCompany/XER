@@ -16,6 +16,11 @@
 #endif
 
 #include "l2_write_queue.h"
+#include "helper/tool_to.h"
+#include "helper/path_utils.h"
+#ifdef CreateFile
+#undef CreateFile
+#endif
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -41,6 +46,14 @@ using namespace XER::AsyncIO::IO::Async;
 
 void TestCacheQueue() {
     XER::VideoEditor::detail::L2WriteQueue<int> queue;
+    constexpr size_t hd = 1920u * 1080 * 4, cap = 128u << 20;
+    REQUIRE(queue.TryPush(0, 8, hd, cap));
+    REQUIRE(queue.TryPush(0, 8, hd * 4, cap));
+    REQUIRE(!queue.TryPush(0, 8, hd * 16, cap));
+    REQUIRE(queue.Bytes() == hd * 5);
+    int ignored;
+    for (int i = 0; i < 2; ++i) { REQUIRE(queue.Pop(ignored)); queue.Complete(); }
+    REQUIRE(queue.Bytes() == 0);
     REQUIRE(queue.TryPush(1, 1));
     REQUIRE(!queue.TryPush(2, 1));
     int item = 0;
@@ -326,6 +339,18 @@ int main() {
     REQUIRE(fs::create_directory(dir));
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     std::puts("Pool");
+    const auto unicode = dir / fs::path(u8"\u0442\u0435\u0441\u0442-\u4e2d\U0001f600");
+    REQUIRE(fs::create_directory(unicode));
+    const auto input = unicode / "in";
+    const auto output = unicode / "out";
+    std::string error;
+    REQUIRE(XER::Helper::ToolTo::WriteTextFile(input, "abc", false, &error));
+    REQUIRE(XER::Helper::ToolTo::CopyBinary(input, output, &error));
+    REQUIRE(!XER::Helper::ToolTo::CopyBinary(input, input, &error));
+    REQUIRE(XER::Helper::ToolTo::ReadTextFile(output) == "abc");
+    auto media = XER::Media::AsyncDataSource::Open(XER::Helper::Path::ToUtf8(output), &error);
+    REQUIRE(media && media->ReadAtAsync(0, 3).get().size() == 3);
+    media.reset();
     TestCacheQueue();
     TestPool();
     std::puts("LargeFile");
@@ -345,5 +370,4 @@ int main() {
     TestFlush(dir);
 #endif
     fs::remove_all(dir);
-    std::puts("Async I/O regression checks passed");
-}
+    std::pu

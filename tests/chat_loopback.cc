@@ -2,6 +2,8 @@
 #include "content/network/http/http_message.h"
 
 #include <cstdio>
+#include "content/openai/hardware_integration.h"
+#include "content/openai/text/structured_result.h"
 #include <cstdlib>
 #include <random>
 
@@ -74,6 +76,34 @@ int main() {
     REQUIRE(body["usage"]["total_tokens"].asInt() == 17);
     REQUIRE(server.HandleRequest(request).get().status_code == 502);
     REQUIRE(calls == 2);
+    for (auto type : {RequestType::kImageGeneration, RequestType::kTextProcessing, RequestType::kAgentProcess}) {
+        request.type = type;
+        request.body = "{}";
+        REQUIRE(server.HandleRequest(request).get().status_code == 400);
+    }
+    for (auto type : {RequestType::kAudioTranscription, RequestType::kSkillExecute, RequestType::kSandboxExecute}) {
+        request.type = type;
+        REQUIRE(server.HandleRequest(request).get().status_code == 501);
+    }
+    REQUIRE(Text::ParseEntities(R"({"entities":[]})").empty());
+    REQUIRE(Text::ParseEntities(R"({"entities":["XER"]})").at(0) == "XER");
+    REQUIRE(Text::ParseSentiment(R"({"score":-0.75,"label":"negative"})").first == -0.75f);
+    bool rejected = false;
+    try { Text::ParseEntities("{}"); } catch (const std::invalid_argument&) { rejected = true; }
+    REQUIRE(rejected);
+    Hardware::MemoryPool pool(1);
+    auto* a = pool.Allocate(123);
+    auto* b = pool.Allocate(456);
+    REQUIRE(a && b && pool.GetUsedMemory() == 579 && !pool.Allocate(SIZE_MAX));
+    pool.Free(a);
+    REQUIRE(pool.GetUsedMemory() == 456);
+    pool.Free(b);
+    REQUIRE(pool.GetUsedMemory() == 0);
+    Hardware::GPUImageProcessor resize;
+    resize.Initialize(nullptr);
+    uint8_t pixels[16] = {1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
+    REQUIRE(resize.ResizeImage(pixels, 2, 2, 1, 2) && pixels[4] == 9 && pixels[7] == 12);
+    REQUIRE(!resize.ResizeImage(pixels, 2, 2, 3, 2));
     mock.Stop();
     std::puts("Chat loopback passed");
 }

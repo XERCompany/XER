@@ -89,6 +89,7 @@ public:
     bool IsInitialized() const;
 
     // GPU-accelerated operations
+    // In-place packed RGBA8, downscale only. Returns false on unsupported dimensions.
     bool ResizeImage(uint8_t* data, int width, int height, int new_width, int new_height);
     bool ApplyFilter(uint8_t* data, int width, int height, const std::string& filter_type);
     bool ConvertFormat(uint8_t* data, int width, int height, const std::string& target_format);

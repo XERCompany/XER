@@ -1,6 +1,7 @@
 #include "async_file_reader.h"
 
 #include "io_thread_pool.h"
+#include "helper/path_utils.h"
 
 #include <algorithm>
 #include <limits>
@@ -22,7 +23,7 @@ bool AsyncFileReader::OpenFile(const std::string& filepath) {
         current_position_ = 0;
 
         // Probe the file by opening it once; we don't keep this stream.
-        auto probe = std::make_unique<std::ifstream>(filepath, std::ios::binary);
+        auto probe = std::make_unique<std::ifstream>(XER::Helper::Path::FromUtf8(filepath), std::ios::binary);
         if (!probe->is_open()) {
             last_error_ = "Failed to open file: " + filepath;
             return false;
@@ -57,7 +58,7 @@ void AsyncFileReader::CloseFile() {
 
 std::unique_ptr<std::ifstream> AsyncFileReader::OpenForRead() const {
     if (filepath_.empty()) return nullptr;
-    auto f = std::make_unique<std::ifstream>(filepath_, std::ios::binary);
+    auto f = std::make_unique<std::ifstream>(XER::Helper::Path::FromUtf8(filepath_), std::ios::binary);
     if (!f->is_open()) return nullptr;
     return f;
 }
@@ -86,7 +87,7 @@ bool AsyncFileReader::QueueReadLocked(int64_t offset, size_t count, ReadCallback
         size_t bytes = 0;
         int error = 1;
         try {
-            std::ifstream file(path, std::ios::binary);
+            std::ifstream file(XER::Helper::Path::FromUtf8(path), std::ios::binary);
             if (file.seekg(offset)) {
                 buffer.resize(count);
                 file.read(reinterpret_cast<char*>(buffer.data()),
@@ -128,7 +129,7 @@ bool AsyncFileReader::ReadSync(size_t bytes_to_read, std::vector<uint8_t>& outpu
             current_position_ += static_cast<int64_t>(bytes_to_read);
         }
 
-        std::ifstream file(path, std::ios::binary);
+        std::ifstream file(XER::Helper::Path::FromUtf8(path), std::ios::binary);
         if (!file.is_open()) {
             std::scoped_lock lock(state_mutex_);
             last_error_ = "File not open";

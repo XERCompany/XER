@@ -1,6 +1,7 @@
 #include "async_file_writer.h"
 
 #include "io_thread_pool.h"
+#include "helper/path_utils.h"
 
 #include <fstream>
 
@@ -26,7 +27,7 @@ bool AsyncFileWriter::CreateFile(const std::string& filepath, bool append) {
     state_->file.reset();
     try {
         auto file = std::make_shared<std::ofstream>(
-            filepath, std::ios::binary | (append ? std::ios::app : std::ios::trunc));
+            XER::Helper::Path::FromUtf8(filepath), std::ios::binary | (append ? std::ios::app : std::ios::trunc));
         if (!file->is_open()) {
             state_->error = "Failed to create file: " + filepath;
             return false;

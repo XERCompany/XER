@@ -364,8 +364,13 @@ void L2FrameCache::Store(const EffectFrameCache::Key& key,
     item.index = IndexFor(key.source_time_us);
     item.width = frame.Width();
     item.height = frame.Height();
+    constexpr std::size_t budget = 128u * 1024 * 1024;
+    if (frame.DataSize() > budget || impl_->queue.Bytes() > budget - frame.DataSize()) {
+        ++impl_->stats_queue_dropped;
+        return;
+    }
     item.pixels.assign(frame.Data(), frame.Data() + frame.DataSize());
-    if (!impl_->queue.TryPush(std::move(item), kMaxQueuedFrames)) {
+    if (!impl_->queue.TryPush(std::move(item), kMaxQueuedFrames, frame.DataSize(), budget)) {
         ++impl_->stats_queue_dropped;
         return;
     }
@@ -386,6 +391,7 @@ L2FrameCache::Stats L2FrameCache::GetStats() const {
     s.misses = impl_->stats_misses.load();
     s.stores = impl_->stats_stores.load();
     s.enqueued = impl_->stats_enqueued.load();
+    s.queued_bytes = impl_->queue.Bytes();
     s.queue_dropped = impl_->stats_queue_dropped.load();
     s.dedup_skipped = impl_->stats_dedup_skipped.load();
     s.read_errors = impl_->stats_read_errors.load();

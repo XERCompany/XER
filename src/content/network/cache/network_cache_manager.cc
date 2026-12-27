@@ -206,6 +206,15 @@ void NetworkCacheManager::ClearSslSessions() {
     cache_manager_.Persistent().ClearNamed("network", "session");
 }
 
+std::optional<NetworkCacheManager::Counts> NetworkCacheManager::TryGetCounts() const {
+    const auto& store = cache_manager_.Persistent();
+    const auto http = store.TryCountNamed("network", "response");
+    const auto dns = store.TryCountNamed("network", "ips");
+    const auto ssl = store.TryCountNamed("network", "session");
+    if (!http || !dns || !ssl) return std::nullopt;
+    return Counts{*http, *dns, *ssl};
+}
+
 size_t NetworkCacheManager::GetHttpResponseCount() const {
     return cache_manager_.Persistent().CountNamed("network", "response");
 }
