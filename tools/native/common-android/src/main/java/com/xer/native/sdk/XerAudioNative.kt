@@ -23,6 +23,8 @@ object XerAudioNative {
     external fun supportedVoicePresets(): String
 
     external fun playerSeek(seconds: Double): Boolean
+    // Reuse a three-element array for position, duration and playing (1 or 0).
+    external fun playerReadState(out: DoubleArray): Boolean
     external fun playerGetPosition(): Double
     external fun playerGetDuration(): Double
     external fun playerSetVolume(volume: Float)

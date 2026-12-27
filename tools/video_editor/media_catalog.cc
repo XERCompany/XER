@@ -4,6 +4,7 @@
 // prepares a single statement only), all SQL values bound — never
 // interpolated.
 #include "media_catalog.h"
+#include "helper/env_utils.h"
 
 #include <chrono>
 #include <cmath>
@@ -789,6 +790,13 @@ bool MediaCatalog::Open(std::string* error_out) {
     }
     db_ = SQLiteDatabase::Open(db_path_, error_out);
     if (db_ == nullptr) {
+        return false;
+    }
+    // WAL persists in the database. Only opt in for a local catalog where
+    // the user wants concurrent readers and accepts the extra journal.
+    if (XER::Helper::GetEnv("XER_CATALOG_WAL") == "1" &&
+        !db_->Execute("PRAGMA journal_mode=WAL", {}, error_out)) {
+        db_.reset();
         return false;
     }
     if (!EnsureSchema(error_out)) {

@@ -231,16 +231,19 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------
     // Playback logic
 
+    private val playbackState = DoubleArray(3)
+
     private fun tick() {
+        if (!XerAudioNative.playerReadState(playbackState)) return
+        val pos = playbackState[0]
+        val dur = playbackState[1]
+        val playing = playbackState[2] != 0.0
         if (!userSeeking) {
-            val pos = XerAudioNative.playerGetPosition()
-            val dur = XerAudioNative.playerGetDuration()
             timeLabel.text = fmtTime(pos) + " / " + fmtTime(dur)
             if (dur > 0.0) {
                 seekBar.progress = (pos / dur * 1000.0).toInt().coerceIn(0, 1000)
             }
         }
-        val playing = XerAudioNative.playerIsPlaying()
         playButton.text = if (playing) "Pause" else "Play"
 
         // Auto-advance: the native side pins position == duration and
@@ -249,8 +252,6 @@ class MainActivity : Activity() {
         // A user pause near the end must not masquerade as a track end —
         // otherwise pausing the last seconds skips the track.
         if (!playing && !pausedByUser && currentIndex >= 0) {
-            val dur = XerAudioNative.playerGetDuration()
-            val pos = XerAudioNative.playerGetPosition()
             if (dur > 0.0 && pos >= dur - 0.05) {
                 advanceAfterEnd()
             }

@@ -17,6 +17,7 @@ android {
     defaultConfig {
         applicationId = "com.xer.xerplayer"
         minSdk = 26
+        testInstrumentationRunner = "android.test.InstrumentationTestRunner"
         targetSdk = 35
         versionCode = xerVersionCode
         versionName = xerVersionName

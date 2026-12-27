@@ -17,9 +17,11 @@ std::string ToStdString(JNIEnv* env, jstring value) {
     if (value == nullptr) return {};
     const char* chars = env->GetStringUTFChars(value, nullptr);
     if (chars == nullptr) return {};
-    std::string result(chars);
-    env->ReleaseStringUTFChars(value, chars);
-    return result;
+    const auto release = [env, value](const char* ptr) {
+        env->ReleaseStringUTFChars(value, ptr);
+    };
+    std::unique_ptr<const char, decltype(release)> held(chars, release);
+    return std::string(held.get());
 }
 
 jstring ToJString(JNIEnv* env, const std::string& value) {
@@ -104,6 +106,17 @@ Java_com_xer_native_sdk_XerAudioNative_playerIsPlaying(JNIEnv*, jclass) {
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_xer_native_sdk_XerAudioNative_playerSeek(JNIEnv*, jclass, jdouble seconds) {
     return Player().Seek(seconds) ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_xer_native_sdk_XerAudioNative_playerReadState(JNIEnv* env, jobject, jdoubleArray out) {
+    if (!out || env->GetArrayLength(out) < 3) return JNI_FALSE;
+    // Read playing first. At EOF the native player publishes position before stopping.
+    const bool playing = Player().IsPlaying();
+    const jdouble values[] = {Player().PositionSeconds(), Player().DurationSeconds(),
+                              playing ? 1.0 : 0.0};
+    env->SetDoubleArrayRegion(out, 0, 3, values);
+    return env->ExceptionCheck() ? JNI_FALSE : JNI_TRUE;
 }
 
 extern "C" JNIEXPORT jdouble JNICALL
