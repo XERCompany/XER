@@ -43,7 +43,9 @@ class Label;
 class VirtualList;
 }
 
+namespace XER::VideoEditor { struct Project; }
 namespace XER::VideoEditor::Ui2 {
+struct ExportRequest;
 
 enum class QueueJobState : int {
     Queued = 0,
@@ -68,6 +70,9 @@ struct QueueJob {
     std::string error;         // Failed detail
     // Simulated drive only: seconds of Tick time for a full run.
     double sim_total_seconds = 8.0;
+    // Keep retries tied to the same edit. Removing the row releases both.
+    std::shared_ptr<const Project> snapshot;
+    std::shared_ptr<const ExportRequest> request;
 };
 
 const char* QueueJobStateName(QueueJobState state);

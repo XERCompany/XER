@@ -1,6 +1,6 @@
 # XER Editor
 
-[English](README_en.md) | [Русский](README_ru.md)
+[English](README_en.md) | [Русский](README_ru.md) | [Локальные инструменты XER Studio](tools/studio/README.md) | [Surround 3D Studio](tools/surround/README.md) | [YTDownloader](tools/yt_downloader/README.md)
 
 Нативный Windows аудио/видео редактор с визуальным редактором нод-графов
 (NodeGraph), UI на Lua-скриптах (LSUI), модульной DSP/AI обработкой аудио,

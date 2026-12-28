@@ -909,7 +909,9 @@ add_subdirectory(tools/rtmp_streamer)
 # VideoEditor (XER Studio Phase 1) — headless core lib; the exe lands in
 # 1C/1D inside this same directory.
 add_subdirectory(tools/tz)
+include(CTest)
 add_subdirectory(tools/video_editor)
+add_subdirectory(tools/yt_downloader)
 # IDEXEJSO.exe — the .xexrj extension IDE (same app framework as
 # video_editor; shells out to ztzmake/VE.ExtensionsRuntime siblings).
 add_subdirectory(tools/ide_xejso)
@@ -921,7 +923,6 @@ add_subdirectory(tools/ide_xejso)
 # tools/pe_deps so xer_stage_runtime_dlls(TARGET ...) applies.
 add_subdirectory(src/packaging)
 
-include(CTest)
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

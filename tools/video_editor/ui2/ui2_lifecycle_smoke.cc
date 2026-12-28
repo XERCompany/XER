@@ -108,6 +108,12 @@ std::string Ui2LifecycleSmoke() {
     const int before_w = app->Document()->width;
     const int before_h = app->Document()->height;
     app->ApplyProjectSettings(settings);
+    const auto* queued = app->ExportQueue()->JobAt(jobs_before);
+    if (!queued || !queued->snapshot || !queued->request ||
+        queued->snapshot->width != before_w || queued->snapshot->height != before_h ||
+        queued->snapshot.get() == app->Document()) {
+        return "queued export lost its original project";
+    }
     if (app->Document()->width != 800 ||
         app->Document()->height != 450) {
         return "settings apply did not change the canvas";

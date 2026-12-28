@@ -1,0 +1,37 @@
+<!doctype html><html lang="ru"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>XER • Просмотр версии</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10171b;color:#f3f6f7;font:16px/1.45 system-ui}main{width:min(1100px,94%);margin:2em auto}header,form,aside{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:1em}
+b{letter-spacing:.14em;color:#6de3bc}video{width:100%;display:block;max-height:55vh;background:black;border-radius:12px}button,input{font:inherit;padding:.7em;border-radius:9px;border:1px solid #415359;background:#18282e;color:inherit}input{flex:1;min-width:0}button{cursor:pointer}form button,#save{background:#72e7bc;color:#0b2a27;border:0;font-weight:bold}form,aside{margin:1em 0}small{color:#bbccd1}li{display:flex;align-items:center;gap:1em;border-bottom:1px solid #415359;padding:.7em 0}li span{flex:1;overflow-wrap:anywhere}ul{padding:0}time{font:1.15em monospace}#stage{position:relative}#safe{position:absolute;inset:10%;border:2px dashed #f1ed98;pointer-events:none}button:disabled{opacity:.45}h2{font-size:1.1em}
+</style><main>
+<header><b>XER / ПРОСМОТР</b><code>Версия __SHORT__</code><time id="clock">00:00:00.000</time></header>
+<div id="stage"><video id="v" controls playsinline preload="metadata" src="review.mp4"></video><div hidden id="safe"></div></div>
+<aside><button id="live">Поставить метку</button><button id="guide">Поля 10%</button><button id="save" disabled>Скачать замечания</button></aside>
+<form id="form"><input required maxlength="500" id="text" placeholder="Комментарий к текущему кадру" aria-label="Комментарий"><button>Добавить</button></form>
+<small id="hint">Нажмите на время в списке, чтобы вернуться к кадру. Перед закрытием скачайте замечания.</small>
+<h2>Метки и замечания</h2><ul id="rows"></ul>
+</main><script>
+const id=x=>document.getElementById(x),video=id('v'),notes=[],version='__HASH__';
+const fmt=t=>[Math.floor(t/3600),Math.floor(t/60)%60,Math.floor(t)%60].map(n=>String(n).padStart(2,'0')).join(':')+'.'+String(Math.floor(t*1000)%1000).padStart(3,'0');
+video.ontimeupdate=()=>id('clock').textContent=fmt(video.currentTime);
+video.onerror=()=>id('hint').textContent='Не удалось открыть review.mp4. Проверьте папку и поддержку кодека.';
+function paint(){
+ id('rows').replaceChildren();id('save').disabled=!notes.length;
+ for(const note of notes){
+  const row=document.createElement('li'),jump=document.createElement('button'),label=document.createElement('span'),del=document.createElement('button');
+  jump.textContent=fmt(note.time);jump.onclick=()=>{video.pause();video.currentTime=note.time};
+  label.textContent=note.name;del.textContent='Удалить';del.onclick=()=>{notes.splice(notes.indexOf(note),1);paint()};
+  row.append(jump,label,del);id('rows').append(row)
+ }
+}
+function add(name){if(!name)return; notes.push({time:video.currentTime,name});paint()}
+id('text').onfocus=()=>video.pause();
+id('form').onsubmit=e=>{e.preventDefault();add(id('text').value.trim());id('text').value=''};
+id('live').onclick=()=>add('Метка '+(notes.length+1));
+id('guide').onclick=()=>id('safe').hidden=!id('safe').hidden;
+id('save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({version,notes},null,2)],{type:'application/json'}));
+ a.download='notes-'+version.slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+};
+</script></html>

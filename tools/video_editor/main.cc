@@ -26,6 +26,7 @@
 #include "content/video/video_info.h"
 #include "compositor.h"
 #include "export_engine.h"
+#include "generated_source.h"
 #include "frame_exporter.h"
 #include "media_worker_server.h"
 #include "helper/path_utils.h"
@@ -40,6 +41,8 @@
 
 #if defined(_WIN32)
 #include <shellapi.h>
+#include "ui2/surround_link.h"
+#include "timeline_history.h"
 #include <windows.h>
 #include <dbghelp.h>
 
@@ -139,6 +142,8 @@ void PrintUsage() {
                  "Open project in the desktop editor\n"
               << "  video_editor --export <in.xerproj> <out.mp4>  "
                  "Render and encode a project\n"
+              << "  video_editor --preflight <in.xerproj>         Check local sources (JSON)\n"
+              << "  video_editor --export-draft <in.xerproj> <out.mp4>  Half resolution\n"
               << "  video_editor --info <in.xerproj>              "
                  "Print project/media summary\n"
               << "  video_editor --screenshot <in.xerproj> [--t sec] "
@@ -321,8 +326,34 @@ int RunInfo(const std::string& input_path) {
     return 0;
 }
 
+int RunPreflight(const std::string& input) {
+    Project project;
+    std::string error;
+    Json::Value report(Json::objectValue);
+    Json::Value issues(Json::arrayValue);
+    if (!XER::VideoEditor::ProjectStore::Load(input, &project, &error)) {
+        issues.append(error);
+    } else {
+        report["duration"] = project.duration();
+        if (project.duration() <= 0) issues.append("Empty timeline");
+        for (const auto& clip : project.clips) {
+            if (clip.is_adjustment || XER::VideoEditor::IsGeneratedSource(clip.source))
+                continue;
+            std::error_code ec;
+            if (!std::filesystem::is_regular_file(Path::FromUtf8(clip.source_path), ec))
+                issues.append("Missing local media [" + clip.id + "] " + clip.source_path);
+        }
+    }
+    report["issues"] = issues;
+    report["ok"] = issues.empty();
+    Json::StreamWriterBuilder writer;
+    writer["indentation"] = "";
+    std::cout << Json::writeString(writer, report) << std::endl;
+    return issues.empty() ? 0 : 1;
+}
+
 int RunExport(const std::string& input_path,
-              const std::string& output_path) {
+              const std::string& output_path, bool draft) {
     Project project;
     std::string error;
     const std::string normalized_input =
@@ -340,6 +371,16 @@ int RunExport(const std::string& input_path,
 
     ExportOptions options;
     options.output_path = Path::NormalizeUtf8Path(output_path);
+    std::error_code ec;
+    if (std::filesystem::equivalent(Path::FromUtf8(input_path),
+                                    Path::FromUtf8(output_path), ec)) {
+        std::cerr << "Refusing to overwrite the project file" << std::endl;
+        return 1;
+    }
+    if (draft) {
+        options.resolution_scale = 0.5;
+        options.video_bit_rate = 2000000;
+    }
 
     ExportEngine engine;
     auto last_report = std::chrono::steady_clock::now() -
@@ -1633,6 +1674,28 @@ int main(int argc, char** argv) {
         // same exe to isolate poster/peaks decode crashes.
         return XER::VideoEditor::RunMediaWorker();
     }
+    if (arg == "--surround-check" && args.size() == 4) {
+        // Headless integration check: wait for one edit through the same bus
+        // and history used by VeApp, exercise undo/redo and save a new copy.
+        Project project;
+        std::string error;
+        const auto dest = Path::FromUtf8(args[3]);
+        if (std::filesystem::exists(dest) ||
+            !XER::VideoEditor::ProjectStore::Load(args[2], &project, &error))
+            return 2;
+        XER::VideoEditor::TimelineHistory history(project);
+        XER::VideoEditor::Ui2::SurroundLink link;
+        for (int i = 0; i < 600; ++i) {
+            if (link.Pump(project, history, 1, 0.0, error)) {
+                if (!history.Undo() || !history.Redo()) return 3;
+                if (!XER::VideoEditor::ProjectStore::Save(project, args[3], &error)) return 4;
+                std::this_thread::sleep_for(std::chrono::milliseconds(600));
+                return 0;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+        return 5;
+    }
     if (arg == "--audio-probe") {
         // --audio-probe [file] [--seconds N] — N <= 0 runs forever.
         std::string media;
@@ -1670,12 +1733,16 @@ int main(int argc, char** argv) {
         }
         return RunInfo(args[2]);
     }
-    if (arg == "--export") {
+    if (arg == "--preflight") {
+        if (args.size() != 3) return 2;
+        return RunPreflight(args[2]);
+    }
+    if (arg == "--export" || arg == "--export-draft") {
         if (args.size() < 4) {
             std::cerr << "Error: --export requires input and output paths\n";
             return 1;
         }
-        return RunExport(args[2], args[3]);
+        return RunExport(args[2], args[3], arg == "--export-draft");
     }
     if (arg == "--screenshot") {
         if (args.size() < 3) {

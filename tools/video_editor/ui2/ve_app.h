@@ -108,6 +108,7 @@ class ProjectSettingsDialog; // project_settings_dialog.h
 struct ExportRequest;        // export_dialog.h — submit payload
 struct Ui2ProjectSettings;   // project_settings_dialog.h
 
+class SurroundLink;
 class VeApp final : public XER::UI::Widgets::Widget {
 public:
     // `project_path` is stored for later phases — M1 only shows it in
@@ -469,6 +470,8 @@ public:
     }
 
 private:
+    std::shared_ptr<SurroundLink> surround_;
+    unsigned long long scene_revision_ = 1;
     void BuildShell();
     void BuildTitleBar();
     void RebuildMenus();
@@ -751,10 +754,6 @@ private:
     std::string export_pending_id_;
     double export_elapsed_ = 0.0;
     int export_serial_ = 0;
-    // Per-job encoder settings captured at EnqueueExportJob time —
-    // StartQueuedExport reads them back (jobs enqueued by other
-    // paths, e.g. smoke rows, fall back to ExportOptions defaults).
-    std::unordered_map<std::string, ExportRequest> export_requests_;
     // Last submitted request — seeds the dialog's next open so the
     // user tweaks instead of retyping (session-only, like the legacy
     // dialog's remembered fields).

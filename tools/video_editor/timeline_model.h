@@ -201,6 +201,15 @@ struct ClipMaskTrack {
     std::string label;                    // "sam" — provenance tag
 };
 
+// Right, front, up in metres. Keys use source time, like object tracks.
+struct SpatialPoint { double x = 0, y = 1, z = 0; };
+struct SpatialKey { double time = 0; SpatialPoint position; };
+struct SpatialPlacement {
+    bool enabled = false;
+    SpatialPoint position;
+    std::vector<SpatialKey> keys;
+};
+
 struct Clip {
     std::string id;             // uuid (NewClipId)
     std::string source_path;    // UTF-8
@@ -243,6 +252,7 @@ struct Clip {
     // like media time, duration is the timeline footprint. source/
     // source_path stay empty — the sub-sequence is the source.
     std::string compound;
+    SpatialPlacement spatial;
 };
 struct Transition {
     std::string from_clip, to_clip;     // adjacent on same VIDEO track

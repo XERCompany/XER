@@ -607,6 +607,14 @@ bool WidgetTree::HandleEvent(const Event& event) {
         }
         return target->HandleEvent(evt);
     }
+    case Event::Type::FileDrop: {
+        // Route shell drops to the surface under the pointer, including its children.
+        for (auto widget = FindHitTarget(input_root, evt.position, true); widget;
+             widget = widget->GetParent()) {
+            if (widget->HandleEvent(evt)) return true;
+        }
+        return input_root && input_root->HandleEvent(evt);
+    }
     case Event::Type::Click: {
         last_pointer_position_ = evt.position;
         const auto target = FindHitTarget(input_root, evt.position, true);

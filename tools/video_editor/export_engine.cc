@@ -117,6 +117,11 @@ bool ExportEngine::Start(
             return FailStart(error_out, "clip '" + clip.id +
                                         "' has an empty source path");
         }
+        std::error_code path_error;
+        if (std::filesystem::equivalent(Path::FromUtf8(source),
+                                        Path::FromUtf8(output_path), path_error)) {
+            return FailStart(error_out, "refusing to overwrite source of clip " + clip.id);
+        }
         if (probes.find(source) != probes.end()) {
             continue;
         }

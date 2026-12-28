@@ -1,4 +1,5 @@
 #include "ve_app.h"
+#include "surround_link.h"
 
 #include <algorithm>
 #include <array>
@@ -528,6 +529,11 @@ void VeApp::RebuildMenus() {
          [this] { ImportMediaInteractive(); }},
         {"Export…", "Ctrl+M",
          [this] { ShowExportDialog(); }},
+        {"Surround 3D Studio...", "", [this] {
+            if (!LaunchSurround()) { SetStatus("Cannot launch Surround3DStudio.exe", true); return; }
+            if (!surround_) surround_ = std::make_shared<SurroundLink>();
+            SetStatus("Connecting to DynamicContentServer...");
+        }},
         {"Recover Autosave", "",
          [this] { AcceptAutosaveRecovery(); },
          autosave_offer_, false, false, true},
@@ -854,6 +860,7 @@ void VeApp::WireTimelineBridge() {
 }
 
 void VeApp::NotifyTimelineChanged() {
+    ++scene_revision_;
     // Legacy NotifyProjectChanged: repaint surfaces bound to the
     // document + arm the unsaved-changes state. Save/New/Load clear
     // the flags AFTER their own NotifyTimelineChanged — the flag
@@ -2815,6 +2822,12 @@ bool VeApp::HandleEvent(const XER::UI::Widgets::Event&) {
 }
 
 void VeApp::Tick(double dt_seconds) {
+    if (surround_ && history_) {
+        std::string message;
+        const bool changed = surround_->Pump(project_, *history_, scene_revision_, playhead_, message);
+        if (changed) NotifyTimelineChanged();
+        if (!message.empty()) SetStatus(message, !changed);
+    }
     // Worker→UI marshal: swap the engines' pending frame/peaks/
     // playhead slots onto the panels (old ShellTick parity — the
     // engine callbacks never touch widgets).
@@ -4129,14 +4142,9 @@ void VeApp::StartQueuedExport(const std::string& job_id) {
     if (job == nullptr) return;
     ExportOptions options;
     options.output_path = job->output_path;
-    // The export snapshot is normally the live project — dialog-
-    // submitted jobs carry an ExportRequest that may rewrite fps/
-    // resolution/range/codec fields (fps + canvas ride the snapshot,
-    // matching the engine's project-derived contract).
-    Project export_project = project_;
-    const auto req_it = export_requests_.find(job_id);
-    if (req_it != export_requests_.end()) {
-        const ExportRequest& r = req_it->second;
+    Project export_project = job->snapshot ? *job->snapshot : project_;
+    if (job->request) {
+        const ExportRequest& r = *job->request;
         options.video_codec = r.video_codec;
         options.video_bit_rate = r.video_bit_rate;
         options.video_crf = r.video_crf;
@@ -4531,11 +4539,17 @@ bool VeApp::EnqueueExportJob(const ExportRequest& request,
         if (error_out != nullptr) *error_out = "no output path";
         return false;
     }
+    std::error_code ec;
+    if (!project_path_.empty() && std::filesystem::equivalent(
+            XER::Helper::Path::FromUtf8(project_path_),
+            XER::Helper::Path::FromUtf8(request.output_path), ec)) {
+        if (error_out) *error_out = "output would overwrite the project";
+        return false;
+    }
     const int serial = ++export_serial_;
     std::string base =
-        std::filesystem::path(request.output_path)
-            .filename()
-            .string();
+        XER::Helper::Path::ToUtf8(
+            XER::Helper::Path::FromUtf8(request.output_path).filename());
     QueueJob job;
     job.id = "export-" + std::to_string(serial);
     job.name = base.empty() ? (job.id + "." + request.container)
@@ -4550,7 +4564,8 @@ bool VeApp::EnqueueExportJob(const ExportRequest& request,
                             ? "entire sequence"
                             : "range");
     job.output_path = request.output_path;
-    export_requests_[job.id] = request;
+    job.snapshot = std::make_shared<const Project>(project_);
+    job.request = std::make_shared<const ExportRequest>(request);
     queue_panel_->Enqueue(std::move(job));
     SetStatus("Queued " + job.name);
     return true;

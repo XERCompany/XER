@@ -616,7 +616,8 @@ if(WIN32)
         "${CMAKE_CURRENT_SOURCE_DIR}/gpu/*.cc"
     )
     target_sources(video_editor PRIVATE ${VIDEO_EDITOR_GPU_SOURCES})
-    target_link_libraries(video_editor PRIVATE XER_UI_Core)
+    target_link_libraries(video_editor PRIVATE XER_UI_Core winhttp)
+    add_subdirectory(../surround ${CMAKE_CURRENT_BINARY_DIR}/surround)
     # Modern COM file pickers (content/opendialog) back every open/save
     # dialog in the shell — project, import, export, photo and audio.
     if(TARGET XER_ContentOpenDialog)

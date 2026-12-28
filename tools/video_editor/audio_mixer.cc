@@ -3,6 +3,8 @@
 // tests); the only FFmpeg type touched is AudioFrameInfo (full def via
 // ffmpeg_engine_bridge.h).
 #include "audio_mixer.h"
+#include "spatial_placement.h"
+#include "audio/spatial_panorama/spatial_binaural_panner.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +14,7 @@
 #include <deque>
 #include <limits>
 #include <map>
+#include <numbers>
 #include <set>
 #include <vector>
 
@@ -70,7 +73,45 @@ struct TransitionRef {
     bool is_from = false;
 };
 
+// One continuous HRTF filter per clip. Reusing it across blocks preserves its tail.
+struct SpatialVoice {
+    static constexpr int block = 256;
+    XER::Audio::Spatial::BinauralPanner panner;
+    float mono[block], left[block], right[block];
+
+    void SetPosition(SpatialPoint position) {
+        constexpr double degrees = 180.0 / std::numbers::pi;
+        const auto [x, y, z] = position;
+        const double horizontal = std::hypot(x, y);
+        const double distance = std::max(0.15, std::hypot(horizontal, z));
+        panner.SetCoordinate({static_cast<float>(std::atan2(x, y) * degrees),
+                              static_cast<float>(std::atan2(z, horizontal) * degrees),
+                              static_cast<float>(distance)});
+    }
+
+    void Render(std::vector<float>& samples, const Clip& clip, double start, int rate) {
+        const int frames = static_cast<int>(samples.size() / 2);
+        for (int offset = 0; offset < frames; offset += block) {
+            const int count = std::min(block, frames - offset);
+            const double time = start + static_cast<double>(offset) / rate;
+            const double source = clip.in_point + (time - clip.timeline_start) * clip.playback_rate;
+            SetPosition(PositionAt(clip.spatial, source));
+
+            auto* stereo = samples.data() + 2 * offset;
+            for (int i = 0; i < count; ++i)
+                mono[i] = 0.5f * (stereo[2 * i] + stereo[2 * i + 1]);
+
+            if (!panner.ProcessBlock(mono, count, left, right)) continue;
+            for (int i = 0; i < count; ++i) {
+                stereo[2 * i] = left[i];
+                stereo[2 * i + 1] = right[i];
+            }
+        }
+    }
+};
+
 struct AudioClipSession {
+    std::unique_ptr<SpatialVoice> voice;
     const Clip* clip = nullptr;
     MediaDecoderPtr decoder;
     bool open_attempted = false;
@@ -875,6 +916,15 @@ struct AudioMixer::Impl {
             const double gmax = std::max(gl, gr);  // >= ~0.7, never 0
             session.pan_l = gl / gmax;
             session.pan_r = gr / gmax;
+            if (clip.spatial.enabled) {
+                session.voice = std::make_unique<SpatialVoice>();
+                if (!session.voice->panner.Prepare(float(out_rate), SpatialVoice::block)) {
+                    Warn("Spatial panner unavailable for " + clip.id);
+                    session.voice.reset();
+                } else {
+                    session.pan_l = session.pan_r = 1.0;
+                }
+            }
             // Track gain_db folds into the per-chunk effective gain.
             session.track_gain_lin =
                 std::isfinite(static_cast<double>(track->gain_db))
@@ -1402,6 +1452,8 @@ struct AudioMixer::Impl {
                         }
                     }
                 }
+                if (session.voice)
+                    session.voice->Render(contrib, *session.clip, t0, out_rate);
                 for (std::size_t i = 0; i < mix.size(); ++i) {
                     mix[i] += contrib[i];
                 }

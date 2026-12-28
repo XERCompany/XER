@@ -4,6 +4,7 @@
 // strict for primary data and self-healing for derived data
 // (transitions), matching the timeline model's invariants.
 #include "project_store.h"
+#include "spatial_placement.h"
 
 #include <algorithm>
 #include <array>
@@ -536,6 +537,8 @@ bool ProjectFromJson(const Json::Value& root, Project* project_out,
                                 Clip* clip_out) -> bool {
             Reader r{cj, where, error_out};
             Clip clip;
+            if (cj.isMember("spatial") && !ReadSpatial(cj["spatial"], clip.spatial))
+                return Fail(error_out, where + ".spatial: invalid XYZ or key times");
 
             if (!r.GetStr("id", "", &clip.id)) {
                 return false;
@@ -1385,6 +1388,10 @@ Json::Value ClipToJson(const Clip& clip) {
     Json::Value out(Json::objectValue);
     out["id"] = clip.id;
     out["source"] = clip.source_path;
+    const auto& sp = clip.spatial;
+    if (sp.enabled || !sp.keys.empty() || sp.position.x != 0 ||
+        sp.position.y != 1 || sp.position.z != 0)
+        out["spatial"] = SpatialJson(sp);
     if (!clip.name.empty()) {
         out["name"] = clip.name;
     }
@@ -1818,7 +1825,25 @@ bool ProjectStore::Load(const std::string& utf8_path,
         return Fail(error_out, "invalid JSON in " + utf8_path + ": " +
                                  parse_errors);
     }
-    return ProjectFromJson(root, project_out, error_out);
+    // Only opt-in portable projects use paths relative to the project.
+    // Keep legacy relative paths untouched. A subsequent Save writes the
+    // resolved paths like an ordinary project.
+    Project loaded;
+    if (!ProjectFromJson(root, &loaded, error_out)) return false;
+    if (root["media_root"].isString() && root["media_root"].asString() == "project") {
+        std::error_code ec;
+        const auto base = std::filesystem::absolute(Path::FromUtf8(utf8_path), ec).parent_path();
+        if (ec) return Fail(error_out, "cannot determine project directory");
+        for (auto& clip : loaded.clips) {
+            if (clip.source_path.empty()) continue;
+            const auto source = Path::FromUtf8(clip.source_path);
+            if (source.is_relative()) {
+                clip.source_path = Path::ToUtf8((base / source).lexically_normal());
+            }
+        }
+    }
+    *project_out = std::move(loaded);
+    return true;
 }
 
 // ---- ve.core v3 describe layer (project_store.h) ---------------------
