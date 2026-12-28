@@ -15,6 +15,7 @@
 
 #include "video_editor_test_util.h"
 #include "export_engine.h"
+#include "compositor.h"
 #include "helper/path_utils.h"
 #include "timeline_model.h"
 #include "wrapper/ffmpeg/ffmpeg_engine_bridge.h"
@@ -323,6 +324,34 @@ int XER_VideoEditor_RunGeneratedExportTests() {
             FFmpeg::MediaInfo info;
             XER_VE_CHECK(ProbeOutput(output, &info));
             XER_VE_CHECK(CountStreams(info, "video") == 1);
+            // Compare the same SMPTE frame in preview and the encoded file.
+            // Sample bar interiors to avoid 4:2:0 chroma edges and codec ringing.
+            XER::VideoEditor::Compositor preview;
+            const auto project = MakeGeneratedProject();
+            std::vector<std::uint8_t> bgra, rgba;
+            std::vector<FFmpeg::VideoFrameInfo> frames;
+            constexpr int index = kClipFps + kClipFps / 2;
+            const bool ready = preview.Init(project, {}, &err) &&
+                preview.RenderFrameAt(1.5, &bgra, &err) &&
+                FFmpeg::DecodeVideoFrames(Utf8Path(output), -1, index + 1, &frames, &err) &&
+                frames.size() == index + 1 &&
+                FFmpeg::ConvertVideoFrameToRgba(frames[index], &rgba, &err) &&
+                rgba.size() == kClipW * kClipH * 4 && bgra.size() == rgba.size();
+            preview.Shutdown();
+            XER_VE_CHECK(ready);
+            if (ready) {
+                int worst = 0;
+                for (int bar = 0; bar < 7; ++bar) {
+                    const int x = (2 * bar + 1) * kClipW / 14;
+                    const int pos = (kClipH / 4 * kClipW + x) * 4;
+                    for (int ch = 0; ch < 3; ++ch) {
+                        worst = std::max(worst, std::abs(
+                            int(bgra[pos + 2 - ch]) - int(rgba[pos + ch])));
+                    }
+                }
+                std::fprintf(stderr, "SMPTE preview/export max RGB delta = %d\n", worst);
+                XER_VE_CHECK(worst <= 12);
+            }
             // Procedural clips own no audio: video-only output.
             XER_VE_CHECK(CountStreams(info, "audio") == 0);
         }

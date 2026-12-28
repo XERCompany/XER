@@ -9,8 +9,8 @@
 // Dispatch: the caller publishes (fn, total units, chunk size), bumps
 // a generation counter, wakes the workers, then drains chunks off the
 // same atomic cursor itself. Workers grab [b, b+chunk) ranges until
-// the cursor passes total; the pass ends when the completed-unit
-// counter reaches total — which can only happen after every fn call
+// the cursor passes total. Wait for every admitted worker to leave
+// the pass before reusing its cursor. All callbacks have then
 // returned, so no worker outlives the caller's stack.
 #include "parallel_rows.h"
 
@@ -48,16 +48,14 @@ public:
             job_chunk_ = std::max(
                 1, units / std::max(1, parts * 4));
             job_next_.store(0, std::memory_order_relaxed);
-            job_done_.store(0, std::memory_order_relaxed);
             ++generation_;
         }
         cv_work_.notify_all();
         DrainChunks();
         std::unique_lock<std::mutex> lk(mutex_);
-        cv_done_.wait(lk, [&] {
-            return job_done_.load(std::memory_order_acquire) >=
-                   job_total_;
-        });
+        // A worker that has not entered yet can safely skip this pass.
+        // DrainChunks has claimed every range by the time it returns.
+        cv_done_.wait(lk, [&] { return active_workers_ == 0; });
         job_fn_ = nullptr;
     }
 
@@ -97,12 +95,6 @@ private:
             }
             const int e = std::min(b + job_chunk_, job_total_);
             (*job_fn_)(b, e);
-            const int prev =
-                job_done_.fetch_add(e - b, std::memory_order_acq_rel);
-            if (prev + (e - b) >= job_total_) {
-                cv_done_.notify_all();
-                return;
-            }
         }
     }
 
@@ -118,8 +110,14 @@ private:
                     return;
                 }
                 seen = generation_;
+                if (!job_fn_) continue;
+                ++active_workers_;
             }
             DrainChunks();
+            {
+                std::lock_guard<std::mutex> lk(mutex_);
+                if (--active_workers_ == 0) cv_done_.notify_one();
+            }
         }
     }
 
@@ -135,10 +133,10 @@ private:
     bool stop_ = false;
 
     // Job state — valid only while a Run is in flight (the caller
-    // blocks on job_done_ == job_total_ before clearing job_fn_).
+    // blocks on active_workers_ == 0 before clearing job_fn_).
     const std::function<void(int b, int e)>* job_fn_ = nullptr;
     std::atomic<int> job_next_{0};
-    std::atomic<int> job_done_{0};
+    int active_workers_ = 0;  // guarded by mutex_
     int job_total_ = 0;
     int job_chunk_ = 1;
 };

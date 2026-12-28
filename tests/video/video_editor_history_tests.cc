@@ -235,6 +235,30 @@ int XER_VideoEditor_RunHistoryTests() {
         XER_VE_CHECK(ProjectsEqual(p, trimmed));
     }
 
+    {
+        Project p = MakeProject();
+        Clip caption = MakeClip("caption", 0, 2.0, 0.0, 6.0, "");
+        caption.source.kind = SourceKind::Text;
+        caption.source.param = "Привет 世界";
+        p.clips.push_back(caption);
+        TimelineHistory history(p);
+        std::string right, err;
+        XER_VE_CHECK(history.SplitClip("caption", 5.0, &right, &err));
+        XER_VE_CHECK(p.clips.size() == 2);
+        XER_VE_CHECK(history.LiftRange(4.0, 6.0, true, &err));
+        XER_VE_CHECK(p.clips.size() == 2);
+        for (const auto& clip : p.clips) {
+            XER_VE_CHECK(clip.source.kind == SourceKind::Text);
+            XER_VE_CHECK(clip.source.param == caption.source.param);
+            XER_VE_CHECK(NearlyEq(clip.duration, 2.0));
+            XER_VE_CHECK(NearlyEq(clip.timeline_start, clip.id == "caption" ? 2.0 : 4.0));
+        }
+        XER_VE_CHECK(history.Undo());
+        XER_VE_CHECK(history.Undo());
+        XER_VE_CHECK(p.clips.size() == 1 && ClipsEqual(p.clips.front(), caption));
+        XER_VE_CHECK(p.clips.front().source.param == caption.source.param);
+    }
+
     // -- 4. SplitClip: new id via out-param, deterministic redo ----------
     {
         Project p = MakeProject();

@@ -662,7 +662,13 @@ std::string HandleExtLoad(ExtRuntime& rt, std::uint64_t id,
         }
     }
 
-    if (api_version < 1 || api_version > VE_CORE_API_VERSION) {
+    constexpr auto supported = [](int version) {
+        return version >= 1 && version <= VE_CORE_API_VERSION;
+    };
+    static_assert(supported(1) && supported(VE_CORE_API_VERSION));
+    static_assert(supported(VE_CORE_API_VERSION - 1));
+    static_assert(!supported(0) && !supported(VE_CORE_API_VERSION + 1));
+    if (!supported(api_version)) {
         rt.UnloadModules(le);
         rt.loaded.pop_back();
         return ReplyErr(id, "unsupported extension API version " + std::to_string(api_version));

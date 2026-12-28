@@ -108,6 +108,21 @@ def segments():
     assert len(pts)==3000 and len(set(np.diff(pts)))==1
 
 
+def fallback():
+    # Inject an unavailable encoder, then create a fresh output via software.
+    dest = "fallback.mp4"
+    try:
+        ff("-i", "markers.mp4", "-an", "-c:v", "xer_unavailable_encoder", dest)
+    except subprocess.CalledProcessError:
+        ff("-i", "markers.mp4", "-an", "-c:v", "libx264", dest)
+        frames = probe(dest)
+        assert len(frames) == 3000
+        print(json.dumps(dict(reason="unavailable encoder (injected)", codec="libx264",
+                              frames=len(frames))))
+    else:
+        raise AssertionError("unavailable encoder unexpectedly worked")
+
+
 def hardware():
     for name,flags,codec in [("cpu", [], "libx264"), ("gpu", ["-hwaccel","cuda",
             "-hwaccel_output_format","cuda"], "h264_nvenc")]:
@@ -129,4 +144,4 @@ def hardware():
 
 if __name__ == "__main__":
     for name in sys.argv[2:] or ["decode","segments","hardware"]:
-        {"decode":decode,"segments":segments,"hardware":hardware}[name]()
+        {"decode":decode,"segments":segments,"hardware":hardware,"fallback":fallback}[name]()

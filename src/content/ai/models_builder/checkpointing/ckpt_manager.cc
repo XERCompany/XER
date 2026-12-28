@@ -137,6 +137,7 @@ std::shared_ptr<Core::Model> CheckpointManager::LoadCheckpoint(
 std::vector<std::string> CheckpointManager::ListCheckpoints(const std::string& directory) const {
 	namespace fs = std::filesystem;
 	std::vector<std::string> files;
+	std::vector<std::pair<fs::file_time_type, std::string>> dated;
 
 	const fs::path dir_path(directory);
 	std::error_code ec;
@@ -149,11 +150,14 @@ std::vector<std::string> CheckpointManager::ListCheckpoints(const std::string& d
 			break;
 		}
 		if (entry.is_regular_file() && entry.path().extension() == ".xckpt") {
-			files.push_back(entry.path().string());
+			const auto modified = entry.last_write_time(ec);
+            if (!ec) dated.emplace_back(modified, entry.path().string());
+            ec.clear();
 		}
 	}
 
-	std::sort(files.begin(), files.end());
+	std::sort(dated.begin(), dated.end());
+    for (const auto& item : dated) files.push_back(item.second);
 	return files;
 }
 

@@ -63,6 +63,8 @@ std::string Ui2LifecycleSmoke() {
     doc.tracks.push_back(std::move(v));
     Clip clip;
     clip.id = "c1";
+    clip.source.kind = SourceKind::ColorMatte;
+    clip.source.param = "#2244CC";
     clip.track = 0;
     clip.timeline_start = 0.0;
     clip.duration = 4.0;
