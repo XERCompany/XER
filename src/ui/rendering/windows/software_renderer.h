@@ -75,7 +75,6 @@ public:
     bool DrawVideoPixels(const void* bgra, std::uint32_t id,
                          int width, int height, Layout::Rect dst,
                          float opacity, float corner_radius) override;
-    void FreeResource(std::uint32_t id) override;
 
     // Headless/test access to the retained frame buffer (BGRA, top-down,
     // PixelWidth() stride). nullptr until the first BeginFrame.
@@ -96,11 +95,18 @@ private:
         std::vector<std::uint8_t> bgra;
     };
 
+    // Borrowed for the synchronous raster pass only.
+    struct ImageView {
+        int w, h;
+        const std::uint8_t* bgra;
+    };
+
+    Layout::Rect PixelClip() const;
     void RequireFrame() const;
     Layout::Rect DipRectToPixelQuad(Layout::Rect rect, float* corners) const;
     void BlendQuadPx(const float corners[8], Theme::Color color,
                      float radius_dip);
-    void BlendImage(const Image& img, Layout::Rect dst_dip, float opacity,
+    void BlendImage(ImageView img, Layout::Rect dst_dip, float opacity,
                     float corner_radius, int fit = 0);
     void BlendMask(const std::vector<std::uint8_t>& mask, int w, int h,
                    Layout::Point origin_px, Theme::Color color);
@@ -123,8 +129,6 @@ private:
     std::vector<float> layer_opacity_;
 
     std::unordered_map<std::string, Image> image_cache_;
-    std::unordered_map<std::uint32_t, Image> resource_cache_;
-    std::unordered_map<std::uint32_t, Image> video_cache_;
 };
 
 } // namespace XER::UI::Rendering::Windows

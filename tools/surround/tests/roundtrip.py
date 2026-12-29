@@ -12,9 +12,6 @@ import wave
 
 root = Path(__file__).resolve().parents[3]
 app = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else root/"out/build/windows-deps/bin"
-ffmpeg = root/"third_party/prefix/bin/ffmpeg.exe"
-os.environ["PATH"] = str(ffmpeg.parent) + os.pathsep + os.environ["PATH"]
-
 
 def run(*args):
     result = subprocess.run(args, timeout=90, stdout=subprocess.PIPE,
@@ -23,10 +20,6 @@ def run(*args):
         print(result.stdout.decode(errors="replace"), file=sys.stderr)
         result.check_returncode()
     return result.stdout
-
-
-def energy(samples):
-    return math.sqrt(sum(v*v for v in samples)/len(samples))
 
 
 def check(folder):
@@ -74,15 +67,8 @@ def check(folder):
     assert position["enabled"] and len(position["keys"]) == 4
     movie = folder/"check.mp4"
     run(editor, "--export", dst, movie)
-    samples = array.array("f")
-    samples.frombytes(run(ffmpeg, "-v", "error", "-i", movie, "-vn", "-ar", str(rate),
-                          "-ac", "2", "-f", "f32le", "-"))
-    assert len(samples) >= rate*3
-    for start in (.2, 1.4):
-        block = samples[int(start*rate)*2:int((start+.35)*rate)*2]
-        left, right = energy(block[::2]), energy(block[1::2])
-        print("t=%.1f left=%.5f right=%.5f" % (start,left,right))
-        assert left > right*1.1 if start < 1 else right > left*1.1
+    subprocess.run([app/"Surround3DStudio.exe", "--check-pan"], cwd=folder, check=True,
+                   timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
     print("PASS project save, undo/redo, reload, render and channel movement")
 
 

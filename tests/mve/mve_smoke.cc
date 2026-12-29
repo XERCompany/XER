@@ -466,7 +466,38 @@ static void TestArt() {
     }
 }
 
+static void TestMorphology() {
+    for (int w : {1, 2, 7, 19}) {
+        for (int h : {1, 4, 13}) {
+            GrayImage input(w, h);
+            for (int i = 0; i < w * h; ++i)
+                input.pixels[i] = static_cast<uint8_t>((i * 71) ^ (i / 3));
+            for (int r : {0, 1, 2, 5, 25}) {
+                const auto lo = Erode(input, r);
+                const auto hi = Dilate(input, r);
+                for (int y = 0; y < h; ++y) {
+                    for (int x = 0; x < w; ++x) {
+                        uint8_t a = 255, b = 0;
+                        for (int j = std::max(0, y - r); j <= std::min(h - 1, y + r); ++j)
+                            for (int i = std::max(0, x - r); i <= std::min(w - 1, x + r); ++i) {
+                                a = std::min(a, input.At(i, j));
+                                b = std::max(b, input.At(i, j));
+                            }
+                        CHECK(lo.At(x, y) == a && hi.At(x, y) == b);
+                    }
+                }
+            }
+        }
+    }
+    GrayImage invalid(4, 4);
+    invalid.pixels.clear();
+    CHECK(!Dilate(invalid).Valid() && !Erode(invalid).Valid());
+    CHECK(!SobelMagnitude(invalid).Valid() && !CannyEdges(invalid, 1, 2).Valid());
+    CHECK(!GaussianBlur(GrayImage(1, 1), std::numeric_limits<float>::infinity()).Valid());
+}
+
 int main() {
+    TestMorphology();
     // PBKDF2-HMAC-SHA256 known-answer check for the fixed-size accumulator.
     CHECK(Pbkdf2Sha256("password", {'s', 'a', 'l', 't'}, 2, 8) ==
           std::vector<uint8_t>({0xae, 0x4d, 0x0c, 0x95, 0xaf, 0x6b, 0x46, 0xd3}));

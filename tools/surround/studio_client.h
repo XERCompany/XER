@@ -9,8 +9,8 @@ namespace XER::Surround {
 using namespace XER::VideoEditor;
 
 struct Orbit {
-    double x=0, y=0, z=0, radius=3, height=1, rpm=6, duration=10, smooth=35;
-    bool clockwise=true, active=false;
+    double x = 0, y = 0, z = 0, radius = 3, height = 1, rpm = 6, duration = 10, smooth = 35;
+    bool clockwise = true, active = false;
 };
 
 struct Source {

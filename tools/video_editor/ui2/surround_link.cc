@@ -106,7 +106,7 @@ struct SurroundLink::State {
 
     void Connect() {
         XER::Surround::Channel channel;
-        if (!channel.Open(L"/xer/video")) return;
+        if (!channel.Open("/xer/video")) return;
         connected = true;
         while (!stop) {
             std::string data;

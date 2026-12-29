@@ -7,6 +7,8 @@ find_package(FFMPEG REQUIRED)
 find_package(libyuv CONFIG QUIET)
 
 set(_ffmpeg_bridge_srcs
+    ffmpeg_stereo_io.cc
+    ffmpeg_stereo_io.h
     ffmpeg_engine_bridge.h
     ffmpeg_engine_bridge.cc
     ffmpeg_video_decoder.h

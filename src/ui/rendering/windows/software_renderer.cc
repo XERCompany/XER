@@ -212,6 +212,21 @@ void SoftwareRenderer::PopClip() {
     }
 }
 
+Layout::Rect SoftwareRenderer::PixelClip() const {
+    Layout::Rect clip{0.0f, 0.0f, static_cast<float>(width_px_),
+                      static_cast<float>(height_px_)};
+    if (!clip_stack_px_.empty()) {
+        const Layout::Rect& top = clip_stack_px_.back();
+        const float x1 = std::min(clip.width, top.x + top.width);
+        const float y1 = std::min(clip.height, top.y + top.height);
+        clip.x = std::max(clip.x, top.x);
+        clip.y = std::max(clip.y, top.y);
+        clip.width = std::max(0.0f, x1 - clip.x);
+        clip.height = std::max(0.0f, y1 - clip.y);
+    }
+    return clip;
+}
+
 void SoftwareRenderer::BlendQuadPx(const float corners[8],
                                    Theme::Color color, float radius_dip) {
     if (buffer_.empty()) {
@@ -232,17 +247,8 @@ void SoftwareRenderer::BlendQuadPx(const float corners[8],
     const int sb = static_cast<int>(
         std::clamp(color.b, 0.0f, 1.0f) * 255.0f + 0.5f);
 
-    Layout::Rect clip{0.0f, 0.0f, static_cast<float>(width_px_),
-                      static_cast<float>(height_px_)};
-    if (!clip_stack_px_.empty()) {
-        const Layout::Rect& top = clip_stack_px_.back();
-        const float x1 = std::min(clip.width, top.x + top.width);
-        const float y1 = std::min(clip.height, top.y + top.height);
-        clip.x = std::max(clip.x, top.x);
-        clip.y = std::max(clip.y, top.y);
-        clip.width = std::max(0.0f, x1 - clip.x);
-        clip.height = std::max(0.0f, y1 - clip.y);
-    }
+    const auto clip = PixelClip();
+    if (clip.width <= 0 || clip.height <= 0) return;
 
     const float x_min = std::min(
         {corners[0], corners[2], corners[4], corners[6]});
@@ -371,6 +377,10 @@ void SoftwareRenderer::StrokeRect(Layout::Rect rect, Theme::Color color,
     if (rect.width <= 0.0f || rect.height <= 0.0f || !(width > 0.0f)) {
         return;
     }
+    if (2 * width >= std::min(rect.width, rect.height)) {
+        FillRect(rect, color, radius);
+        return;
+    }
     // Edge quads; corner rounding on the stroke outline is approximated
     // with square joins (same net effect at small radii).
     (void)radius;
@@ -426,17 +436,8 @@ void SoftwareRenderer::BlendMask(const std::vector<std::uint8_t>& mask,
     if (base_a <= 0.0f) {
         return;
     }
-    Layout::Rect clip{0.0f, 0.0f, static_cast<float>(width_px_),
-                      static_cast<float>(height_px_)};
-    if (!clip_stack_px_.empty()) {
-        const Layout::Rect& top = clip_stack_px_.back();
-        const float x1 = std::min(clip.width, top.x + top.width);
-        const float y1 = std::min(clip.height, top.y + top.height);
-        clip.x = std::max(clip.x, top.x);
-        clip.y = std::max(clip.y, top.y);
-        clip.width = std::max(0.0f, x1 - clip.x);
-        clip.height = std::max(0.0f, y1 - clip.y);
-    }
+    const auto clip = PixelClip();
+    if (clip.width <= 0 || clip.height <= 0) return;
     const int x0 = std::max(0, static_cast<int>(std::floor(
                                    std::max(origin_px.x, clip.x))));
     const int y0 = std::max(0, static_cast<int>(std::floor(
@@ -526,11 +527,8 @@ void SoftwareRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
     }
     float corners[8];
     const Layout::Rect aabb = DipRectToPixelQuad(rect, corners);
-    Layout::Rect clip{0.0f, 0.0f, static_cast<float>(width_px_),
-                      static_cast<float>(height_px_)};
-    if (!clip_stack_px_.empty()) {
-        clip = clip_stack_px_.back();
-    }
+    const auto clip = PixelClip();
+    if (clip.width <= 0 || clip.height <= 0) return;
     const int x0 = std::max(0, static_cast<int>(std::max(aabb.x, clip.x)));
     const int y0 = std::max(0, static_cast<int>(std::max(aabb.y, clip.y)));
     const int x1 = std::min(
@@ -589,7 +587,7 @@ void SoftwareRenderer::DrawBackdropBlur(Layout::Rect rect, float radius) {
     }
 }
 
-void SoftwareRenderer::BlendImage(const Image& img, Layout::Rect dst_dip,
+void SoftwareRenderer::BlendImage(ImageView img, Layout::Rect dst_dip,
                                   float opacity, float corner_radius, int fit) {
     const auto placement = FitImage({float(img.w), float(img.h)}, dst_dip, fit);
     const auto src = placement.source;
@@ -604,17 +602,8 @@ void SoftwareRenderer::BlendImage(const Image& img, Layout::Rect dst_dip,
     if (total_opacity <= 0.0f) {
         return;
     }
-    Layout::Rect clip{0.0f, 0.0f, static_cast<float>(width_px_),
-                      static_cast<float>(height_px_)};
-    if (!clip_stack_px_.empty()) {
-        const Layout::Rect& top = clip_stack_px_.back();
-        const float x1 = std::min(clip.width, top.x + top.width);
-        const float y1 = std::min(clip.height, top.y + top.height);
-        clip.x = std::max(clip.x, top.x);
-        clip.y = std::max(clip.y, top.y);
-        clip.width = std::max(0.0f, x1 - clip.x);
-        clip.height = std::max(0.0f, y1 - clip.y);
-    }
+    const auto clip = PixelClip();
+    if (clip.width <= 0 || clip.height <= 0) return;
     const int x0 = std::max(0, static_cast<int>(std::floor(
                                    std::max(aabb.x, clip.x))));
     const int y0 = std::max(0, static_cast<int>(std::floor(
@@ -692,7 +681,8 @@ bool SoftwareRenderer::DrawImage(std::string_view path, Layout::Rect rect,
     if (it->second.bgra.empty()) {
         return false;
     }
-    BlendImage(it->second, rect, opacity, corner_radius, fit);
+    const auto& img = it->second;
+    BlendImage({img.w, img.h, img.bgra.data()}, rect, opacity, corner_radius, fit);
     return true;
 }
 
@@ -706,15 +696,7 @@ bool SoftwareRenderer::DrawFrameBgra(const void* bgra, int width,
         !(opacity > 0.0f)) {
         return false;
     }
-    Image img;
-    img.w = width;
-    img.h = height;
-    img.bgra.assign(
-        static_cast<const std::uint8_t*>(bgra),
-        static_cast<const std::uint8_t*>(bgra) +
-            static_cast<std::size_t>(width) * height * 4u);
-    BlendImage(img, dst_rect, opacity, 0.0f);
-    return true;
+    return DrawResourcePixels(bgra, 0, width, height, dst_rect, opacity, 0.0f);
 }
 
 void SoftwareRenderer::PushLayer(float opacity,
@@ -752,17 +734,8 @@ bool SoftwareRenderer::DrawResourcePixels(const void* bgra,
     if (bgra == nullptr || width <= 0 || height <= 0) {
         return false;
     }
-    if (resource_cache_.size() >= 256 && !resource_cache_.contains(id)) resource_cache_.clear();
-    auto& img = resource_cache_[id];
-    if (img.bgra.empty() || img.w != width || img.h != height) {
-        img.w = width;
-        img.h = height;
-        img.bgra.assign(
-            static_cast<const std::uint8_t*>(bgra),
-            static_cast<const std::uint8_t*>(bgra) +
-                static_cast<std::size_t>(width) * height * 4u);
-    }
-    BlendImage(img, dst, opacity, corner_radius);
+    BlendImage({width, height, static_cast<const std::uint8_t*>(bgra)},
+               dst, opacity, corner_radius);
     return true;
 }
 
@@ -770,24 +743,7 @@ bool SoftwareRenderer::DrawVideoPixels(const void* bgra, std::uint32_t id,
                                        int width, int height,
                                        Layout::Rect dst, float opacity,
                                        float corner_radius) {
-    RequireFrame();
-    if (bgra == nullptr || width <= 0 || height <= 0) {
-        return false;
-    }
-    auto& img = video_cache_[id];
-    img.w = width;
-    img.h = height;
-    img.bgra.assign(
-        static_cast<const std::uint8_t*>(bgra),
-        static_cast<const std::uint8_t*>(bgra) +
-            static_cast<std::size_t>(width) * height * 4u);
-    BlendImage(img, dst, opacity, corner_radius);
-    return true;
-}
-
-void SoftwareRenderer::FreeResource(std::uint32_t id) {
-    resource_cache_.erase(id);
-    video_cache_.erase(id);
+    return DrawResourcePixels(bgra, id, width, height, dst, opacity, corner_radius);
 }
 
 } // namespace XER::UI::Rendering::Windows

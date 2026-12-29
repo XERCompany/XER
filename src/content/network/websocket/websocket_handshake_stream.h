@@ -19,11 +19,13 @@ public:
                              const std::string& host,
                              const std::string& path,
                              const std::string& origin,
-                             std::string* error);
+                             std::string* error,
+                             const std::string& local_token = {});
+
+    static std::string ExpectedAcceptKey(const std::string& sec_key);
 
 private:
     static std::string GenerateSecKey();
-    static std::string ExpectedAcceptKey(const std::string& sec_key);
 };
 
 }  // namespace XER::Network::WebSocket

@@ -774,11 +774,15 @@ std::string EllipsizeText(Rendering::Renderer& renderer,
             std::string(text.substr(0, cut)) + std::string(kEllipsis);
         if (renderer.MeasureText(candidate, style).width <=
             max_width) {
-            lo = cut;
+            // Several byte offsets map to the same UTF-8 boundary. Advancing
+            // to cut could keep lo unchanged forever on Cyrillic labels.
+            lo = mid;
         } else {
             hi = mid - 1;
         }
     }
+    while (lo && lo < text.size() &&
+           (static_cast<unsigned char>(text[lo]) & 0xC0u) == 0x80u) --lo;
     return std::string(text.substr(0, lo)) + std::string(kEllipsis);
 }
 

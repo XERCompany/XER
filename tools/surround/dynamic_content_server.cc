@@ -1,9 +1,9 @@
 ﻿// Local XER control bus. Audio and file contents stay in VideoEditor.
 #include <winsock2.h>
 #include <windows.h>
-#include <openssl/evp.h>
+#include "content/network/websocket/websocket_handshake_stream.h"
+#include "content/network/websocket/websocket_frame_reader.h"
 #include <openssl/rand.h>
-#include <openssl/sha.h>
 #include "content/network/websocket/websocket_frame.h"
 #include <algorithm>
 #include <atomic>
@@ -81,26 +81,6 @@ bool receive(SOCKET s, uint8_t* buf, size_t count) {
     return true;
 }
 
-bool readFrame(SOCKET s, WebSocketFrame& out) {
-    uint8_t h[10];
-    if (!receive(s, h, 2) || !(h[1] & 128) || (h[0] & 112)) return false;
-    size_t len = h[1] & 127, ext = len == 126 ? 2 : len == 127 ? 8 : 0;
-    if (ext) {
-        if (!receive(s, h + 2, ext)) return false;
-        len = 0;
-        for (size_t i = 0; i < ext; i++) {
-            len = len * 256 + h[2 + i];
-            if (len > kMessageLimit) return false;
-        }
-        if (len < (ext == 2 ? 126u : 65536u)) return false;
-    }
-    if ((h[0] & 8) && (!(h[0] & 128) || len > 125)) return false;
-    std::vector<uint8_t> bytes(2 + ext + 4 + len);
-    std::copy_n(h, 2 + ext, bytes.begin());
-    return receive(s, bytes.data() + 2 + ext, 4 + len) &&
-           DecodeFrame(bytes.data(), bytes.size(), &out) == bytes.size();
-}
-
 std::string lower(std::string v) {
     for (auto& ch : v)
         if (ch >= 'A' && ch <= 'Z') ch += 32;
@@ -159,15 +139,10 @@ struct Peer {
             if (slot) return false;
             slot = owned = true;
         }
-        key += "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
-        unsigned char hash[SHA_DIGEST_LENGTH], encoded[32];
-        if (!SHA1(reinterpret_cast<const unsigned char*>(key.data()), key.size(), hash))
-            return false;
-        EVP_EncodeBlock(encoded, hash, sizeof(hash));
         std::string response =
             "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: "
             "Upgrade\r\nSec-WebSocket-Accept: ";
-        response += reinterpret_cast<const char*>(encoded);
+        response += WebSocketHandshakeStream::ExpectedAcceptKey(key);
         response += "\r\n\r\n";
         return sendAll(s, response.data(), response.size());
     }
@@ -185,7 +160,8 @@ struct Peer {
         bool fragment = false;
         std::string message;
         WebSocketFrame f;
-        while (readFrame(s, f)) {
+        auto read = [this](uint8_t* p, size_t size) { return receive(s, p, size); };
+        while (ReadBoundedFrame(read, true, kMessageLimit, f)) {
             using Op = WebSocketOpcode;
             std::string data(f.payload.begin(), f.payload.end());
             if (f.opcode == Op::kClose) {

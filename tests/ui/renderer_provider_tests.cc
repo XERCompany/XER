@@ -204,6 +204,28 @@ XER_UI_TEST(EnvSelectsSoftwareBackend) {
 
 // ---- software renderer pixel smoke ------------------------------------
 
+XER_UI_TEST(SoftwareReusedIdAndEmptyFractionalClip) {
+    SoftwareRenderer renderer(nullptr);
+    renderer.SetDpi(96);
+    const Rect bounds{0, 0, 8, 8};
+    renderer.BeginFrame(bounds);
+    const std::uint32_t red = 0xffff0000u, blue = 0xff0000ffu;
+    renderer.DrawResourcePixels(&red, 7, 1, 1, bounds, 1, 0);
+    renderer.DrawResourcePixels(&blue, 7, 1, 1, bounds, 1, 0);
+    renderer.PushClip({0, 0, 2, 8});
+    renderer.PushClip({3.5f, 0, 1, 8});
+    renderer.DrawVideoPixels(&red, 8, 1, 1, bounds, 1, 0);
+    renderer.PopClip();
+    renderer.PopClip();
+    renderer.StrokeRect({5, 5, 1, 1}, {1, 0, 0, 1}, 3, 0);
+    renderer.EndFrame();
+    const auto* pixels = renderer.Pixels();
+    XER_UI_EXPECT_EQ(blue, pixels[0]);
+    XER_UI_EXPECT_EQ(blue, pixels[3]);
+    XER_UI_EXPECT_EQ(blue, pixels[5 * 8 + 6]);
+    XER_UI_EXPECT_EQ(red, pixels[5 * 8 + 5]);
+}
+
 XER_UI_TEST(SoftwareFillRectPaintsPixels) {
     SoftwareRenderer renderer(nullptr);  // headless
     renderer.SetDpi(96);

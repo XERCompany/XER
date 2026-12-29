@@ -65,7 +65,7 @@ void Client::Run(std::stop_token stop) {
     };
     while (!stop.stop_requested()) {
         Channel channel;
-        if (channel.Open(L"/xer/studio")) {
+        if (channel.Open("/xer/studio")) {
             while (!stop.stop_requested()) {
                 std::string command, reply;
                 {
@@ -120,7 +120,10 @@ int Probe() {
     Client client;
     Scene scene;
     auto wait = [&](std::string ack) {
-        for (int i = 0; i < 120; ++i) {
+        // A cold editor loads its media dependencies before publishing the first scene.
+        // Once connected, keep the stricter deadline for each edit acknowledgement.
+        const auto deadline = std::chrono::steady_clock::now() + (ack.empty() ? 50s : 12s);
+        while (std::chrono::steady_clock::now() < deadline) {
             if (client.Poll(scene) && scene.ack == ack && !scene.sources.empty() &&
                 scene.sources.front().id == "probe-audio")
                 return true;

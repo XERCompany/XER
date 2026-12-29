@@ -97,59 +97,42 @@ std::optional<Theme::Color> ParseColor(std::string_view value) {
     // Channel interpolation in srgb; missing percentages split the
     // remainder, both missing is 50/50.
     if (value.starts_with("color-mix(")) {
-        const auto open = value.find('(');
-        const auto close = value.rfind(')');
-        if (open == std::string_view::npos || close <= open)
-            return std::nullopt;
-        const std::string inner{value.substr(open + 1, close - open - 1)};
-        // Top-level comma split (nested parens in rgb()/hsl() entries).
-        std::vector<std::string> parts;
-        {
-            std::string cur;
-            int depth = 0;
-            for (const char ch : inner) {
-                if (ch == '(') ++depth;
-                if (ch == ')') --depth;
-                if (ch == ',' && depth == 0) {
-                    parts.push_back(cur);
-                    cur.clear();
-                } else {
-                    cur.push_back(ch);
-                }
+        if (!value.ends_with(')')) return std::nullopt;
+        const auto inner = value.substr(10, value.size() - 11);
+        std::string_view parts[3];
+        int depth = 0, count = 0;
+        size_t start = 0;
+        for (size_t i = 0; i < inner.size(); ++i) {
+            if (inner[i] == '(') ++depth;
+            if (inner[i] == ')' && --depth < 0) return std::nullopt;
+            if (inner[i] == ',' && depth == 0) {
+                if (count == 2) return std::nullopt;
+                parts[count++] = Trim(inner.substr(start, i - start));
+                start = i + 1;
             }
-            if (!cur.empty()) parts.push_back(cur);
         }
-        if (parts.size() != 3) return std::nullopt;
-        // parts[0] is the interpolation method - only srgb supported.
-        {
-            std::string method;
-            for (const char ch : parts[0])
-                if (!std::isspace(static_cast<unsigned char>(ch))) method += ch;
-            if (method != "insrgb") return std::nullopt;
-        }
-        auto parse_entry = [](const std::string& src,
-                              Theme::Color* color, float* weight)
-            -> bool {
-            // Split trailing percent weight from the color token: the
-            // weight is the last whitespace-separated token if it ends
-            // in '%' - colors themselves never do.
-            std::string trimmed = src;
-            auto notspace = [](int c) { return !std::isspace(c); };
-            trimmed.erase(trimmed.begin(), std::find_if(trimmed.begin(), trimmed.end(), notspace));
-            while (!trimmed.empty() && std::isspace(static_cast<unsigned char>(trimmed.back()))) trimmed.pop_back();
-            *weight = -1.0f;
-            std::string color_src = trimmed;
-            const auto sp = trimmed.rfind(' ');
-            if (sp != std::string::npos) {
-                const std::string tail = trimmed.substr(sp + 1);
-                if (!tail.empty() && tail.back() == '%') {
-                    try {
-                        *weight = std::stof(tail.substr(0, tail.size() - 1)) / 100.0f;
-                        color_src = trimmed.substr(0, sp);
-                    } catch (...) {}
-                }
+        if (count != 2 || depth != 0) return std::nullopt;
+        parts[2] = Trim(inner.substr(start));
+        constexpr auto spaces = " \t\r\n\f";
+        const auto sep = parts[0].find_first_of(spaces);
+        if (sep != 2 || parts[0].substr(0, sep) != "in" ||
+            Trim(parts[0].substr(sep)) != "srgb") return std::nullopt;
+
+        auto parse_entry = [spaces](std::string_view token, Theme::Color* color, float* weight) {
+            if (token.ends_with('%')) {
+                const auto split = token.find_last_of(spaces);
+                if (split == token.npos) return false;
+                auto number = token.substr(split + 1, token.size() - split - 2);
+                if (number.starts_with('+')) number.remove_prefix(1);
+                float percent = 0;
+                const auto end = number.data() + number.size();
+                const auto [ptr, ec] = std::from_chars(number.data(), end, percent);
+                if (ec != std::errc{} || ptr != end || !std::isfinite(percent) ||
+                    percent < 0 || percent > 100) return false;
+                *weight = percent / 100;
+                token = Trim(token.substr(0, split));
             }
-            const auto parsed = ParseColor(color_src);
+            const auto parsed = ParseColor(token);
             if (!parsed) return false;
             *color = *parsed;
             return true;
@@ -164,15 +147,13 @@ std::optional<Theme::Color> ParseColor(std::string_view value) {
         else if (w2 < 0.0f) w2 = 1.0f - w1;
         const float sum = w1 + w2;
         if (sum <= 0.0f) return std::nullopt;
-        auto mixc = [&](float a, float b) {
-            return (a * w1 + b * w2) / sum;
-        };
-        Theme::Color out{mixc(c1.r, c2.r), mixc(c1.g, c2.g),
-                         mixc(c1.b, c2.b), mixc(c1.a, c2.a)};
-        // Spec: when the weights sum below 100%, the result alpha
-        // scales by the sum - translucent mixing.
-        if (sum < 1.0f) out.a *= sum;
-        return out;
+        // Premultiply before interpolation so transparent black does not darken a tint.
+        const float a1 = c1.a * w1, a2 = c2.a * w2;
+        const float alpha = a1 + a2;
+        if (alpha == 0) return Theme::Color{0, 0, 0, 0};
+        auto mix = [&](float a, float b) { return (a * a1 + b * a2) / alpha; };
+        return Theme::Color{mix(c1.r, c2.r), mix(c1.g, c2.g), mix(c1.b, c2.b),
+                            alpha / std::max(1.0f, sum)};
     }
 
     // rgb(r, g, b[, a]) / rgba(r, g, b, a)

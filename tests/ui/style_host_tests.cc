@@ -182,6 +182,12 @@ XER_UI_TEST(StyleValues_ParseColorAndLength) {
                               cmix->b > 0.4f && cmix->b < 0.6f &&
                               cmix->g == 0.0f,
                           "color-mix 50/50", __FILE__, __LINE__);
+    const auto tint = ParseColor("color-mix(in srgb, rgb(255,0,0) 25%, transparent)");
+    XER_UI_EXPECT_TRUE(tint && tint->r == 1 && tint->a == 0.25f);
+    XER_UI_EXPECT_TRUE(!ParseColor("color-mix(in srgb, red 25x%, blue)"));
+    XER_UI_EXPECT_TRUE(!ParseColor("color-mix(in srgb, red nan%, blue)"));
+    XER_UI_EXPECT_TRUE(!ParseColor("color-mix(in srgb, red 110%, blue)"));
+    XER_UI_EXPECT_TRUE(!ParseColor("color-mix(in srgb, red, blue"));
     const auto cmixw = ParseColor("color-mix(in srgb, red 75%, blue)");
     XER::UI::Test::Expect(cmixw && cmixw->r > 0.7f && cmixw->b < 0.3f,
                           "color-mix weighted", __FILE__, __LINE__);

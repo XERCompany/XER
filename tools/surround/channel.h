@@ -1,87 +1,66 @@
-#pragma once
-
-#include <windows.h>
-#include <winhttp.h>
+﻿#pragma once
+#include <winsock2.h>
+#include "content/network/socket/tcp_client_socket.h"
+#include "content/network/websocket/websocket_frame_reader.h"
+#include "content/network/websocket/websocket_handshake_stream.h"
 #include <filesystem>
 #include <fstream>
-#include <string>
 
 namespace XER::Surround {
-struct Http {
-    HINTERNET handle = nullptr;
-    explicit Http(HINTERNET value = nullptr) : handle(value) {}
-    Http(const Http&) = delete;
-    Http& operator=(const Http&) = delete;
-    ~Http() {
-        if (handle) WinHttpCloseHandle(handle);
-    }
-    operator HINTERNET() const {
-        return handle;
-    }
-};
-
-// One instance per connection. Handles close in reverse order on the worker.
 class Channel {
-    Http api, host, socket;
+    Network::Socket::TcpClientSocket socket_;
+    std::string error_;
 
-   public:
-    bool Open(const wchar_t* route) {
-        namespace fs = std::filesystem;
-        wchar_t local[32768];
-        auto n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768);
-        if (!n || n >= 32768) return false;
-        std::ifstream file(fs::path(local) / "XER" / "DynamicContent.endpoint");
-        unsigned port;
-        std::string token;
-        if (!(file >> port >> token) || port == 0 || port > 65535 || token.size() != 64 ||
-            token.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
-            return false;
-        api.handle =
-            WinHttpOpen(L"XER-Surround", WINHTTP_ACCESS_TYPE_NO_PROXY, nullptr, nullptr, 0);
-        if (!api) return false;
-        WinHttpSetTimeouts(api, 1000, 1000, 1000, 1500);
-        host.handle = WinHttpConnect(api, L"127.0.0.1", static_cast<INTERNET_PORT>(port), 0);
-        if (!host) return false;
-        Http request{WinHttpOpenRequest(host, L"GET", route, nullptr, nullptr, nullptr, 0)};
-        if (!request) return false;
-        DWORD redirect = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
-        if (!WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirect,
-                              sizeof(redirect)) ||
-            !WinHttpSetOption(request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0))
-            return false;
-        std::wstring header =
-            L"X-XER-Token: " + std::wstring(token.begin(), token.end()) + L"\r\n";
-        if (!WinHttpSendRequest(request, header.c_str(), static_cast<DWORD>(header.size()),
-                                nullptr, 0, 0, 0) ||
-            !WinHttpReceiveResponse(request, nullptr))
-            return false;
-        DWORD code = 0, size = sizeof(code);
-        if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                                 nullptr, &code, &size, nullptr) ||
-            code != 101)
-            return false;
-        socket.handle = WinHttpWebSocketCompleteUpgrade(request, 0);
-        if (!socket) return false;
+    bool Read(uint8_t* data, size_t size) {
+        while (size) {
+            int count = socket_.Read(data, size, &error_);
+            if (count <= 0) return false;
+            data += count;
+            size -= count;
+        }
         return true;
     }
 
-    bool Exchange(std::string& data, std::string& reply) {
-        reply.clear();
-        if (WinHttpWebSocketSend(socket, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
-                                 data.data(), static_cast<DWORD>(data.size())))
+   public:
+    bool Open(const std::string& route) {
+        wchar_t local[32768];
+        auto n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, 32768);
+        if (!n || n >= 32768) return false;
+        std::ifstream file(std::filesystem::path(local) / "XER" / "DynamicContent.endpoint");
+        unsigned port;
+        std::string token;
+        if (!(file >> port >> token) || !port || port > 65535 || token.size() != 64 ||
+            token.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos)
             return false;
-
-        WINHTTP_WEB_SOCKET_BUFFER_TYPE type{};
-        do {
-            char buffer[8192];
-            DWORD count = 0;
-            if (WinHttpWebSocketReceive(socket, buffer, sizeof(buffer), &count, &type) ||
-                (type != WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE &&
-                 type != WINHTTP_WEB_SOCKET_UTF8_FRAGMENT_BUFFER_TYPE))
+        if (!socket_.Connect("127.0.0.1", static_cast<uint16_t>(port), &error_)) return false;
+        DWORD timeout = 2500;
+        for (int opt : {SO_RCVTIMEO, SO_SNDTIMEO})
+            if (setsockopt(socket_.GetFd(), SOL_SOCKET, opt,
+                           reinterpret_cast<const char*>(&timeout), sizeof(timeout)))
                 return false;
-            reply.append(buffer, count);
-            if (reply.size() > 4 * 1024 * 1024) return false;
-        } while (type == WINHTTP_WEB_SOCKET_UTF8_FRAGMENT_BUFFER_TYPE);
+        return Network::WebSocket::WebSocketHandshakeStream::DoHandshake(
+            &socket_, "127.0.0.1:" + std::to_string(port), route, "", &error_, token);
+    }
+
+    // The local broker answers one request with exactly one final text frame.
+    bool Exchange(const std::string& data, std::string& reply) {
+        using namespace Network::WebSocket;
+        WebSocketFrame request;
+        request.masked = true;
+        request.opcode = WebSocketOpcode::kText;
+        request.payload.assign(data.begin(), data.end());
+        auto bytes = EncodeFrame(request);
+        for (size_t sent = 0; sent < bytes.size();) {
+            int count = socket_.Write(bytes.data() + sent, bytes.size() - sent, &error_);
+            if (count <= 0) return false;
+            sent += count;
+        }
+        WebSocketFrame response;
+        auto read = [this](uint8_t* p, size_t size) { return Read(p, size); };
+        if (!ReadBoundedFrame(read, false, 4 * 1024 * 1024, response) || !response.fin ||
+            response.opcode != WebSocketOpcode::kText)
+            return false;
+        reply.assign(response.payload.begin(), response.payload.end());
         return true;
     }
 };

@@ -29,6 +29,7 @@ class SceneView final : public W::Widget {
     bool HandleEvent(const W::Event&) override;
     void View(double yaw, double pitch);
     void Focus();
+    void RevealOrbit();
     void Tick(double dt) override;
     void Cancel() {
         button_ = W::MouseButton::None;
@@ -46,6 +47,7 @@ class SceneView final : public W::Widget {
    private:
     Point ProjectPoint(SpatialPoint p) const;
     double Scale() const;
+    double Perspective() const;
     Scene& scene_;
     double yaw_ = .49, pitch_ = .56, span_ = 16;
     UI::Motion::Tween camera_;

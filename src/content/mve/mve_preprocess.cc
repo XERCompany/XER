@@ -9,7 +9,8 @@
 namespace XER::MVE {
 
 GrayImage GaussianBlur(const GrayImage& src, float sigma) {
-    if (sigma <= 0.0f || !src.Valid()) {
+    if (!src.Valid() || !std::isfinite(sigma) || sigma > 46340.f / 3) return {};
+    if (sigma <= 0.0f || sigma * sigma == 0) {
         return src;
     }
     const int radius = std::max(1, static_cast<int>(std::ceil(sigma * 3.0f)));
@@ -50,6 +51,10 @@ GrayImage GaussianBlur(const GrayImage& src, float sigma) {
 }
 
 void SobelGradients(const GrayImage& src, FloatImage& gx, FloatImage& gy) {
+    if (!src.Valid()) {
+        gx = gy = {};
+        return;
+    }
     gx = FloatImage(src.width, src.height);
     gy = FloatImage(src.width, src.height);
     for (int y = 0; y < src.height; ++y) {
@@ -64,6 +69,7 @@ void SobelGradients(const GrayImage& src, FloatImage& gx, FloatImage& gy) {
 }
 
 GrayImage SobelMagnitude(const GrayImage& src) {
+    if (!src.Valid()) return {};
     FloatImage gx, gy;
     SobelGradients(src, gx, gy);
     GrayImage out(src.width, src.height);
@@ -75,6 +81,7 @@ GrayImage SobelMagnitude(const GrayImage& src) {
 }
 
 GrayImage CannyEdges(const GrayImage& src, float low_thresh, float high_thresh) {
+    if (!src.Valid()) return {};
     const GrayImage blurred = GaussianBlur(src, 1.4f);
     FloatImage gx, gy;
     SobelGradients(blurred, gx, gy);
@@ -197,6 +204,7 @@ int OtsuThreshold(const GrayImage& src) {
 }
 
 GrayImage Binarize(const GrayImage& src, int threshold) {
+    if (!src.Valid()) return {};
     GrayImage out(src.width, src.height);
     for (size_t i = 0; i < src.pixels.size() && i < out.pixels.size(); ++i) {
         out.pixels[i] = src.pixels[i] >= threshold ? 255 : 0;
@@ -269,37 +277,47 @@ GrayImage SauvolaThreshold(const GrayImage& src, int radius, float k) {
     return output;
 }
 
-static GrayImage Morph3x3(const GrayImage& src, bool dilate) {
-    GrayImage out(src.width, src.height);
-    for (int y = 0; y < src.height; ++y) {
-        for (int x = 0; x < src.width; ++x) {
-            uint8_t best = dilate ? 0 : 255;
-            for (int dy = -1; dy <= 1; ++dy) {
-                for (int dx = -1; dx <= 1; ++dx) {
-                    const uint8_t v = src.AtClamped(x + dx, y + dy);
-                    best = dilate ? std::max(best, v) : std::min(best, v);
+// Repeating a 3x3 min/max filter r times is a square of radius r.
+// Scan each axis with a monotone queue. Each sample enters and leaves once.
+template <bool DilatePixels>
+static GrayImage MorphSquare(const GrayImage& src, int radius) {
+    if (!src.Valid()) return {};
+    if (radius <= 0) return src;
+    const int w = src.width, h = src.height;
+    GrayImage horizontal(w, h), output(w, h);
+    std::vector<int> queue(std::max(w, h));
+    auto scan = [&](const uint8_t* in, uint8_t* out, int length, size_t stride) {
+        int head = 0, tail = 0, next = 0;
+        for (int i = 0; i < length; ++i) {
+            while (head < tail && queue[head] < i - radius) ++head;
+            const int right = i + std::min(radius, length - 1 - i);
+            for (; next <= right; ++next) {
+                const auto value = in[next * stride];
+                while (head < tail) {
+                    const auto last = in[queue[tail - 1] * stride];
+                    if (DilatePixels ? last > value : last < value) break;
+                    --tail;
                 }
+                queue[tail++] = next;
             }
-            out.At(x, y) = best;
+            out[i * stride] = in[queue[head] * stride];
         }
+    };
+    for (int y = 0; y < h; ++y) {
+        const auto row = static_cast<size_t>(y) * w;
+        scan(src.pixels.data() + row, horizontal.pixels.data() + row, w, 1);
     }
-    return out;
+    for (int x = 0; x < w; ++x)
+        scan(horizontal.pixels.data() + x, output.pixels.data() + x, h, w);
+    return output;
 }
 
 GrayImage Dilate(const GrayImage& src, int iterations) {
-    GrayImage out = src;
-    for (int i = 0; i < iterations; ++i) {
-        out = Morph3x3(out, true);
-    }
-    return out;
+    return MorphSquare<true>(src, iterations);
 }
 
 GrayImage Erode(const GrayImage& src, int iterations) {
-    GrayImage out = src;
-    for (int i = 0; i < iterations; ++i) {
-        out = Morph3x3(out, false);
-    }
-    return out;
+    return MorphSquare<false>(src, iterations);
 }
 
 GrayImage MorphClose(const GrayImage& src, int iterations) {

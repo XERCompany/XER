@@ -48,7 +48,9 @@ XER_UI_TEST(TranslatesWin32KeyAndCharacterMessages) {
     XER_UI_EXPECT_TRUE(tab.has_value());
     XER_UI_EXPECT_EQ(Event::Type::KeyDown, tab->type);
     XER_UI_EXPECT_EQ(XER::UI::Widgets::KeyCode::Tab, tab->key);
-    XER_UI_EXPECT_FALSE(tab->is_shift);
+    // A modifier already held when the window gained focus has no synthetic keydown.
+    const bool shift_at_focus = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+    XER_UI_EXPECT_EQ(shift_at_focus, tab->is_shift);
 
     XER_UI_EXPECT_FALSE(translator.Translate(WM_KEYDOWN, VK_SHIFT, 0).has_value());
     auto shift_tab = translator.Translate(WM_KEYDOWN, VK_TAB, 0);
@@ -60,6 +62,7 @@ XER_UI_TEST(TranslatesWin32KeyAndCharacterMessages) {
     auto enter = translator.Translate(WM_KEYDOWN, VK_RETURN, 0);
     XER_UI_EXPECT_TRUE(enter.has_value());
     XER_UI_EXPECT_EQ(XER::UI::Widgets::KeyCode::Enter, enter->key);
+    XER_UI_EXPECT_EQ(shift_at_focus, enter->is_shift);
 
     auto backspace = translator.Translate(WM_KEYDOWN, VK_BACK, 0);
     XER_UI_EXPECT_TRUE(backspace.has_value());

@@ -49,7 +49,9 @@ bool WebSocketHandshakeStream::DoHandshake(
     const std::string& host,
     const std::string& path,
     const std::string& origin,
-    std::string* error) {
+    std::string* error,
+    const std::string& local_token) {
+    if (local_token.find_first_of("\r\n") != std::string::npos) return false;
     const std::string sec_key = GenerateSecKey();
     const std::string req =
         "GET " + path + " HTTP/1.1\r\n"
@@ -57,13 +59,17 @@ bool WebSocketHandshakeStream::DoHandshake(
         "Upgrade: websocket\r\n"
         "Connection: Upgrade\r\n"
         "Sec-WebSocket-Key: " + sec_key + "\r\n"
-        "Sec-WebSocket-Version: 13\r\n"
-        "Origin: " + origin + "\r\n"
-        "\r\n";
+        "Sec-WebSocket-Version: 13\r\n" +
+        (origin.empty() ? "" : "Origin: " + origin + "\r\n") +
+        (local_token.empty() ? "" : "X-XER-Token: " + local_token + "\r\n") + "\r\n";
 
-    if (!sock->Write(reinterpret_cast<const uint8_t*>(req.data()),
-                     req.size(), error))
-        return false;
+    size_t sent = 0;
+    while (sent < req.size()) {
+        int n = sock->Write(reinterpret_cast<const uint8_t*>(req.data() + sent),
+                            req.size() - sent, error);
+        if (n <= 0) return false;
+        sent += static_cast<size_t>(n);
+    }
 
     // Read response headers
     std::string resp;
@@ -77,7 +83,7 @@ bool WebSocketHandshakeStream::DoHandshake(
             resp.substr(resp.size()-4) == "\r\n\r\n") break;
     }
 
-    if (resp.find("101") == std::string::npos) {
+    if (resp.rfind("HTTP/1.1 101 ", 0) != 0 || !resp.ends_with("\r\n\r\n")) {
         if (error) *error = "WebSocket upgrade rejected: " + resp.substr(0, 64);
         return false;
     }
